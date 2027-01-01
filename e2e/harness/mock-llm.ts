@@ -28,6 +28,7 @@ import {
   toolLaneKey,
   toolLaneOf,
   toolPromptText,
+  toolTaskOf,
 } from '../../scripts/mock-llm/routing'
 
 /** The counter behind every usage the harness reports, for specs that assert a count. */
@@ -39,8 +40,9 @@ export { toolLaneKey }
 // (POST …/chat/completions) but a turn fans out into calls with different
 // shapes. The mock routes on the request:
 //   - stream: true          → an SSE prose stream (the narrative call).
-//   - carrying tools         → a tool step (MockToolStep) from that tool list's
-//     own queue (setToolSteps); an empty `stop` step when nothing is queued.
+//   - carrying tools         → a tool step (MockToolStep) from the queue set for its
+//     tool list and close task, else from the list's own (setToolSteps), since a
+//     shared list serves several tasks; an empty `stop` step when none is queued.
 //   - otherwise (structured) → a JSON chat completion, whose body is chosen by
 //     matching the exact TypeScript block the app injects into the prompt
 //     (schemaToTypeScriptBlock over the agent's zod schema). Each CALL SITE is
@@ -63,6 +65,8 @@ export type MockRequest = {
   streamed: boolean
   /** A structured call's matched shape, a tool call's lane key (`tools:a+b`), else null. */
   agent: string | null
+  /** A tool call's close task, as its latest user message names it; else null. */
+  task: string | null
 }
 
 /** A function step reads the call it answers, so it can name placeholders that prompt holds. */
@@ -227,9 +231,11 @@ export type MockLlm = {
    */
   overflowNextStructured: (agentName: string, shape?: OverflowShape) => void
   /**
-   * Replace the tool lane's queue; each answered call takes the next step, none left: `stop`.
+   * Replace the tool lane's queue, or with `task` that close task's own on the lane; each answered
+   * call takes the next step, none left: `stop`. A call whose task has a queue of its own never
+   * takes from the lane's, even once its own is spent.
    * A step that throws or can't be serialized fails its call with a 400; the error rethrows from
-   * the release, or from close() for an unheld call. close() also rejects while the lane holds
+   * the release, or from close() for an unheld call. close() also rejects while the queue holds
    * steps, unless this call passed `mayEndEarly` for a task that may stop before taking them. A
    * held call the app drops (cancel, interrupt, teardown) takes no step, so a spec that cancels or
    * leaves a scripted call held sets it.
@@ -237,7 +243,7 @@ export type MockLlm = {
   setToolSteps: (
     tools: readonly string[],
     steps: readonly MockToolStepReply[],
-    opts?: { mayEndEarly?: boolean },
+    opts?: { mayEndEarly?: boolean; task?: string },
   ) => void
   /**
    * From now on `GET …/models` answers `{ data: models }` and `GET …/key` answers 200, until a
@@ -268,10 +274,14 @@ export type MockLlm = {
   readonly requests: readonly MockRequest[]
   /**
    * Answers every held call, then stops. Rejects with a scripted reply's throw, else with every
-   * lane still holding steps that wasn't set `mayEndEarly`; either is reported once.
+   * tool queue still holding steps that wasn't set `mayEndEarly`; either is reported once.
    */
   close: () => Promise<void>
 }
+
+// A tool queue's key, and the name close() reports it by.
+const queueKey = (lane: string, task: string | null): string =>
+  task === null ? lane : `${lane} for ${task}`
 
 // No thrown message: the app's classifier reads overflow and capability keywords anywhere in a body.
 const SCRIPT_THREW = 'mock harness: a scripted reply threw'
@@ -323,9 +333,9 @@ export async function startMockLlm(): Promise<MockLlm> {
   let overflowNarrativeNext: OverflowShape | null = null
   // Shape name → the overflow shape its next call is rejected with.
   const overflowStructured = new Map<string, OverflowShape>()
-  // Tool lane key → the steps its next answered calls take, in order.
+  // queueKey → the steps its next answered calls take, in order.
   const toolSteps = new Map<string, MockToolStepReply[]>()
-  // Lanes whose task may stop before its last step: close() leaves their steps unreported.
+  // Queues whose task may stop before its last step: close() leaves their steps unreported.
   const mayEndEarly = new Set<string>()
   // An unheld call's throw has no caller to reach, so close() rethrows the first one.
   let unheldThrow: { error: unknown } | undefined
@@ -440,7 +450,10 @@ export async function startMockLlm(): Promise<MockLlm> {
       cutStructured.delete(lane)
       return { text: cut, finishReason: 'length' }
     }
-    const reply = toolSteps.get(lane)?.shift()
+    // `??`, so a task's spent queue still answers for it: a task that runs on must not take a
+    // step the list holds for another.
+    const queue = toolSteps.get(queueKey(lane, request.task)) ?? toolSteps.get(lane)
+    const reply = queue?.shift()
     if (reply === undefined) return {}
     return typeof reply === 'function' ? reply(request) : reply
   }
@@ -517,8 +530,8 @@ export async function startMockLlm(): Promise<MockLlm> {
   // Cleared as it reports, so a second close() reports nothing twice.
   const unspentSteps = (): Error | undefined => {
     const left = [...toolSteps]
-      .filter(([lane, steps]) => steps.length > 0 && !mayEndEarly.has(lane))
-      .map(([lane, steps]) => `${lane} (${steps.length} left)`)
+      .filter(([queue, steps]) => steps.length > 0 && !mayEndEarly.has(queue))
+      .map(([queue, steps]) => `${queue} (${steps.length} left)`)
     toolSteps.clear()
     return left.length === 0
       ? undefined
@@ -561,7 +574,7 @@ export async function startMockLlm(): Promise<MockLlm> {
       const streamed = body.stream === true
 
       if (streamed) {
-        requests.push({ body, streamed, agent: null })
+        requests.push({ body, streamed, agent: null, task: null })
         if (overflowNarrativeNext !== null) {
           const shape = overflowNarrativeNext
           overflowNarrativeNext = null
@@ -592,7 +605,7 @@ export async function startMockLlm(): Promise<MockLlm> {
 
       const lane = toolLaneOf(body)
       if (lane !== null) {
-        const request: MockRequest = { body, streamed, agent: lane }
+        const request: MockRequest = { body, streamed, agent: lane, task: toolTaskOf(body) }
         requests.push(request)
         const prompt = toolPromptText(body)
         answerCall(res, lane, prompt, () => toolBody(lane, request, prompt))
@@ -601,7 +614,7 @@ export async function startMockLlm(): Promise<MockLlm> {
 
       const text = promptText(body)
       const agent = matchShape(null, text)?.name ?? null
-      requests.push({ body, streamed, agent })
+      requests.push({ body, streamed, agent, task: null })
       answerCall(res, agent, text, () => structuredBody(agent, text))
     })()
   })
@@ -647,10 +660,10 @@ export async function startMockLlm(): Promise<MockLlm> {
       overflowStructured.set(agentName, shape)
     },
     setToolSteps: (tools, steps, opts) => {
-      const lane = toolLaneKey(tools)
-      toolSteps.set(lane, [...steps])
-      if (opts?.mayEndEarly === true) mayEndEarly.add(lane)
-      else mayEndEarly.delete(lane)
+      const key = queueKey(toolLaneKey(tools), opts?.task ?? null)
+      toolSteps.set(key, [...steps])
+      if (opts?.mayEndEarly === true) mayEndEarly.add(key)
+      else mayEndEarly.delete(key)
     },
     serveOpenRouterCatalog: (models) => {
       servedCatalog = [...models]

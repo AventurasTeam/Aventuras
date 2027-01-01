@@ -738,7 +738,14 @@ non-streamed request carrying a non-empty `tools` list is keyed
 block match (`scripts/mock-llm/routing.ts`, shared with the dev mock
 server). `setToolSteps(tools, steps)` scripts one: it replaces the
 lane's queue, and each call the lane answers, across conversations,
-takes the next step. A step is a `MockToolStep`
+takes the next step. Tasks sent one list share its lane, as a part's
+five prose tasks do under `closeTools: 'shared'`, so
+`setToolSteps(tools, steps, { task })` gives one of them a queue of its
+own. A call's task is the one its latest `user` message opens by naming
+(`# Your task: identity`), which holds in a conversation that carries
+earlier tasks. A call whose task has a queue takes from that queue
+alone, the empty step once it is spent; every other call takes from the
+list's. A step is a `MockToolStep`
 (`scripts/mock-llm/respond/wire.ts`): `text`, `reasoning`, `toolCalls`
 of `{ name, args }` and `finishReason`, which defaults to `tool_calls`
 with calls and `stop` without. A string `args` goes out verbatim, so a
@@ -756,18 +763,20 @@ fails its call the same way. An empty queue answers the empty
 step, `{}`: no calls, empty text and `stop`, which ends a task with no
 writes, so a spec that scripts nothing writes nothing. The reverse fails
 loudly: `close()` rejects, once it has answered every held call, while a
-lane still holds steps, naming each lane and how many it has left, since
-a spec scripted under a stale tool list would otherwise close with no
-writes and pass. A held call the app drops (a cancel, an interrupt or
-teardown) takes no step, so a spec that cancels a close, or leaves a
-scripted call held, sets `{ mayEndEarly: true }`: the lane is left out of
-the report, as is any lane whose task may stop before its last step. A
-scripted throw is reported ahead of the unspent lanes. A tool call's
-`MockRequest.agent` is its lane key, which a spec builds with the
-harness's `toolLaneKey`, and `holdNextStructured`,
-`cutNextStructured` and `overflowNextStructured` take one: a held call
-takes its step at release, and a cut or an overflow answers without
-taking one, leaving it for the next call.
+queue still holds steps, naming each by its lane, its task if it has
+one, and how many it has left, since a spec scripted under a stale tool
+list would otherwise close with no writes and pass. A held call the app
+drops (a cancel, an interrupt or teardown) takes no step, so a spec that
+cancels a close, or leaves a scripted call held, sets
+`{ mayEndEarly: true }`: the queue is left out of the report, as is any
+queue whose task may stop before its last step. A scripted throw is
+reported ahead of the unspent queues. A tool call's `MockRequest.agent`
+is its lane key, which a spec builds with the harness's `toolLaneKey`,
+and its `MockRequest.task` the task it names, `null` when it names none
+and on every other call. `holdNextStructured`, `cutNextStructured` and
+`overflowNextStructured` take a lane key, and answer whichever task
+calls next on it: a held call takes its step at release, and a cut or an
+overflow answers without taking one, leaving it for the next call.
 
 Block-matching keys on the **auto** (prompt-injection) path the fixture
 uses — the only path E2E relies on. A `force-on` (`Native`) profile

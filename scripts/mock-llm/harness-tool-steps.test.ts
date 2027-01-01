@@ -78,12 +78,16 @@ function registerHarness(llm: MockLlm): ResolveModelConfig {
 function step(
   config: ResolveModelConfig,
   messages: readonly ModelMessage[] = [],
-  opts: { firstCall?: boolean; tools?: Readonly<Record<string, ToolStepTool>> } = {},
+  opts: {
+    firstCall?: boolean
+    tools?: Readonly<Record<string, ToolStepTool>>
+    user?: string
+  } = {},
 ): Promise<ToolStepResult> {
   return generateToolStep(
     'lore-mgmt',
     {
-      prompt: HALVES,
+      prompt: { ...HALVES, user: opts.user ?? HALVES.user },
       messages,
       tools: opts.tools ?? TOOLS,
       firstCall: opts.firstCall ?? true,
@@ -93,6 +97,15 @@ function step(
     { actionId: null },
   )
 }
+
+const taskPrompt = (task: string): string => `# Your task: ${task}\n\nKeep the story true.`
+
+/** A step whose conversation `task` opens. */
+const taskStep = (
+  config: ResolveModelConfig,
+  task: string,
+  messages: readonly ModelMessage[] = [],
+): Promise<ToolStepResult> => step(config, messages, { user: taskPrompt(task) })
 
 function okStep(result: ToolStepResult): ToolStep {
   if (result.status !== 'ok') throw new Error(`expected an ok step: ${JSON.stringify(result)}`)
@@ -612,5 +625,118 @@ describe('startMockLlm — unspent tool steps', () => {
     expect(await step(config)).toMatchObject({ status: 'failed' })
 
     await expect(llm.close()).rejects.toThrow('the spec broke')
+  })
+})
+
+// Under `closeTools: 'shared'` a part's prose tasks send one tool list, so one lane serves them.
+describe("startMockLlm — a task's own queue", () => {
+  it("answers a task from its own queue, and every other call from the list's", async () => {
+    const llm = await started()
+    const config = registerHarness(llm)
+    llm.setToolSteps(NAMES, [{ text: 'From the list.' }, { text: 'From the list again.' }])
+    llm.setToolSteps(NAMES, [readRow('c1'), { text: 'The cast is current.' }], { task: 'identity' })
+
+    const lore = okStep(await taskStep(config, 'lore'))
+    const first = okStep(await taskStep(config, 'identity'))
+    const unnamed = okStep(await step(config))
+    const second = okStep(await taskStep(config, 'identity', answered(first)))
+
+    expect(lore.text).toBe('From the list.')
+    expect(callsOf(first)).toEqual([{ toolName: 'read_row', input: { id: 'c1' } }])
+    expect(unnamed.text).toBe('From the list again.')
+    expect(second.text).toBe('The cast is current.')
+    expect(llm.requests.map((r) => [r.agent, r.task])).toEqual([
+      [LANE, 'lore'],
+      [LANE, 'identity'],
+      [LANE, null],
+      [LANE, 'identity'],
+    ])
+  })
+
+  it('takes the task a carried conversation is on, not the one that opened it', async () => {
+    const llm = await started()
+    const config = registerHarness(llm)
+    llm.setToolSteps(NAMES, [{ text: 'The lore is current.' }], { task: 'lore' })
+    llm.setToolSteps(NAMES, [{ text: 'The cast is current.' }], { task: 'identity' })
+
+    const lore = okStep(await taskStep(config, 'lore'))
+    const identity = okStep(
+      await taskStep(config, 'lore', [
+        ...lore.responseMessages,
+        { role: 'user', content: taskPrompt('identity') },
+      ]),
+    )
+
+    expect(lore.text).toBe('The lore is current.')
+    expect(identity.text).toBe('The cast is current.')
+    expect(llm.requests.map((r) => r.task)).toEqual(['lore', 'identity'])
+  })
+
+  it("answers a task past its spent queue with the empty step, never the list's", async () => {
+    const llm = await started()
+    const config = registerHarness(llm)
+    llm.setToolSteps(NAMES, [{ text: 'From the list.' }])
+    llm.setToolSteps(NAMES, [{ text: 'The threads are current.' }], { task: 'threads' })
+
+    expect(okStep(await taskStep(config, 'threads')).text).toBe('The threads are current.')
+    expect(okStep(await taskStep(config, 'threads'))).toMatchObject({
+      calls: [],
+      text: '',
+      finishReason: 'stop',
+    })
+    expect(okStep(await taskStep(config, 'lore')).text).toBe('From the list.')
+  })
+
+  it('cuts whichever task calls next on the lane, and its retry takes its own step', async () => {
+    const llm = await started()
+    const config = registerHarness(llm)
+    llm.setToolSteps(NAMES, [readRow('c1')], { task: 'identity' })
+    llm.cutNextStructured(LANE, 'I will read the r')
+
+    const result = await taskStep(config, 'identity')
+
+    expect(result).toMatchObject({ status: 'ok', recoverable: [{ tier: 'reply-cut-off' }] })
+    expect(callsOf(okStep(result))).toEqual([{ toolName: 'read_row', input: { id: 'c1' } }])
+  })
+
+  it('names an unspent task queue by its list and its task', async () => {
+    const llm = await started()
+    llm.setToolSteps(NAMES, [readRow('c1')])
+    llm.setToolSteps(NAMES, [readRow('c2'), readRow('c3')], { task: 'identity' })
+
+    await expect(llm.close()).rejects.toThrow(
+      'mock harness: scripted tool steps left unspent: tools:read_row+write_row (1 left), tools:read_row+write_row for identity (2 left)',
+    )
+  })
+
+  it('lets only the queue set with mayEndEarly close with steps left', async () => {
+    const llm = await started()
+    llm.setToolSteps(NAMES, [readRow('c1')], { task: 'identity', mayEndEarly: true })
+    llm.setToolSteps(NAMES, [readRow('c2')], { task: 'lore' })
+
+    await expect(llm.close()).rejects.toThrow(
+      /unspent: tools:read_row\+write_row for lore \(1 left\)$/,
+    )
+  })
+
+  it('reads no task off a tool lane, whatever the message opens with', async () => {
+    const llm = await started()
+    for (const stream of [false, true]) {
+      const response = await fetch(`${llm.url}/chat/completions`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          model: 'mock',
+          stream,
+          messages: [{ role: 'user', content: taskPrompt('lore') }],
+        }),
+      })
+      await response.text()
+    }
+
+    expect(llm.requests.map((r) => [r.streamed, r.task])).toEqual([
+      [false, null],
+      [true, null],
+    ])
   })
 })

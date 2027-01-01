@@ -90,6 +90,15 @@ export function toolLaneOf(body: Record<string, unknown>): string | null {
   return names.length === 0 ? null : toolLaneKey(names)
 }
 
+// What every close template's user half opens with. No `m` flag: a row's text could hold the line.
+const TASK_HEADING = /^# Your task: (\S+)(?:\n|$)/
+
+/** The close task the request's latest user message opens by naming; null when it names none. */
+export function toolTaskOf(body: Record<string, unknown>): string | null {
+  const latest = messagesOf(body).findLast((m) => (m as { role?: unknown }).role === 'user')
+  return latest === undefined ? null : (TASK_HEADING.exec(contentText(latest))?.[1] ?? null)
+}
+
 /** The text of the request's system messages, where the contract's block sits. */
 export function systemText(body: Record<string, unknown>): string {
   return messagesOf(body)

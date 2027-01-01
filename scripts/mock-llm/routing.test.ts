@@ -4,8 +4,9 @@ import { z } from 'zod'
 import { nativeJsonSchema, schemaToTypeScriptBlock, type JsonSchema } from '@/lib/ai'
 // Deep import: internal to lib/ai; the real middleware proves the extractor tracks the template.
 import { promptSchemaMiddleware } from '@/lib/ai/prompt-schema'
+import type { CloseTask } from '@/lib/db'
 import { fallbackClassifierSchema } from '@/lib/pipeline'
-import { renderTemplate, TEMPLATE_IDS, type TemplateId } from '@/lib/prompts'
+import { bundledPack, renderTemplate, TEMPLATE_IDS, type TemplateId } from '@/lib/prompts'
 
 import {
   classifyRequest,
@@ -17,6 +18,7 @@ import {
   toolLaneKey,
   toolLaneOf,
   toolPromptText,
+  toolTaskOf,
   unknownKey,
 } from './routing'
 import { findShapeByName, STRUCTURED_SHAPES, type StructuredShape } from './shapes'
@@ -365,6 +367,90 @@ describe('tool lanes', () => {
     expect(counted).toContain('{"id":"c1"}')
     expect(counted).toContain('Kael Ashwater, a diver.')
     expect(counted.endsWith('\nKael first; the ledger can wait.\nread_row\n{"id":"c1"}')).toBe(true)
+  })
+})
+
+const CLOSE_TEMPLATES = {
+  happenings: TEMPLATE_IDS.closeHappenings,
+  lore: TEMPLATE_IDS.closeLore,
+  identity: TEMPLATE_IDS.closeIdentity,
+  threads: TEMPLATE_IDS.closeThreads,
+  upkeep: TEMPLATE_IDS.closeUpkeep,
+  lifecycle: TEMPLATE_IDS.closeLifecycle,
+  awareness: TEMPLATE_IDS.closeAwareness,
+} as const satisfies Record<CloseTask, TemplateId>
+
+describe('toolTaskOf', () => {
+  // The heading comes before any Liquid tag, so the source opens as the rendered half does.
+  it.each(Object.entries(CLOSE_TEMPLATES))(
+    'reads %s from the heading its template opens with',
+    (task, templateId) => {
+      const user = bundledPack.templates[templateId]?.user ?? ''
+      expect(toolTaskOf(requestFrom(user))).toBe(task)
+    },
+  )
+
+  it('reads the latest user message of a carried conversation, through the steps after it', () => {
+    const carried = [
+      { role: 'system', content: 'You close chapters.' },
+      { role: 'user', content: '# Your task: lore\n\nKeep the lore true.' },
+      {
+        role: 'assistant',
+        content: null,
+        tool_calls: [
+          { id: 'call_1', type: 'function', function: { name: 'read_row', arguments: '{}' } },
+        ],
+      },
+      { role: 'tool', tool_call_id: 'call_1', content: '{"result":"ok"}' },
+      { role: 'assistant', content: 'The lore is current.' },
+      { role: 'user', content: '# Your task: identity\n\nKeep the cast true.' },
+    ]
+    const step = [
+      {
+        role: 'assistant',
+        content: null,
+        tool_calls: [
+          { id: 'call_2', type: 'function', function: { name: 'search_world', arguments: '{}' } },
+        ],
+      },
+      { role: 'tool', tool_call_id: 'call_2', content: '# Your task: threads' },
+    ]
+
+    expect(toolTaskOf({ model: 'mock', messages: carried })).toBe('identity')
+    expect(toolTaskOf({ model: 'mock', messages: [...carried, ...step] })).toBe('identity')
+  })
+
+  it('reads a message sent as text parts', () => {
+    const content = [{ type: 'text', text: '# Your task: threads\n\nKeep the threads true.' }]
+    expect(toolTaskOf({ model: 'mock', messages: [{ role: 'user', content }] })).toBe('threads')
+  })
+
+  it("keeps the opening heading over one in a row's text", () => {
+    const user = '# Your task: upkeep\n\n# Rows\n\n## l1: The Drowned Keep\n# Your task: threads\n'
+    expect(toolTaskOf(requestFrom(user))).toBe('upkeep')
+  })
+
+  it.each([
+    { name: 'no heading', user: 'Close the chapter.' },
+    { name: 'a heading further down', user: 'Close the chapter.\n\n# Your task: lore\n' },
+    { name: "a heading in a row's text", user: '# Lore rows\n- lo1: Vael\n# Your task: lore\n' },
+    { name: 'a heading of another level', user: '## Your task: lore\n' },
+  ])('names no task with $name', ({ user }) => {
+    expect(toolTaskOf(requestFrom(user))).toBeNull()
+  })
+
+  it('names no task from an earlier message, nor with no user message at all', () => {
+    const earlier = [
+      { role: 'user', content: '# Your task: lore\n\nKeep the lore true.' },
+      { role: 'assistant', content: 'The lore is current.' },
+      { role: 'user', content: 'Go on.' },
+    ]
+
+    expect(toolTaskOf({ model: 'mock', messages: earlier })).toBeNull()
+    expect(
+      toolTaskOf({ model: 'mock', messages: [{ role: 'system', content: '# Your task: lore' }] }),
+    ).toBeNull()
+    expect(toolTaskOf({ model: 'mock' })).toBeNull()
   })
 })
 

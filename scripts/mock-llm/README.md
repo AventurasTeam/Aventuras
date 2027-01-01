@@ -48,10 +48,12 @@ is _not_ listed still gets a lane, keyed by a hash of its block and flagged
 adding it to `shapes.ts` only upgrades it to a friendly name and validation.
 
 A **tool** lane carries a close's tool steps. Its key is `tools:` and the
-request's tool names, sorted and joined by `+`, so each task's tool list
-gets a lane of its own, and the panel files it under **Tools** once the
-app has sent one. The lane is saved on first sight, so the panel still
-lists it after the mock restarts. A response there is a step: `text`,
+request's tool names, sorted and joined by `+`, so tasks sent one list
+share a lane, as a part's prose tasks do under `closeTools: 'shared'`;
+the log shows each call's task beside its lane. The panel files a lane
+under **Tools** once the app has sent one. The lane is saved on first
+sight, so the panel still lists it after the mock restarts. A response
+there is a step: `text`,
 `reasoning` (sent as `reasoning_content`), `toolCalls` as a list of
 `{ "name", "args" }`, and
 `finishReason`, which defaults to `tool_calls` with calls and `stop`
