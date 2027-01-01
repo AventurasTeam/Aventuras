@@ -46,10 +46,16 @@ export type ToolStepTool = { description: string; inputSchema: z.ZodObject; exec
 export type ToolStepRequest = {
   /** The pair, sent first (architecture.md → System and user halves). */
   prompt: PromptHalves
-  /** What follows the pair: earlier steps and their answers. */
+  /**
+   * What follows the pair: the earlier steps and their answers. Where a close's tasks share one
+   * conversation, they include earlier tasks', and each later task's user half is a user message.
+   */
   messages: readonly ModelMessage[]
   tools: Readonly<Record<string, ToolStepTool>>
-  /** The task's first call: a window failure fails it instead of stopping the task. */
+  /**
+   * The conversation's first call, which a task that carries earlier tasks' turns never makes: a
+   * window failure fails it instead of stopping the task.
+   */
   firstCall: boolean
 }
 
@@ -245,7 +251,8 @@ export async function generateToolStep(
     if (error.tier === 'context-window') {
       const { tier: _tier, ...failure } = error
       logger.warn('provider.context_window', { target, ...failure }, attribution)
-      // architecture.md → The pre-send check: only a task's first call not fitting fails the close.
+      // architecture.md → The pre-send check: only a conversation's first call not fitting fails
+      // the close. A task on a carried conversation gets the stop, so its caller can start afresh.
       return request.firstCall
         ? { status: 'failed', error, recoverable }
         : { status: 'stopped', reason: 'window', failure, recoverable }
