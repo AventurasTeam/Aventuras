@@ -19,6 +19,30 @@ slice-planning gate forces its resolution before that slice is planned.
 
 ## Inbox
 
+- **Two comments tell how the code used to work,** which
+  `.claude/rules/code.md` bans: the one over `PipelineInputMap`
+  (`lib/pipeline/types.ts`, "it used to fail at runtime") and the one over
+  the suggestion refresh's `yieldsTo`
+  (`lib/pipeline/definitions/suggestion-refresh.ts`, "now a framework
+  backstop rather than the live path"). Found at Slice 7c.7's task reviews
+  (2027-01-01). **Settled by** rewording both to what holds.
+
+- **Two gaps in the tests of a close's progress.** No case shows that
+  another run survives `setCloseProgress`
+  (`lib/stores/generation/generation.test.ts`), and none that the lint
+  keeps it out of `lib/embedder-swap/` and the settings-save files:
+  dropping `CLOSE_PROGRESS_MUTATORS` from either block of
+  `eslint.config.js` leaves `generation-mutators-lint.test.ts` green. Found
+  at Slice 7c.7's task reviews (2027-01-01). **Settled by** a case for
+  each.
+
+- **A branch-list test sits close to its timeout.** The case of
+  `lib/actions/stories/duplicate-story.test.ts` that copies a story with
+  more branches than an SQL function takes arguments needs about 3 of its
+  5 seconds alone, and timed out once beside other suites at Slice 7c.7
+  (2027-01-01). **Settled by** fewer rows, if the limit it tests allows,
+  or a longer timeout for the case.
+
 - **The embedding upgrade prompt's `Upgrade` stacks two dialogs over an
   unsaved Story Settings tab.** Steps, with an installed app default
   embedder other than the story's: story list, a story's `⋯ → Edit
@@ -158,27 +182,3 @@ info`; edit the title before the "newer model" prompt comes up; press
   Found at Slice 7c.6's final review (2027-01-01); the slice bounds the
   wait and leaves the hold as it was. **Settled by** a hold that a stuck
   call can't keep, or by accepting it.
-
-- **Two comments tell how the code used to work,** which
-  `.claude/rules/code.md` bans: the one over `PipelineInputMap`
-  (`lib/pipeline/types.ts`, "it used to fail at runtime") and the one over
-  the suggestion refresh's `yieldsTo`
-  (`lib/pipeline/definitions/suggestion-refresh.ts`, "now a framework
-  backstop rather than the live path"). Found at Slice 7c.7's task reviews
-  (2027-01-01). **Settled by** rewording both to what holds.
-
-- **Two gaps in the tests of a close's progress.** No case shows that
-  another run survives `setCloseProgress`
-  (`lib/stores/generation/generation.test.ts`), and none that the lint
-  keeps it out of `lib/embedder-swap/` and the settings-save files:
-  dropping `CLOSE_PROGRESS_MUTATORS` from either block of
-  `eslint.config.js` leaves `generation-mutators-lint.test.ts` green. Found
-  at Slice 7c.7's task reviews (2027-01-01). **Settled by** a case for
-  each.
-
-- **A branch-list test sits close to its timeout.** The case of
-  `lib/actions/stories/duplicate-story.test.ts` that copies a story with
-  more branches than an SQL function takes arguments needs about 3 of its
-  5 seconds alone, and timed out once beside other suites at Slice 7c.7
-  (2027-01-01). **Settled by** fewer rows, if the limit it tests allows,
-  or a longer timeout for the case.
