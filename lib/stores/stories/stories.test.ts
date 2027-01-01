@@ -4,7 +4,7 @@ import { STORY_SETTINGS_DEFAULTS, stories, storySettingsSchema } from '@/lib/db'
 import { createTestDb } from '@/lib/db/__tests__/test-db'
 import { logger } from '@/lib/diagnostics'
 
-import { rehydrateStories, storiesStore } from './stories'
+import { rehydrateStories, storiesStore, type SavedStoryColumns } from './stories'
 
 // The read→apply round-trip is covered by the action tests (insert → action → store reflects it);
 // here we test the in-memory-only surface.
@@ -64,7 +64,16 @@ describe('storiesStore.applySaved', () => {
       description: null,
       favorite: 1,
       settings: { ...STORY_SETTINGS_DEFAULTS, probe_mode_active: true },
-    }
+      definition: {
+        mode: 'creative',
+        narration: 'third',
+        genre: { label: 'Noir', promptBody: 'rain and regret' },
+        tone: { label: '', promptBody: '' },
+        setting: '',
+        calendarSystemId: 'gregorian',
+        worldTimeOrigin: { year: 0 },
+      },
+    } satisfies SavedStoryColumns
 
     storiesStore.applySaved('story_saved', saved)
 

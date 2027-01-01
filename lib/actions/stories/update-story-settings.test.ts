@@ -5,10 +5,12 @@ import { PERIODIC_CLASSIFIER_KIND } from '@/lib/classifier'
 import {
   branches,
   buildStorySettings,
+  setDefinitionKeysOps,
   setSwapTargetOp,
   stories,
   storyDefinitionSchema,
   storySettingsSchema,
+  type StoryDefinition,
   type StorySettings,
 } from '@/lib/db'
 import { failingFromSelect } from '@/lib/db/__tests__/failing-select'
@@ -23,7 +25,7 @@ import {
   type RunState,
 } from '@/lib/stores'
 
-import { setStoryFavorite } from './operational'
+import { loadOpenStory, setStoryFavorite } from './operational'
 import {
   saveStorySettingsSession,
   StorySettingsStaleStoreError,
@@ -43,7 +45,10 @@ const STORY_DEFINITION = storyDefinitionSchema.parse({
   worldTimeOrigin: { year: 0 },
 })
 
+const CREATIVE_THIRD: StoryDefinition = { ...STORY_DEFINITION, mode: 'creative' }
+
 afterEach(() => {
+  vi.restoreAllMocks()
   resetAllStores()
 })
 
@@ -82,6 +87,20 @@ async function seed() {
     .insert(branches)
     .values({ id: 'branch_1', storyId: 'story_1', name: 'main', createdAt: 1 })
   return { db, sqlite, runInTransaction, settings }
+}
+
+type Seeded = Awaited<ReturnType<typeof seed>>
+
+/** What a save can write, its blobs as text: a column's own mapper throws on one that isn't JSON. */
+function storedText({ sqlite }: Pick<Seeded, 'sqlite'>) {
+  return sqlite
+    .prepare(`SELECT title, settings, definition, updated_at FROM stories WHERE id = 'story_1'`)
+    .get() as {
+    title: string
+    settings: string | null
+    definition: string | null
+    updated_at: number
+  }
 }
 
 function startRun(kind: string, gateBehavior: RunState['gateBehavior']): void {
@@ -133,6 +152,25 @@ function rereadAfter<T extends object>(
             return select(columns).from(table)
           },
         }
+      }
+    },
+  })
+}
+
+/**
+ * `db`, calling `onRead` as each select starts: `stories` for the store's re-read, else the columns
+ * it names, or `whole row`.
+ */
+function watchingSelects<T extends object>(db: T, onRead: (read: string) => void): T {
+  return new Proxy(db, {
+    get(target, prop) {
+      const value = Reflect.get(target, prop) as unknown
+      if (typeof value !== 'function') return value
+      if (prop !== 'select') return value.bind(target) as unknown
+      return (columns?: object) => {
+        const names = Object.keys(columns ?? {})
+        onRead(names.includes('title') ? 'stories' : names.join('+') || 'whole row')
+        return (value as (columns?: object) => unknown).call(target, columns)
       }
     },
   })
@@ -805,8 +843,388 @@ describe('saveStorySettingsSession', () => {
   })
 })
 
+describe('saveStorySettingsSession with a definition', () => {
+  it('writes settings, columns and definition keys in ONE transaction', async () => {
+    const { db, runInTransaction } = await seed()
+    const tx = vi.fn(runInTransaction)
+
+    const result = await saveStorySettingsSession(
+      'story_1',
+      {
+        settings: { suggestionCount: 2 },
+        columns: { title: 'Renamed' },
+        definition: { mode: 'creative', genre: { label: 'Noir', promptBody: 'rain and regret' } },
+      },
+      { db, runInTransaction: tx },
+      99,
+    )
+
+    expect(result.status).toBe('ok')
+    expect(tx).toHaveBeenCalledTimes(1)
+    const ops = tx.mock.calls[0]?.[0] ?? []
+    expect(ops.map((op) => op.sql.slice(0, 30))).toEqual([
+      'UPDATE stories SET settings = ',
+      'UPDATE stories SET title = ?, ',
+      'UPDATE stories SET definition ',
+    ])
+    const [row] = await db.select().from(stories).where(eq(stories.id, 'story_1'))
+    expect(row).toMatchObject({ title: 'Renamed', updatedAt: 99 })
+    expect(row.settings?.suggestionCount).toBe(2)
+    expect(row.definition).toStrictEqual({
+      mode: 'creative',
+      narration: 'third',
+      genre: { label: 'Noir', promptBody: 'rain and regret' },
+      tone: { label: 'Wry', promptBody: 'wry' },
+      setting: 'A keep on a hill.',
+      calendarSystemId: 'gregorian',
+      worldTimeOrigin: { year: 0 },
+    })
+  })
+
+  // `stories` has other writers, so the merge it checks is never what it writes.
+  it('leaves a key it was not given as another writer put it mid-save', async () => {
+    const { db, runInTransaction } = await seed()
+    const grim = { label: 'Grim', promptBody: 'grim' }
+    const interleaved: typeof runInTransaction = async (ops) => {
+      await runInTransaction(setDefinitionKeysOps('story_1', { tone: grim }, 50))
+      await runInTransaction(ops)
+    }
+
+    await saveStorySettingsSession(
+      'story_1',
+      { definition: { mode: 'creative' } },
+      { db, runInTransaction: interleaved },
+      99,
+    )
+
+    const [row] = await db.select().from(stories).where(eq(stories.id, 'story_1'))
+    expect(row.definition).toEqual({ ...CREATIVE_THIRD, tone: grim })
+  })
+
+  it('takes an undefined value as untouched, and drops what the schema does not hold', async () => {
+    const { db, runInTransaction } = await seed()
+    const genre = { label: 'Noir', promptBody: 'rain and regret', legacy: 'old' }
+
+    await saveStorySettingsSession(
+      'story_1',
+      { definition: { mode: undefined, genre } },
+      { db, runInTransaction },
+      99,
+    )
+
+    const [row] = await db.select().from(stories).where(eq(stories.id, 'story_1'))
+    expect(row.definition?.mode).toBe('adventure')
+    expect(row.definition?.genre).toStrictEqual({ label: 'Noir', promptBody: 'rain and regret' })
+  })
+
+  it.each<[string, StorySettingsSessionPatch, string[]]>([
+    ['settings alone', { settings: { suggestionCount: 2 } }, ['stories']],
+    ['columns', { columns: { title: 'Renamed' } }, ['status+currentBranchId', 'stories']],
+    ['a definition of undefined values', { definition: { mode: undefined } }, ['stories']],
+  ])('reads no stored definition for a save of %s', async (_parts, patch, expected) => {
+    const { db, runInTransaction } = await seed()
+    const reads: string[] = []
+
+    const result = await saveStorySettingsSession(
+      'story_1',
+      patch,
+      { db: watchingSelects(db, (read) => reads.push(read)), runInTransaction },
+      99,
+    )
+
+    expect(result.status).toBe('ok')
+    expect(reads).toEqual(expected)
+  })
+
+  it('refuses an unknown definition key by name before any read', async () => {
+    const seeded = await seed()
+    const before = storedText(seeded)
+
+    await expect(
+      saveStorySettingsSession(
+        'story_1',
+        {
+          settings: { suggestionCount: 2 },
+          definition: { setting: 'A drowned city.', mood: 'grim' } as Partial<StoryDefinition>,
+        },
+        { db: failingFromSelect(seeded.db, 1), runInTransaction: seeded.runInTransaction },
+        99,
+      ),
+    ).rejects.toThrow('Unknown story-definition key(s): mood')
+
+    expect(storedText(seeded)).toEqual(before)
+  })
+
+  it('refuses a value the schema does not take, writing nothing', async () => {
+    const seeded = await seed()
+    const before = storedText(seeded)
+
+    await expect(
+      saveStorySettingsSession(
+        'story_1',
+        { settings: { suggestionCount: 2 }, definition: { mode: 'epic' } as never },
+        seeded,
+        99,
+      ),
+    ).rejects.toThrow(/mode/)
+
+    expect(storedText(seeded)).toEqual(before)
+  })
+
+  it.each<[string, string | null]>([
+    ['is missing', null],
+    ['has an off-enum mode', JSON.stringify({ ...STORY_DEFINITION, mode: 'epic' })],
+    ['has no genre', JSON.stringify({ ...STORY_DEFINITION, genre: undefined })],
+    ['is not JSON', 'not json {'],
+  ])('refuses the whole save when the stored definition %s', async (_why, text) => {
+    const seeded = await seed()
+    seeded.sqlite.prepare(`UPDATE stories SET definition = ? WHERE id = 'story_1'`).run(text)
+    const before = storedText(seeded)
+
+    const refused = await saveStorySettingsSession(
+      'story_1',
+      {
+        settings: { suggestionCount: 2 },
+        columns: { title: 'Renamed' },
+        definition: { setting: 'A drowned city.' },
+      },
+      seeded,
+      99,
+    )
+
+    expect(refused).toEqual({ status: 'rejected', reason: 'definition unreadable' })
+    expect(storedText(seeded)).toEqual(before)
+
+    const settingsOnly = await updateStorySettings('story_1', { suggestionCount: 2 }, seeded, 100)
+    expect(settingsOnly).toMatchObject({ status: 'ok', settings: { suggestionCount: 2 } })
+    expect(storedText(seeded).definition).toBe(text)
+  })
+
+  it('refuses a definition patch on a draft story, settings and all', async () => {
+    const seeded = await seed()
+    await seeded.db.update(stories).set({ status: 'draft' }).where(eq(stories.id, 'story_1'))
+    const before = storedText(seeded)
+
+    const result = await saveStorySettingsSession(
+      'story_1',
+      { settings: { suggestionCount: 2 }, definition: { mode: 'creative' } },
+      seeded,
+      99,
+    )
+
+    expect(result).toEqual({ status: 'rejected', reason: 'draft story' })
+    expect(storedText(seeded)).toEqual(before)
+  })
+
+  it('throws for a story with no current branch, and for one that is not there', async () => {
+    const seeded = await seed()
+    await seeded.db.update(stories).set({ currentBranchId: null }).where(eq(stories.id, 'story_1'))
+    const before = storedText(seeded)
+    const patch = { definition: { mode: 'creative' } } satisfies StorySettingsSessionPatch
+
+    await expect(saveStorySettingsSession('story_1', patch, seeded, 99)).rejects.toThrow(
+      'Story has no current branch',
+    )
+    await expect(saveStorySettingsSession('story_missing', patch, seeded, 99)).rejects.toThrow(
+      'Story not found',
+    )
+
+    expect(storedText(seeded)).toEqual(before)
+  })
+
+  it('refuses a save when a run starts while the stored definition is read', async () => {
+    const seeded = await seed()
+    const before = storedText(seeded)
+    const racingDb = watchingSelects(seeded.db, (read) => {
+      if (read === 'definition') startRun(PER_TURN_KIND, 'hard-gate')
+    })
+
+    const result = await saveStorySettingsSession(
+      'story_1',
+      { definition: { mode: 'creative' } },
+      { db: racingDb, runInTransaction: seeded.runInTransaction },
+      99,
+    )
+
+    expect(result).toEqual({ status: 'rejected', reason: 'generation in flight' })
+    expect(storedText(seeded)).toEqual(before)
+  })
+
+  it('hands the open story the definition beside the settings, in one write', async () => {
+    const { db, runInTransaction, settings } = await seed()
+    await open(db, settings)
+    const publish = vi.spyOn(currentStoryStore, 'set')
+
+    await saveStorySettingsSession(
+      'story_1',
+      { settings: { suggestionCount: 2 }, definition: { mode: 'creative' } },
+      { db, runInTransaction },
+      99,
+    )
+
+    expect(publish).toHaveBeenCalledTimes(1)
+    expect(currentStoryStore.getCurrentStory()).toEqual({
+      storyId: 'story_1',
+      branchId: 'branch_1',
+      definition: CREATIVE_THIRD,
+      settings: { ...settings, suggestionCount: 2 },
+    })
+    expect(storiesStore.getStories().rows[0]?.definition).toEqual(CREATIVE_THIRD)
+  })
+
+  it("leaves the open story's definition the same object when the save wrote none", async () => {
+    const { db, runInTransaction, settings } = await seed()
+    await open(db, settings)
+    const before = currentStoryStore.getCurrentStory()?.definition
+
+    await updateStorySettings('story_1', { suggestionCount: 2 }, { db, runInTransaction }, 99)
+
+    expect(currentStoryStore.getCurrentStory()?.settings.suggestionCount).toBe(2)
+    expect(currentStoryStore.getCurrentStory()?.definition).toBe(before)
+  })
+
+  it('leaves another open story as it is', async () => {
+    const { db, runInTransaction, settings } = await seed()
+    const other = {
+      storyId: 'story_other',
+      branchId: 'branch_other',
+      definition: STORY_DEFINITION,
+      settings,
+    }
+    currentStoryStore.set(other)
+
+    await saveStorySettingsSession(
+      'story_1',
+      { definition: { mode: 'creative' } },
+      { db, runInTransaction },
+      99,
+    )
+
+    expect(currentStoryStore.getCurrentStory()).toBe(other)
+  })
+
+  it('saves an emptied genre as blank text, and the story opens on it', async () => {
+    const { db, runInTransaction } = await seed()
+    const blank = { label: '', promptBody: '' }
+
+    const result = await saveStorySettingsSession(
+      'story_1',
+      { definition: { genre: blank } },
+      { db, runInTransaction },
+      99,
+    )
+
+    expect(result.status).toBe('ok')
+    expect(await loadOpenStory('branch_1', { db, runInTransaction })).toEqual({
+      status: 'ok',
+      storyId: 'story_1',
+      branchId: 'branch_1',
+    })
+    expect(currentStoryStore.getCurrentStory()?.definition).toEqual({
+      ...STORY_DEFINITION,
+      genre: blank,
+    })
+  })
+
+  // Settings that don't parse throw as they always did; the definition is readable on its own, and
+  // the next turn would run on the old one.
+  it.each([
+    ['lands', (db: Seeded['db']) => db],
+    ['fails', (db: Seeded['db']) => failingFromSelect(db, 3, 1)],
+  ] as [string, (db: Seeded['db']) => Seeded['db']][])(
+    "hands the open story the definition over settings that don't parse, when the re-read %s",
+    async (_reread, reading) => {
+      const { db, sqlite, runInTransaction, settings } = await seed()
+      await open(db, settings)
+      const corrupt = JSON.stringify({ ...settings, classifierCadence: 'broken' })
+      sqlite.exec(`UPDATE stories SET settings = '${corrupt}' WHERE id = 'story_1'`)
+
+      await expect(
+        saveStorySettingsSession(
+          'story_1',
+          { settings: { suggestionCount: 2 }, definition: { mode: 'creative' } },
+          { db: reading(db), runInTransaction },
+          99,
+        ),
+      ).rejects.toBeInstanceOf(StorySettingsUnreadableError)
+
+      expect(currentStoryStore.getCurrentStory()?.definition).toEqual(CREATIVE_THIRD)
+      expect(currentStoryStore.getCurrentStory()?.settings).toBe(settings)
+      expect(storiesStore.getStories().rows[0]?.definition).toEqual(CREATIVE_THIRD)
+      expect(storiesStore.getStories().openFailures.story_1).toBe('settings-corrupt')
+    },
+  )
+})
+
+// The embedder's own writers check what a save doesn't: that a provider is still stored, say.
+describe("the embedder's own settings keys", () => {
+  const EMBEDDER_PATCHES: [string, Partial<StorySettings>][] = [
+    ['embeddingBackend', { embeddingBackend: 'provider' }],
+    ['embedding_model_id', { embedding_model_id: 'embed-b' }],
+    ['embedding_provider_id', { embedding_provider_id: 'prov-1' }],
+    ['effectiveDim', { effectiveDim: 256 }],
+    ['embedding_swap_target', { embedding_swap_target: 'embed-b' }],
+    ['embedding_swap_backend', { embedding_swap_backend: 'provider' }],
+    ['embedding_swap_provider_id', { embedding_swap_provider_id: 'prov-1' }],
+    ['embedding_swap_source_dim', { embedding_swap_source_dim: 384 }],
+    ['embedding_swap_target_dim', { embedding_swap_target_dim: 768 }],
+  ]
+
+  it.each(EMBEDDER_PATCHES)('refuses %s from either entry, writing nothing', async (key, patch) => {
+    const seeded = await seed()
+    const before = storedText(seeded)
+    const named = `Story-settings key(s) only the embedder writes: ${key}`
+
+    await expect(
+      updateStorySettings('story_1', { suggestionCount: 2, ...patch }, seeded, 99),
+    ).rejects.toThrow(named)
+    await expect(
+      saveStorySettingsSession(
+        'story_1',
+        { settings: patch, columns: { title: 'Renamed' }, definition: { mode: 'creative' } },
+        seeded,
+        99,
+      ),
+    ).rejects.toThrow(named)
+
+    expect(storedText(seeded)).toEqual(before)
+  })
+
+  it('names every one of them in one error, and no other key', async () => {
+    const seeded = await seed()
+
+    await expect(
+      updateStorySettings(
+        'story_1',
+        { embedding_model_id: 'embed-b', suggestionCount: 2, effectiveDim: 256 },
+        seeded,
+        99,
+      ),
+    ).rejects.toThrow(
+      'Story-settings key(s) only the embedder writes: embedding_model_id, effectiveDim',
+    )
+  })
+
+  it('still saves the declined upgrade', async () => {
+    const seeded = await seed()
+
+    const result = await updateStorySettings(
+      'story_1',
+      { embedding_upgrade_declined: 'embed-b' },
+      seeded,
+      99,
+    )
+
+    expect(result).toMatchObject({
+      status: 'ok',
+      settings: { embedding_upgrade_declined: 'embed-b' },
+    })
+  })
+})
+
 // A save with columns reads the story's status first, so the store's re-read is the second select
-// and the action's own read of the row the third.
+// and the action's own read of the row the third. One with a definition reads the stored one too,
+// before it writes, so each is one later.
 describe('saveStorySettingsSession when the store cannot be re-read', () => {
   type TestDb = Awaited<ReturnType<typeof seed>>['db']
 
@@ -938,19 +1356,64 @@ describe('saveStorySettingsSession when the store cannot be re-read', () => {
       const everyPart = {
         settings: { suggestionCount: 2 },
         columns: { title: 'Renamed' },
+        definition: { mode: 'creative' },
       } satisfies Required<StorySettingsSessionPatch>
 
       await expect(
         saveStorySettingsSession(
           'story_1',
           everyPart,
-          { db: failingFromSelect(db, 2, failing), runInTransaction },
+          { db: failingFromSelect(db, 3, failing), runInTransaction },
           99,
         ),
       ).rejects.toBeInstanceOf(StorySettingsStaleStoreError)
 
       const [stored] = await db.select().from(stories).where(eq(stories.id, 'story_1'))
       expect(rowOf('story_1')).toEqual(stored)
+    })
+
+    it('hands the row and the open story the definition whole', async () => {
+      const { db, runInTransaction, settings } = await seed()
+      await open(db, settings)
+
+      await expect(
+        saveStorySettingsSession(
+          'story_1',
+          { definition: { mode: 'creative', setting: 'A drowned city.' } },
+          { db: failingFromSelect(db, 3, failing), runInTransaction },
+          99,
+        ),
+      ).rejects.toBeInstanceOf(StorySettingsStaleStoreError)
+
+      const saved = { ...CREATIVE_THIRD, setting: 'A drowned city.' }
+      expect(rowOf('story_1')).toMatchObject({ settings, updatedAt: 99 })
+      expect(rowOf('story_1')?.definition).toEqual(saved)
+      expect(currentStoryStore.getCurrentStory()).toEqual({
+        storyId: 'story_1',
+        branchId: 'branch_1',
+        definition: saved,
+        settings,
+      })
+    })
+
+    it('leaves both definitions the same objects when the save wrote none', async () => {
+      const { db, runInTransaction, settings } = await seed()
+      await open(db, settings)
+      const row = rowOf('story_1')?.definition
+      const openStory = currentStoryStore.getCurrentStory()?.definition
+      expect(row).toBeDefined()
+
+      await expect(
+        updateStorySettings(
+          'story_1',
+          { suggestionCount: 2 },
+          { db: failingFromSelect(db, 1, failing), runInTransaction },
+          99,
+        ),
+      ).rejects.toBeInstanceOf(StorySettingsStaleStoreError)
+
+      expect(rowOf('story_1')?.definition).toBe(row)
+      expect(currentStoryStore.getCurrentStory()?.definition).toBe(openStory)
     })
   })
 
@@ -976,6 +1439,26 @@ describe('saveStorySettingsSession when the store cannot be re-read', () => {
       ...settings,
       suggestionCount: 3,
     })
+  })
+
+  it('hands the row the definition as stored, and the open story as parsed', async () => {
+    const { db, sqlite, runInTransaction, settings } = await seed()
+    await open(db, settings)
+    sqlite.exec(
+      `UPDATE stories SET definition = json_set(definition, '$.unknown_key', 'kept') WHERE id = 'story_1'`,
+    )
+
+    await expect(
+      saveStorySettingsSession(
+        'story_1',
+        { definition: { mode: 'creative' } },
+        { db: failingFromSelect(db, 3, 1), runInTransaction },
+        99,
+      ),
+    ).rejects.toBeInstanceOf(StorySettingsStaleStoreError)
+
+    expect(rowOf('story_1')?.definition).toStrictEqual({ ...CREATIVE_THIRD, unknown_key: 'kept' })
+    expect(currentStoryStore.getCurrentStory()?.definition).toStrictEqual(CREATIVE_THIRD)
   })
 
   it('hands a row with no settings the columns alone', async () => {

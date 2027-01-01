@@ -20,7 +20,10 @@ export type OpenFailureKind = 'definition-corrupt' | 'settings-corrupt'
 export type OpenFailure = { storyId: string; kind: OpenFailureKind }
 
 /** What a Story Settings save writes to a story's row. */
-export type SavedStoryColumns = Partial<Pick<StoryRow, 'settings' | 'updatedAt' | keyof StoryInfo>>
+/** What a Story Settings save writes to a story's row. */
+export type SavedStoryColumns = Partial<
+  Pick<StoryRow, 'settings' | 'definition' | 'updatedAt' | keyof StoryInfo>
+>
 
 type StoriesSnapshot = {
   rows: readonly StoryRow[]

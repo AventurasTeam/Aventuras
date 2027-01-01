@@ -249,6 +249,7 @@ export {
   StorySettingsStaleStoreError,
   StorySettingsUnreadableError,
   updateStorySettings,
+  type StorySettingsRejection,
   type StorySettingsSessionPatch,
   type UpdateStorySettingsResult,
 } from './stories/update-story-settings'
