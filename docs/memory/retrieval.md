@@ -2325,11 +2325,13 @@ return selected
 - **Candidate larger than remaining budget** — skip and try next.
   Don't truncate (truncated candidates are noise).
 - **Candidate larger than the entire type budget** — skip permanently.
-  Surface in Story Settings as a warning ("your happenings budget is
-  below the median happening size; consider raising it"). A pass that
-  skips one also logs a diagnostics warning naming the row, its type
-  and its cost: an entity row carries its state, so the entity most
-  fully described is the one most likely to outgrow its type.
+  Story Settings warns, per type, with how many of its rows cost more
+  than the whole budget and the largest of them by name; a budget of 0,
+  the type turned off, warns about nothing
+  ([`story-settings.md → Retrieval budgets`](../ui/screens/story-settings/story-settings.md#retrieval-budgets)).
+  A pass that skips one also logs a diagnostics warning naming the row,
+  its type and its cost: an entity row carries its state, so the entity
+  most fully described is the one most likely to outgrow its type.
 - **`min_score_threshold = 0.15`** — rows below this are essentially
   semantically unrelated to current scene; including them clutters
   the prompt with noise. Underutilized budget is fine; we don't
