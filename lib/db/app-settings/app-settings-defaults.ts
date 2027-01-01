@@ -52,6 +52,7 @@ export const APP_SETTINGS_DEFAULTS = {
   defaultStorySettings: { activePackId: BUNDLED_PACK_ID } as Partial<StorySettings>,
   defaultCalendarId: null as string | null,
   defaultSuggestionCategories: DEFAULT_CATEGORIES_BY_MODE,
+  closeLoreCreateCap: 3,
   appearance: DEFAULT_APPEARANCE,
   uiLanguage: 'en',
   onboardingCompletedAt: null as number | null,

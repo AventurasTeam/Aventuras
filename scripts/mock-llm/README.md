@@ -48,18 +48,21 @@ is _not_ listed still gets a lane, keyed by a hash of its block and flagged
 adding it to `shapes.ts` only upgrades it to a friendly name and validation.
 
 A **tool** lane carries a close's tool steps. Its key is `tools:` and the
-request's tool names, sorted and joined by `+`, so each task's tool list
-gets a lane of its own, and the panel files it under **Tools** once the
-app has sent one. The lane is saved on first sight, so the panel still
-lists it after the mock restarts. A response there is a step: `text`,
+request's tool names, sorted and joined by `+`, so tasks sent one list
+share a lane, as a part's prose tasks do under `closeTools: 'shared'`;
+the log shows each call's task beside its lane. The panel files a lane
+under **Tools** once the app has sent one. The lane is saved on first
+sight, so the panel still lists it after the mock restarts. A response
+there is a step: `text`,
 `reasoning` (sent as `reasoning_content`), `toolCalls` as a list of
 `{ "name", "args" }`, and
 `finishReason`, which defaults to `tool_calls` with calls and `stop`
 without. A string `args` goes out verbatim, so a malformed call can be
-scripted; anything else goes out as JSON. Sequence cycling scripts a
-conversation, one step a call. An unconfigured tool lane answers the empty
-step, `{}`: no calls, empty text and `stop`, which ends a task with no
-writes.
+scripted; anything else goes out as JSON. Sequence cycling scripts a lane,
+one step a call, across the tasks that share it. An unconfigured tool lane
+answers the empty step, `{}`: no calls, empty text and `stop`, which ends a
+task with no writes and, under `closeConversation: 'single'`, drops the
+conversation, so the next task starts its own.
 
 Per lane you get: a library of named responses, sequence cycling, a
 mock/passthrough switch, response delay and jitter, failure injection, and
@@ -136,8 +139,9 @@ calls whole and ends with `finish_reason: 'length'`: the app drops the
 reply and sends the step once more, so a budget of 1 there is swallowed
 too, and 2 stops the task as cut off. A `length` reply doesn't move a
 sequence on, so the retry gets the same step. `http` and `hang` act as
-on a structured lane. An overflow kind
-stops the task, or fails the close on a task's first call.
+on a structured lane. An overflow kind stops the task, or fails the
+close on a task's first call; on a conversation carrying earlier tasks
+(`closeConversation: 'single'`) it starts the task afresh instead, once.
 The panel's retry warning follows these rules on a tool lane.
 
 Narrative has no such wrapper, so one `http` failure fails the run, as does a

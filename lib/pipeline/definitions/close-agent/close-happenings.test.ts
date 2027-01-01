@@ -286,6 +286,7 @@ function stepContext(phase: PhaseContext): CodeStepContext {
     ids: new CloseIds(),
     survivorOf: () => undefined,
     landedCalls: () => 0,
+    loreCreateCap: 3,
     clusterOf: () => undefined,
     phase,
     config: CONFIG,

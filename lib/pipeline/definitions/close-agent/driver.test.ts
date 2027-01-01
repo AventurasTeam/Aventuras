@@ -42,7 +42,13 @@ import {
 } from '@/lib/db'
 import { logger } from '@/lib/diagnostics'
 import { generateId } from '@/lib/ids'
-import { appSettingsStore, currentStoryStore, entitiesStore, resetAllStores } from '@/lib/stores'
+import {
+  appSettingsStore,
+  currentStoryStore,
+  entitiesStore,
+  hydrateAppSettings,
+  resetAllStores,
+} from '@/lib/stores'
 
 import { __setCloseEmbedDepsForTest, type CloseEmbedDeps } from './close-happenings'
 import { entityWriteAction } from './entity-write'
@@ -332,6 +338,7 @@ function runContext(phase: PhaseContext): TaskRunArgs {
     survivorOf: (table, id) => writer.survivorOf(table, id),
     clusterOf: () => undefined,
     landedCalls: (tool) => writer.landedCalls(tool),
+    loreCreateCap: 3,
     phase,
     taskEntryIds: chapterEntryIds(),
     ledger: writer,
@@ -1287,6 +1294,11 @@ describe('closeAgentPhase', () => {
     })
   }
 
+  async function storeLoreCap(cap: number): Promise<void> {
+    const settings = { ...appSettingsStore.getAppSettings(), closeLoreCreateCap: cap }
+    expect(await hydrateAppSettings(async () => settings)).toEqual({ status: 'ok' })
+  }
+
   it('runs before once, perPart once per part and after once, in that order', async () => {
     const log: string[] = []
     const turnIds = chapterIds()
@@ -1570,6 +1582,35 @@ describe('closeAgentPhase', () => {
     await drain(ctx)
 
     expect(captured!.config).toBe(parked)
+  })
+
+  // generation-pipeline.md → A run's settings: an edit made during a close reaches the next one.
+  it.each<[string, number | null, number]>([
+    ['3 by default', null, 3],
+    ['7 when the store held 7', 7, 7],
+  ])('hands every entry the lore cap the run started with: %s', async (_label, stored, cap) => {
+    if (stored !== null) await storeLoreCap(stored)
+    const caps: number[] = []
+    const record = (c: { loreCreateCap: number }): void => {
+      caps.push(c.loreCreateCap)
+    }
+    __setCloseAgentSlots({
+      before: [quietTask('happenings', [], { seen: record })],
+      perPart: [
+        codeStep('between', [], (c) => {
+          record(c)
+          return { status: 'completed' }
+        }),
+        quietTask('lore', [], { seen: record }),
+      ],
+      after: [quietTask('awareness', [], { seen: record })],
+    })
+    const ctx = phaseCtx(twoParts())
+    await storeLoreCap(9)
+
+    await drain(ctx)
+
+    expect(caps).toEqual([cap, cap, cap, cap, cap, cap])
   })
 
   it('fails as the other phases do when no model config was parked, before any entry', async () => {

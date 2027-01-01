@@ -820,6 +820,27 @@ describe("a close's task templates share one system half", () => {
     expect(new Set(systems).size).toBe(1)
   })
 
+  // memory/chapter-close.md → 3a: the cap changes what Lore is told, never the half a part shares.
+  it("renders Lore's system half alike at a cap of 0 and of 3, and as Identity's", () => {
+    const loreAt = (creates: number) =>
+      renderTemplate(TEMPLATE_IDS.closeLore, {
+        ...SHARED,
+        ...TASK_CONTEXTS[TEMPLATE_IDS.closeLore],
+        closeLoreLimits: { creates, left: creates, bodyChars: 1200 },
+      })
+    const identity = renderTemplate(TEMPLATE_IDS.closeIdentity, {
+      ...SHARED,
+      ...TASK_CONTEXTS[TEMPLATE_IDS.closeIdentity],
+    })
+    const none = loreAt(0)
+    const three = loreAt(3)
+
+    expect(none.system).toBe(three.system)
+    expect(none.system).toBe(identity.system)
+    // Positive control: the cap reaches the prompt.
+    expect(none.user).not.toBe(three.user)
+  })
+
   // A mark's handle is fixed before the part's first render; a gone mark takes none.
   it('renders the same system half for each task of a part whose turns carry lead marks', () => {
     const markedTurns = [

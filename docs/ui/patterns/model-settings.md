@@ -131,13 +131,16 @@ Used by:
   ([`chapter-close.md → Conversations`](../../memory/chapter-close.md#conversations)):
   - **Conversation** (`split` / `single`): one conversation per task,
     or one shared conversation per chapter part across its prose tasks
-    (`Happenings` and `Awareness` stay separate). `single` needs a large
-    window.
+    (`Happenings` and `Awareness` stay separate). The hint says what
+    `single` costs: more tokens sent, and a large window.
   - **Tools** (`separate` / `shared`): each task's own tools, or the
     shared per-part prose tool list (14 tools) on every prose task
     (`Happenings` and `Awareness` keep their own tools). `shared` keeps
     the chapter cached on more models, at some cost to a weak one.
-    Disabled under `single`, where it has no effect.
+    Under `single` it is disabled and shows `shared`, with a line that
+    one conversation always shares its tools. Picking `single` leaves
+    the stored Tools value as it is, and that value shows again under
+    `split`.
 - **Advanced — custom JSON payload** — collapsed by default. Merged on
   top of the constructed request body, in the wire's own names (`top_k`
   on a Chat Completions server, `generationConfig.topK` on Google):
@@ -181,8 +184,9 @@ Used by:
 **Unset.** A slider left unset shows an empty input with its
 placeholder, its track muted and the thumb at the start; clearing the
 input unsets the field, as `Provider default` does for reasoning and
-an emptied payload for custom JSON. Structured output has no unset:
-unset and `In the prompt` behave alike.
+an emptied payload for custom JSON. Structured output and the two
+Chapter close segments have no unset. Each shows what unset behaves
+as: `In the prompt`, `split` and `separate`.
 
 **Typed commas.** Max output and timeout read a comma as a thousands
 separator (`128,000` is 128000), and text with a comma out of that
@@ -200,7 +204,9 @@ temperature reads it as a decimal point (`0,7`).
 | `lore-mgmt` override | ✓                 | ✓             | ✓               |
 
 An agent profile can serve any agent, so it shows the Chapter close
-segments under a label that says they do nothing for any other agent.
+segments under a note that only a chapter close reads them, on the
+profile assigned to `Lore management`, a name that doesn't say it closes
+chapters.
 An override serves one slot, so only the `lore-mgmt` row shows them,
 with no such note. An unset field means the call's own fallback on
 either owner.

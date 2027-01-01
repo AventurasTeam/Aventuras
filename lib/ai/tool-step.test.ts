@@ -263,6 +263,16 @@ const EARLIER: ModelMessage[] = [
   },
 ]
 
+// What joins two tasks of one conversation (memory/chapter-close.md → Conversations): the first
+// task's step and its closing text, then the next task's user half.
+const CLOSING_TEXT = 'The lore is up to date.'
+const NEXT_TASK = '# Your task: identity\nKeep each character true to this chapter.'
+const CARRIED: ModelMessage[] = [
+  ...EARLIER,
+  { role: 'assistant', content: [{ type: 'text', text: CLOSING_TEXT }] },
+  { role: 'user', content: NEXT_TASK },
+]
+
 function step(
   config: ResolveModelConfig,
   over: Partial<ToolStepRequest> = {},
@@ -347,6 +357,31 @@ describe('generateToolStep: one request', () => {
     })
   })
 
+  it('sends openai-compatible an earlier task, then the next one, in order after the pair', async () => {
+    answers = [openaiReply({ content: 'Done.' })]
+
+    okStep(await step(useProvider('openai-compatible'), { messages: CARRIED, firstCall: false }))
+
+    expect(bodies[0]!.messages).toEqual([
+      { role: 'system', content: HALVES.system },
+      { role: 'user', content: HALVES.user },
+      {
+        role: 'assistant',
+        content: null,
+        tool_calls: [
+          {
+            id: 'call_0',
+            type: 'function',
+            function: { name: 'lookup', arguments: '{"query":"bell"}' },
+          },
+        ],
+      },
+      { role: 'tool', tool_call_id: 'call_0', content: 'ent_bell: the tower bell' },
+      { role: 'assistant', content: CLOSING_TEXT },
+      { role: 'user', content: NEXT_TASK },
+    ])
+  })
+
   // With every call invalid the SDK answers them all itself, so only its one-step default stops it.
   it('sends once when every call in the reply is invalid', async () => {
     answers = [
@@ -394,6 +429,29 @@ describe('generateToolStep: one request', () => {
     expect((bodies[0]!.tools as { name: string }[]).map((t) => t.name)).toEqual([
       'lookup',
       'finish',
+    ])
+  })
+
+  it('sends anthropic an earlier task, then the next one, in order after the pair', async () => {
+    answers = [anthropicReply([{ type: 'text', text: 'Done.' }], 'end_turn')]
+
+    okStep(await step(useProvider('anthropic'), { messages: CARRIED, firstCall: false }))
+
+    expect(bodies[0]!.system).toEqual([{ type: 'text', text: HALVES.system }])
+    expect(bodies[0]!.messages).toEqual([
+      { role: 'user', content: [{ type: 'text', text: HALVES.user }] },
+      {
+        role: 'assistant',
+        content: [{ type: 'tool_use', id: 'call_0', name: 'lookup', input: { query: 'bell' } }],
+      },
+      {
+        role: 'user',
+        content: [
+          { type: 'tool_result', tool_use_id: 'call_0', content: 'ent_bell: the tower bell' },
+        ],
+      },
+      { role: 'assistant', content: [{ type: 'text', text: CLOSING_TEXT }] },
+      { role: 'user', content: [{ type: 'text', text: NEXT_TASK }] },
     ])
   })
 
@@ -688,6 +746,28 @@ describe('generateToolStep: OpenAI', () => {
     expect(replay).not.toHaveProperty('previous_response_id')
     expect(JSON.stringify(replay)).not.toContain('item_reference')
   })
+
+  // The adapter sends a reasoning model's system half as the input's `developer` message.
+  it('sends an earlier task, then the next one, in order after the pair', async () => {
+    const { config, requests } = useRegistryProvider('openai')
+
+    okStep(await step(config, { messages: CARRIED, firstCall: false }))
+
+    expect(requests[0]!.body!.input).toEqual([
+      { role: 'developer', content: HALVES.system },
+      { role: 'user', content: [{ type: 'input_text', text: HALVES.user }] },
+      {
+        type: 'function_call',
+        call_id: 'call_0',
+        name: 'lookup',
+        arguments: '{"query":"bell"}',
+      },
+      { type: 'function_call_output', call_id: 'call_0', output: 'ent_bell: the tower bell' },
+      { role: 'assistant', content: CLOSING_TEXT },
+      { role: 'user', content: [{ type: 'input_text', text: NEXT_TASK }] },
+    ])
+    expect(requests[0]!.body).not.toHaveProperty('instructions')
+  })
 })
 
 describe('generateToolStep: Google', () => {
@@ -745,6 +825,36 @@ describe('generateToolStep: Google', () => {
           },
         ],
       },
+    ])
+  })
+
+  it('sends an earlier task, then the next one, in order after the pair', async () => {
+    const { config, requests } = useRegistryProvider('google')
+
+    okStep(await step(config, { messages: CARRIED, firstCall: false }))
+
+    const body = requests[0]!.body!
+    expect(body.systemInstruction).toEqual({ parts: [{ text: HALVES.system }] })
+    expect(body.contents).toEqual([
+      { role: 'user', parts: [{ text: HALVES.user }] },
+      {
+        role: 'model',
+        parts: [{ functionCall: { id: 'call_0', name: 'lookup', args: { query: 'bell' } } }],
+      },
+      {
+        role: 'user',
+        parts: [
+          {
+            functionResponse: {
+              id: 'call_0',
+              name: 'lookup',
+              response: { name: 'lookup', content: 'ent_bell: the tower bell' },
+            },
+          },
+        ],
+      },
+      { role: 'model', parts: [{ text: CLOSING_TEXT }] },
+      { role: 'user', parts: [{ text: NEXT_TASK }] },
     ])
   })
 })
@@ -1034,7 +1144,7 @@ const CUT_AT_DEFAULT = {
 
 const cutLogs = () => warnings('provider.reply_cut_off')
 
-// generation-pipeline.md → Cut-off replies: a step's cut is retried once, then stops its task.
+// generation-pipeline.md → Cut-off replies: a step's cut is retried once, then comes back `stopped`.
 describe('generateToolStep: a reply cut off', () => {
   it('retries a cut once, and returns the next reply with the cut in recoverable', async () => {
     answers = [cutReply(), DONE]
@@ -1364,8 +1474,8 @@ const LLAMA_OVERFLOW = {
   error: { code: 400, message: LLAMA_MESSAGE, type: 'exceed_context_size_error' },
 }
 
-// architecture.md → The pre-send check: a task's first call failing fails the close; a later step
-// outgrowing the window only stops its task.
+// architecture.md → The pre-send check: a task's first call on a fresh conversation failing fails
+// the close; a later step outgrowing the window only stops its task.
 describe('generateToolStep: the window', () => {
   const windowLogs = () => warnings('provider.context_window')
 

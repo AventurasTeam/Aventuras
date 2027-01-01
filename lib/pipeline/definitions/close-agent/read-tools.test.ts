@@ -83,6 +83,7 @@ function toolCtx(over: Partial<ToolContext> = {}): ToolContext {
     survivorOf: () => undefined,
     clusterOf: () => undefined,
     landedCalls: () => 0,
+    loreCreateCap: 3,
     ...over,
   }
 }

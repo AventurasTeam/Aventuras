@@ -25,6 +25,10 @@ export const modelSettingsSchema = z.object({
   /** Seconds per attempt; unset = no limit on narrative streams, 300 s on agent calls. */
   timeout: z.number().optional(),
   structuredOutput: z.enum(['auto', 'force-on', 'force-off']).optional(),
+  /** Unset reads `split`, a conversation per task (chapter-close.md → Conversations). */
+  closeConversation: z.enum(['split', 'single']).optional(),
+  /** Unset reads `separate`; under a `single` conversation a close shares its tools regardless. */
+  closeTools: z.enum(['separate', 'shared']).optional(),
   customJson: z.record(z.string(), z.unknown()).optional(),
 })
 
