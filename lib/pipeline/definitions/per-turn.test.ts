@@ -3380,6 +3380,36 @@ describe('narrative — how the reply ended', () => {
     expect(entry?.metadata?.stateReport).not.toHaveProperty('blockCutOff')
   })
 
+  // A closed block was written whole, so the end of the reply cut nothing.
+  it.each([
+    ['at the length limit', 'length'],
+    ['with no finish signal', 'other'],
+  ])('marks neither when a closed block fails on a reply stopped %s', async (_label, reason) => {
+    const { entry } = await runReply({
+      text: 'The knight drew his sword.\n<state><scene_entities>c99</scene_entities></state>',
+      finishReason: reason,
+      piggyback: true,
+    })
+
+    expect(entry?.metadata?.stateReport).toMatchObject({
+      layer: 'piggyback_tagged_block',
+      failedFields: [{ field: 'sceneEntities' }],
+    })
+    expect(entry?.metadata?.stateReport).not.toHaveProperty('blockCutOff')
+    expect(entry?.metadata).not.toHaveProperty('cutOff')
+  })
+
+  it('marks the report when the cut falls in <suggestions> after </state> closed', async () => {
+    const { entry } = await runReply({
+      text: `The knight drew his sword.\n${BLOCK}\n<suggestions>\n<item category="a">Dr`,
+      finishReason: 'length',
+      piggyback: true,
+    })
+
+    expect(entry?.metadata?.stateReport).toMatchObject({ worldTimeDelta: 30, blockCutOff: true })
+    expect(entry?.metadata).not.toHaveProperty('cutOff')
+  })
+
   it.each([
     ['a whole block', BLOCK],
     ['a block that failed', '<state>'],

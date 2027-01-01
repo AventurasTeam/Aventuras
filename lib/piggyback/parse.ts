@@ -570,7 +570,8 @@ export function parseSuggestionsBlock(raw: string): ParseSuggestionsBlockResult 
 // Keyed on the close tag, not position: prose that mentions `<state>` in passing
 // carries no `</state>`, so it is never mistaken for markup. An unclosed opener is
 // still cut when nothing but markup follows it — that is a truncated stream, not prose.
-type BlockSpan = { tag: string; start: number; end: number }
+// `open`: no close tag ends it.
+type BlockSpan = { tag: string; start: number; end: number; open?: true }
 
 // The model opens a block at a line start or right after a root close tag.
 function atBlockBoundary(raw: string, index: number): boolean {
@@ -589,7 +590,7 @@ function unclosedBlockSpan(
   if (closedTo > 0 && !atBlockBoundary(raw, start)) return []
   const rest = raw.slice(start + tag.length + 2).trimStart()
   if (rest !== '' && !rest.startsWith('<')) return []
-  return [{ tag, start, end: boundedEnd(raw, start + 1, tag) }]
+  return [{ tag, start, end: boundedEnd(raw, start + 1, tag), open: true }]
 }
 
 // Every closed pair, and a trailing opener with nothing but markup after it. A stack, so each close
@@ -619,21 +620,28 @@ function trailingBlockSpans(raw: string): BlockSpan[] {
 
 /**
  * Where a reply that stopped short ended (generation-pipeline.md → Cut-off replies):
- * `inBlock` once a trailing block had begun. A root opener cut mid-name is removed from `content`.
+ * `inBlock` once a trailing block had begun, `blockOpen` only if the last one begun was left
+ * unfinished. A root opener cut mid-name is removed from `content`.
  */
-export function readCutOffReply(raw: string): { content: string; inBlock: boolean } {
+export function readCutOffReply(raw: string): {
+  content: string
+  inBlock: boolean
+  blockOpen: boolean
+} {
   // `<sta` opens no span blockSpans sees, so only a fragment at a block boundary means one began.
   const lt = raw.lastIndexOf('<')
   if (lt !== -1) {
     const fragment = raw.slice(lt + 1)
     if (atBlockBoundary(raw, lt) && TRAILING_ROOT_TAGS.some((tag) => tag.startsWith(fragment)))
-      return { content: raw.slice(0, lt).trimEnd(), inBlock: true }
+      return { content: raw.slice(0, lt).trimEnd(), inBlock: true, blockOpen: true }
   }
   const spans = trailingBlockSpans(raw)
-  if (spans.length === 0) return { content: raw, inBlock: false }
+  const last = spans.at(-1)
+  if (last === undefined) return { content: raw, inBlock: false, blockOpen: false }
   // Prose after the last block, as after one emitted out of position, is where the cut fell.
   const end = Math.max(...spans.map((span) => span.end))
-  return { content: raw, inBlock: raw.slice(end).trim() === '' }
+  const inBlock = raw.slice(end).trim() === ''
+  return { content: raw, inBlock, blockOpen: inBlock && last.open === true }
 }
 
 export function stripTrailingBlocks(raw: string): {

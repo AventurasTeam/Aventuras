@@ -316,7 +316,7 @@ async function* narrativePhase(ctx: PhaseContext): AsyncGenerator<PhaseEmittedEv
   const finishReason = await Promise.resolve(stream.finishReason).catch(() => undefined)
   const rawFinishReason = await Promise.resolve(stream.rawFinishReason).catch(() => undefined)
   const stop = replyStopOf(finishReason, rawFinishReason)
-  let cut: { failure: ReplyCutOffFailure; inBlock: boolean } | undefined
+  let cut: { failure: ReplyCutOffFailure; inBlock: boolean; blockOpen: boolean } | undefined
   if (stop !== null) {
     // Before anything parses the reply: a root opener cut mid-name would otherwise read as prose.
     const read = readCutOffReply(content)
@@ -334,6 +334,7 @@ async function* narrativePhase(ctx: PhaseContext): AsyncGenerator<PhaseEmittedEv
         fromOverride: call.fromOverride,
       }),
       inBlock: read.inBlock,
+      blockOpen: read.blockOpen,
     }
   }
   const tail = entries.at(-1)
@@ -464,7 +465,7 @@ async function* narrativePhase(ctx: PhaseContext): AsyncGenerator<PhaseEmittedEv
           failures: parseFailures,
           applied: fold.applied,
           ...(stateRaw !== undefined ? { raw: stateRaw } : {}),
-          ...(cut?.inBlock === true ? { blockCutOff: true as const } : {}),
+          ...(cut?.blockOpen === true ? { blockCutOff: true as const } : {}),
         })
       : undefined
 
