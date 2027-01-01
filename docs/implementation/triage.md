@@ -133,6 +133,16 @@ info`; edit the title before the "newer model" prompt comes up; press
   leaves out the Diagnostics Hub's and the probe's reads, the collision
   modal's lead stamps, the close modal's entry times, the close review and
   the Advanced tab's branch line.
+- **Seven reads log a failure unless it was aborted, each in its own
+  copy.** `readOrLog` in `components/story-settings/use-branch-line.ts`,
+  and the same few lines in six reads under `components/diagnostics/`
+  (`delta-log/use-delta-log-count.ts`, `probe/use-capture-totals.ts`,
+  `probe/use-capture-list.ts`, `probe/use-opened-capture.ts`,
+  `inspector/use-turn-deltas.ts`, `turn-boundaries-query.ts`). Smaller:
+  the Advanced tab's `timeLabel` formats a time as `closedAtLabel` does
+  (`components/chapters/chapter-copy.ts`). Found at Slice 7c.1's review
+  (2027-01-01). **Settled by** one helper that takes the read and its log
+  line, and one date label in `lib/i18n`.
 - **Two options of the settings save session no longer choose anything.**
   `singleDirtyTab` and `resetOnStaleStore`
   (`components/settings/save-session-core.tsx`) are on for App Settings
