@@ -44,7 +44,8 @@ pass and the narrative turn's item matching until the user cancels.
 Canon already gives the call its 30 seconds and the pass its breaker;
 only the code is missing. Separately, every character, faction and
 place the eight evaluation windows list is named in their turns or in
-scene, so a change to how a pass lists the rest never shows in them.
+scene, so a change to how a pass lists the ones that aren't never shows
+in them.
 
 ## Required reading
 
@@ -148,8 +149,9 @@ embedBreaker?: EmbedBreaker
   surname.
 - **Its checks:** each of the five is referred to by the listed ID and
   isn't added again, and the physician is active again.
-- **What it's for:** a change to what a pass lists, or in how much
-  detail, is run on it before it's built. This slice runs no model.
+- **What it's for:** a change to which characters a pass lists, or in
+  how much detail, is run on it before it's built. This slice runs no
+  model.
 
 ### Ledger this PR edits
 
@@ -279,10 +281,10 @@ None.
   ([parked.md](../../../../parked.md#the-pass-lists-the-whole-roster)).
 - **The bound ends the wait, not the call.** An embedder that ignores
   its signal runs on. On desktop a local model's load and each inference
-  hold the main process until they end, and the database runs there too,
-  so a turn or a pass still waits for the running one at its next read or
-  write. A local call that never settles also keeps its model in use
-  ([triage](../../../triage.md)).
+  hold the main process, where the database also runs, so once the 30
+  seconds are up a turn or a pass still waits at its next read or write
+  until the process is free. A local call that never settles also keeps
+  its model in use ([triage](../../../triage.md)).
 - **The pass's breaker cases hold a faction beside criterion 4's three
   characters.** With characters alone, a breaker of its own for the
   faction loop passed every test.

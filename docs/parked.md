@@ -2014,12 +2014,12 @@ the lists, and the turns left over wait for the next pass. It can't
 help a story whose lists alone outgrow the window. Measure a cut to the
 characters on `crowd`, the classifier evaluation window
 ([`testing.md → Real-provider checks`](./testing.md#real-provider-checks))
-that holds that scene, before building it. Its checks cover characters
-alone, so a cut to another list needs a window of its own: every
-character, faction and place the other windows list is named in their
-turns or in scene, so a cut to the rest leaves their prompts
-unchanged. **Revisit signal:** a played story whose pass prompt nears
-the classifier's window, which the
+that holds that scene, before building it. The other windows can't show
+one: every character, faction and place they list is named in their
+turns or in scene, so a cut to the ones that aren't leaves their prompts
+unchanged. `crowd`'s own checks cover characters alone, so a cut to
+another list needs a window of its own. **Revisit signal:** a played
+story whose pass prompt nears the classifier's window, which the
 [context window check](./architecture.md#model-context-window) reports
 as a refusal where the window is known, and the classifier probe
 (`probe:classifier`) shows as the prompt's size. Raised 2026-10-20 by
