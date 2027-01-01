@@ -34,6 +34,35 @@ export const storySettings = {
   classifierCadence: (page: Page): Locator =>
     page.getByRole('textbox', { name: t('storySettings:memory.knobs.cadence'), exact: true }),
 
+  // The Classifier section's two SwitchRows, each named by its aria-label.
+  piggybackToggle: (page: Page): Locator =>
+    page.getByRole('switch', {
+      name: knownCopy('storySettings:memory.knobs.piggyback'),
+      exact: true,
+    }),
+
+  mentionedPlaces: (page: Page): Locator =>
+    page.getByRole('switch', {
+      name: knownCopy('storySettings:memory.knobs.mentionedPlaces'),
+      exact: true,
+    }),
+
+  runClassifierNow: (page: Page): Locator =>
+    page.getByRole('button', {
+      name: knownCopy('storySettings:memory.classifier.runNow.label'),
+      exact: true,
+    }),
+
+  // Tier 3: display-only scopes with no role (classifier-status-block.tsx, piggyback-record.tsx).
+  classifierStatus: (page: Page): Locator => page.getByTestId('classifier-status-block'),
+  piggybackRecord: (page: Page): Locator => page.getByTestId('piggyback-record'),
+
+  // Scoped: the same `entry #n` can stand elsewhere on the tab, as in the Probe section's stats.
+  recordEntryLink: (page: Page, position: number): Locator =>
+    storySettings
+      .piggybackRecord(page)
+      .getByRole('link', { name: t('entryRef', { n: position }), exact: true }),
+
   // A Retrieval budgets NumberInput; `Lore` alone would match other names as a substring.
   loreBudget: (page: Page): Locator =>
     page.getByRole('textbox', { name: t('storySettings:memory.knobs.budget.lore'), exact: true }),
