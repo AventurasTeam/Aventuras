@@ -1,4 +1,4 @@
-import { CHAPTER_CLOSE_KIND } from '@/lib/chapters'
+import { CHAPTER_CLOSE_KIND, CHAPTER_SUMMARY_REGEN_KIND } from '@/lib/chapters'
 import { PERIODIC_CLASSIFIER_KIND } from '@/lib/classifier'
 import { generationStore } from '@/lib/stores'
 
@@ -46,6 +46,7 @@ export function ensureChapterClosePipelineRegistered(): void {
           PER_TURN_KIND,
           PERIODIC_CLASSIFIER_KIND,
           CHAPTER_CLOSE_KIND,
+          CHAPTER_SUMMARY_REGEN_KIND,
           'translation-retry',
         ],
       },

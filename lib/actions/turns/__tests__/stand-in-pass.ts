@@ -5,6 +5,7 @@ import { idleStatus, PERIODIC_CLASSIFIER_KIND } from '@/lib/classifier'
 import { branches, storyEntries, type ClassifierStatus } from '@/lib/db'
 import {
   CHAPTER_CLOSE_KIND,
+  CHAPTER_SUMMARY_REGEN_KIND,
   configureDeltaActionPort,
   PER_TURN_KIND,
   pipelineEventBus,
@@ -125,7 +126,13 @@ export function registerStandInPass(options: StandInPassOptions): StandInPass {
     interruptible: 'pass',
     chainsTo: passChainsTo,
     concurrencyPolicy: {
-      blockedBy: [PER_TURN_KIND, PERIODIC_CLASSIFIER_KIND, 'chapter-close', 'translation-retry'],
+      blockedBy: [
+        PER_TURN_KIND,
+        PERIODIC_CLASSIFIER_KIND,
+        'chapter-close',
+        CHAPTER_SUMMARY_REGEN_KIND,
+        'translation-retry',
+      ],
     },
     ...(options.statusLifecycle && {
       onPhaseException: async (ctx) => {

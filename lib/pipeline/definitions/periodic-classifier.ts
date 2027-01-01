@@ -1,7 +1,7 @@
 import { and, asc, eq, gt, sql, type SQL } from 'drizzle-orm'
 
 import { modelConfigOf } from '@/lib/ai'
-import { CHAPTER_CLOSE_KIND } from '@/lib/chapters'
+import { CHAPTER_CLOSE_KIND, CHAPTER_SUMMARY_REGEN_KIND } from '@/lib/chapters'
 import {
   buildClassifierActions,
   buildClassifierWindow,
@@ -440,6 +440,7 @@ export function ensurePeriodicClassifierPipelineRegistered(): void {
           PER_TURN_KIND,
           PERIODIC_CLASSIFIER_KIND,
           CHAPTER_CLOSE_KIND,
+          CHAPTER_SUMMARY_REGEN_KIND,
           'translation-retry',
         ],
       },

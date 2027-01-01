@@ -252,7 +252,13 @@ describe('the chapter-close declaration', () => {
     expect(pipeline.gateBehavior).toBe('hard-gate')
     expect(pipeline.interruptible).toBe('close')
     expect(pipeline.concurrencyPolicy).toEqual({
-      blockedBy: ['per-turn', 'periodic-classifier', 'chapter-close', 'translation-retry'],
+      blockedBy: [
+        'per-turn',
+        'periodic-classifier',
+        'chapter-close',
+        'chapter-summary-regen',
+        'translation-retry',
+      ],
     })
     expect(pipeline.chainsTo).toBeUndefined()
     expect(pipeline.onPreflightFailure).toBeUndefined()

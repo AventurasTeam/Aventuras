@@ -119,6 +119,7 @@ export type PipelineEvent =
 // used to fail at runtime as a 'phase-logic' error instead.
 export type PipelineInputMap = {
   'suggestion-refresh': { refreshGuidance: string }
+  'chapter-summary-regen': { chapterId: string }
 }
 
 export type PhaseContext = {
@@ -176,6 +177,7 @@ export type BlockingKind =
   | 'per-turn'
   | 'periodic-classifier'
   | 'chapter-close'
+  | 'chapter-summary-regen'
   | 'suggestion-refresh'
   | 'translation-retry'
 
