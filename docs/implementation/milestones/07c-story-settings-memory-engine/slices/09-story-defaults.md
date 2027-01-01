@@ -799,16 +799,24 @@ new):
   story that turns suggestions on later, and canon's Story Defaults
   section names no gate. Recommended: not dimmed. Developer, at
   planning.
-- **What the Review says of a close that asked the model nothing.** To
+- **Whether the Creates line takes a singular at a cap of 1.** The line
+  (`lib/prompts/bundled/close-lore.ts`) has one wording for every cap
+  above 0, so at 1 the close's prompt says "At most 1 new lore rows".
+  Nothing can set 1 until this slice adds the control, and only the
+  model reads it. Found at
+  [Slice 7c.5](./05-close-conversations-lore-cap.md)'s review
+  (2027-01-01), which kept every cap above 0 byte-identical. Either the
+  line takes a singular, or it stays. Developer, at planning.
+- **What the Review says of a close whose tasks sent no step.** To
   settle before this slice's control can set the cap to 0; until then
   nothing in the app can. At a cap of 0 on a branch with no lore row the
-  Lore task makes no call, so a close whose other tasks have nothing to
-  start from either sends the model no request. The user then reads, in
-  that close's Review: "No task called a tool, so this close wrote only
-  the chapter itself. The model may not support tool calling." The model
-  was never asked. The sentence follows the report's `noToolCalls`,
-  which starts `true` and which only a tool call clears, whether or not
-  a step was sent; canon means it for a model that answers in plain text
+  Lore task makes no call, so where the other tasks have nothing to start
+  from either, no task sends a step. The user then reads, in that close's
+  Review: "No task called a tool, so this close wrote only the chapter
+  itself. The model may not support tool calling." The model was never
+  offered a tool. The sentence follows the report's `noToolCalls`, which
+  starts `true` and which only a tool call clears, whether or not a step
+  was sent; canon means it for a model that answers in plain text
   ([Tool calling](../../../../memory/chapter-close.md#tool-calling)).
   - Left as it is by [Slice 7c.5](./05-close-conversations-lore-cap.md),
     provisionally, since a fix changes what a stored report field means.
