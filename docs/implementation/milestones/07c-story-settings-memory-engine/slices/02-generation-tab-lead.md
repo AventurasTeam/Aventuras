@@ -66,8 +66,8 @@
   count 1; Authoring aids on the draft mode 1; the route 1; the group
   builder, the connected menu and the five routes 1; the picker store,
   host and root mount 1; stories 1; E2E 1; canon, the inventory,
-  mutation checks and gates 1. If planning lands well past 22, split
-  into two stacked PRs: the definition save and the Generation tab as
+  mutation checks and gates 1. Two stacked PRs from
+  the start (planning, 2027-01-01): the definition save and the Generation tab as
   the lower, and `Set lead character…` (the group builder, the
   connected menu, the five routes, the picker store and host, the root
   mount, their stories and E2E criteria 43 and 45) as the upper, which
@@ -238,8 +238,13 @@ summary differ, canon wins.
 - **The read-back.** After the write the action re-reads the stories and
   takes the row from the store, `definition` with it. When that read
   fails it reads the row itself (`readStoredSettings`, `:69-75`), which
-  then selects `definition` too. The settings parse and its corrupt path stay
-  as they are (`:162-170`). When the save carried a definition, the
+  then selects `definition` too, and hands it to the story's row beside
+  the settings; when no read works, the row takes the merged definition,
+  never the patch. So `definition` joins `SavedStoryColumns`
+  (`lib/stores/stories/stories.ts`). The settings parse and its corrupt
+  path stay as they are (`:162-170`), except that the open story still
+  takes the saved definition when the settings don't parse: it parsed on
+  its own, and the next turn would run on the old one otherwise. When the save carried a definition, the
   read-back definition is parsed with `storyDefinitionSchema`; a failure
   throws with no copy of its own, since the
   merged value was parsed before the write and this can't be reached
@@ -253,6 +258,12 @@ summary differ, canon wins.
   settings today (`publishUnread`, `:87-92`). A run reads
   `open.definition` (`lib/pipeline/definitions/generation-context.ts:388`),
   so the next turn uses the saved one with no reload.
+- **A load the save lands in.** `loadAndPublish`
+  (`lib/actions/stories/operational.ts`) keeps settings the open story
+  was handed while it read, and publishes the definition it read. It
+  keeps the definition by the same rule, or a load overlapping a save
+  puts the old mode or genre back. A branch switch already keeps both
+  (`fillAndPublish`, `switch-branch.ts`).
 - **The rejection union** (`update-story-settings.ts:46-48`) becomes
   `'generation in flight' | 'draft story' | 'needs lead' | 'definition unreadable'`.
 
@@ -444,22 +455,35 @@ behind a wrapper that holds its contribution and its merge
   its invalid reason, its confirm note and `getDefinitionPatch`. Pure
   helpers in `components/story-settings/definition-draft.ts`:
   `toDefinitionDraft`, `definitionDirtyFields`,
-  `definitionPatch(draft, baseline)`, and `leadSaveRefusal`, which
+  `definitionPatch(edits)`, and `leadSaveRefusal`, which
   returns whether the draft's save would be refused for want of a lead
   from the stored definition, the draft and the lead read. The section
-  keeps a baseline it resets on Reset. Under an edit made while its save
-  is out, the baseline of the fields that save writes moves to what
-  landed. A field with no edit follows the store, draft and baseline
-  both, as `AboutPanel`'s does (`about-panel.tsx:52-89`).
+  holds only what was edited, through `useHeldEdits`
+  (`components/story-settings/use-held-edits.ts`), as the settings
+  sections do: a field with no edit follows the store, and an edit made
+  while a save is out stays one. Labels and prose are trimmed on save, as
+  the wizard trims them, so an edit of outer spaces alone reads clean.
 - **Mode and narration** are `Select` segments: `Adventure | Creative`,
   `1st | 2nd | 3rd`.
 - **Genre and tone** each render a preset picker, a label input and the
   prose textarea; the picker is `PresetBrowser`
-  (`components/wizard/preset-browser.tsx:17-22,43`) over
-  `GENRE_PRESETS` and `TONE_PRESETS`, and a pick writes
-  `presetValue(preset)` (`lib/wizard/presets.ts:20-22`) into the draft,
-  with no confirm (Open questions). The preset and label row wraps to
-  two rows at narrow width. **Setting** is prose only. No AI assist.
+  (`components/wizard/preset-browser.tsx:17-22,43`), moved to
+  `components/compounds/` and given `disabled` with its reason, over
+  `GENRE_PRESETS` and `TONE_PRESETS`. A pick writes
+  `presetValue(preset)` (`lib/wizard/presets.ts:20-22`) into the draft.
+  The preset and label row wraps to two rows at narrow width.
+  **Setting** is prose only. No AI assist.
+- **A pick asks before it replaces typed, unsaved text.** The wizard's
+  `Replace genre with "…"?` confirm comes up when the field differs from
+  what is stored, isn't blank and isn't a preset's own text: Discard
+  brings back the stored text, never what was typed since. Over saved
+  text, or from one preset to the next, a pick asks nothing.
+- **Nothing on the tab outlives it.** The route hands `GenerationPanel`
+  an `active` (the tab shown and the screen focused, as `advancedShown`
+  is). When it turns false, Authoring aids' two confirms, the replace
+  confirm, the lead field's list and the preset lists close: a link to
+  another tab leaves them up otherwise, and a pick there would write the
+  lead, or edit a hidden tab.
 - **The warn-boxes (R6.7).** The flagged-fields box at the tab's top
   shows once the story has a turn, by the route's `storyHasTurns` read,
   which fails closed (`[storyId].tsx:102-126`), and says a save that
@@ -488,12 +512,14 @@ behind a wrapper that holds its contribution and its merge
   dirty field, no Save. A pick shows pending until the write settles.
 - **`No lead`** is offered only when the definition state is `ok` and
   the stored definition doesn't need a lead, whatever the draft says,
-  since the unset refuses otherwise (`set-lead.ts:144-146`). It is a
-  choice in the picker named `No lead` (an option row, or
-  `EntityPicker`'s clear given that accessible name; planning picks).
+  since the unset refuses otherwise (`set-lead.ts:144-146`). It is the
+  first row of the picker's list, as World's placement picker lists its
+  choices (`components/world/detail/placement-field.tsx`), and the field
+  has no `×`.
 - **`useLeadWrite(branchId)`** in `components/entity/use-lead-write.ts`,
   shared with the picker host:
-  `{ pending: boolean; set: (entityId: string) => Promise<void>; unset: () => Promise<void> }`.
+  `{ pending: boolean; set: (entityId: string) => Promise<boolean>; unset: () => Promise<boolean> }`,
+  each resolving to whether the write landed.
   It ignores a second press while one is in flight, toasts a refusal
   with `leadRejectionText` (`components/world/world-copy.ts:199-211`),
   logs and toasts a throw as the peek does
@@ -649,7 +675,14 @@ them):
   `set`, toasts `world:lead.set` on success as World does
   (`app/world/[branchId].tsx:495`), and closes; a refusal toasts and
   closes. Dismissal closes it. Dialog on desktop, Sheet on phone, per
-  the overlays pattern; it registers as a blocking overlay.
+  the overlays pattern; it registers as a blocking overlay. With no
+  active character it says so.
+- **The list's centered form.** `SearchableOverlayList` opens off phone
+  only as a popover anchored to its trigger, and a root host has none. It
+  gains `centered`: off phone the same search field and list render in a
+  titled Dialog, with no trigger. Phone keeps its Sheet.
+- **On phone the menu's Sheet leaves first:** the `set-lead` entry
+  carries `opensSheet`, so the picker's Sheet never presents mid-exit.
 
 ### Locale keys
 
@@ -674,8 +707,18 @@ R2's, R3's and R6.7's own text landed with the canon pass (C9,
   Story Settings of a story that isn't open already, so its sentence
   changes with it.
 - [story-settings.md → Story content](../../../../ui/screens/story-settings/story-settings.md#story-content):
-  the preset picker's wording, if planning keeps `PresetBrowser` (Open
-  questions).
+  the preset picker is the wizard's preset browser, not a
+  Select-primitive variant, and a pick over typed, unsaved text asks
+  first.
+- [searchable-overlay-list.md → Shape 2](../../../../ui/patterns/searchable-overlay-list.md#shape-2--dialog-wrapping-a-combobox-and-listbox),
+  with its API surface and
+  [Per-tier dispatch](../../../../ui/patterns/searchable-overlay-list.md#per-tier-dispatch):
+  the centered form.
+- [code-conventions.md → Read-view immutability](../../../../code-conventions.md#read-view-immutability)
+  and
+  [story-settings.md → Save session](../../../../ui/screens/story-settings/story-settings.md#save-session):
+  what a save hands to the story's row and to the open story, and what a
+  load keeps, gain the definition.
 - [component-inventory.md → Compounds, shipped](../../../../ui/component-inventory.md#compounds--shipped):
   the `AppActionsMenu` row (STORY TOOLS built with any story in scope,
   `Set lead character…` first), and a `LeadPickerHost` row beside
@@ -706,8 +749,7 @@ R2's, R3's and R6.7's own text landed with the canon pass (C9,
   names mode, narration and wrap POV.
 - `Flip era…`, era flips and the Calendar tab (M8.3); the Pack tab and
   `activePackId`'s flagged row (parked).
-- AI assist on genre, tone and setting outside the wizard; a replace
-  confirm on a preset pick (Open questions).
+- AI assist on genre, tone and setting outside the wizard.
 - Clearing the lead from the Actions menu's picker.
 - A per-branch definition override
   ([parked](../../../../parked.md#per-branch-definition-override)).
@@ -831,8 +873,8 @@ R2's, R3's and R6.7's own text landed with the canon pass (C9,
     keeps the last read shown, and a branch change never shows another
     branch's; two flags read as no lead.
 21. `components/story-settings/definition-draft.test.ts`:
-    `definitionPatch` carries only the keys that differ from the
-    baseline; `definitionDirtyFields` lists their labels;
+    `definitionPatch` carries only the keys held as edits, trimmed; an
+    edit that saves what is stored is clean; `definitionDirtyFields` lists their labels;
     `leadSaveRefusal` is true for creative and third to adventure with
     no lead, false with a lead, false while the read is pending, false
     for first to second on an adventure story with no lead, and false
@@ -1045,6 +1087,29 @@ R2's, R3's and R6.7's own text landed with the canon pass (C9,
     line on its `AppActionsMenu`, and
     `e2e/tests/probe-ways-in.spec.ts` passes unedited.
 
+**Added at planning (2027-01-01).**
+
+57. `update-story-settings.test.ts`: after a definition save whose store
+    re-read failed, the story's row and the open story both hold the
+    merged definition, with the action's own read working and with every
+    read failing. With stored settings that don't parse, the open story
+    takes the saved definition and keeps the settings it held.
+58. `lib/actions/stories/load-open-story.test.ts`: a definition the open
+    story is handed during the read stays; one no save touched takes the
+    read's; another story's save gives nothing.
+59. `generation-panel.stories.tsx`: with `active` turned false, an open
+    `Delete category`, `Reset to mode defaults` or replace confirm
+    closes, and so do the lead field's list and the preset lists; turned
+    true again, none comes back.
+60. Same file: a preset picked over typed, unsaved genre text raises the
+    replace confirm, whose Cancel keeps the text; over saved text, over
+    another preset's own text and over a blank field it applies at once.
+61. `components/ui/searchable-overlay-list.stories.tsx`: `centered` opens
+    a dialog named by its title with the search field focused; a long
+    list scrolls inside it; typing, arrows and Enter pick a row, Escape
+    closes it, and on phone it is the Sheet. The existing stories pass
+    unedited.
+
 ## Tests
 
 - **Unit (vitest, `--project unit`).** The builder, the action, the
@@ -1078,66 +1143,15 @@ R2's, R3's and R6.7's own text landed with the canon pass (C9,
 
 ## Open questions
 
-- **The preset picker.** Canon calls it a Select-primitive variant; the
-  wizard ships `PresetBrowser`, a searchable list behind an icon, and no
-  preset id is stored for a Select to show. Recommended: reuse
-  `PresetBrowser` (moving it to `components/compounds/` if planning
-  prefers) and reword Story content in this PR.
-- **A preset pick over edited prose.** The wizard confirms the
-  replacement; canon calls the pick fire-and-forget. Recommended: no
-  confirm here, since the draft is unsaved and Discard restores the
-  stored text.
-- **Has-a-character.** Canon gates the entry on any character; a branch
-  whose characters are all staged or retired then opens a picker with
-  only its current lead, or nothing. Recommended: follow canon, and
-  give the picker an empty line saying no character is active.
-- **A pending lead read.** The section publishes no lead reason while
-  the read is pending or failed; the action refuses behind it and the
-  route's toast says why. Recommended as written.
-- **The milestone's unaudited C2 items** (the settle-counter key with
-  the focus refetch, has-a-character from the query on every screen,
-  the stored definition read inside the lock) are re-read against the
-  shipped code at planning.
-- **A save whose re-read failed must hand the definition to the story's
-  row too** (from Slice 7c.1's review, 2027-01-01). Since 7c.1 the session
-  resets after such a save and reads the row, so a row without it shows
-  the old genre or mode, clean, over the saved one
-  ([7c.1's Developer decisions](./01-story-settings-per-tab-saves.md#developer-decisions)).
-  "The open story" above covers the open story alone. Recommended:
-  `definition` joins `SavedStoryColumns` (`lib/stores/stories/stories.ts`).
-  In `commitSession` (`lib/actions/stories/update-story-settings.ts`), when
-  the action's own read works, the row takes `row.definition` as stored,
-  beside `row.settings`; when no read does, it takes the merged definition,
-  not the patch, through `columns`. A criterion covers the row and the open
-  story, with one read failing and with every read failing; and the two
-  canon passages that name what the save hands over
-  ([code-conventions.md → Read-view immutability](../../../../code-conventions.md#read-view-immutability),
-  [story-settings.md → Save session](../../../../ui/screens/story-settings/story-settings.md#save-session))
-  gain the definition. A test in `update-story-settings.test.ts` saves every part of
-  the patch that way, and fails the typecheck until the new part is in it.
-  To settle: when the stored settings don't parse, the open story takes
-  nothing today, so its next turn would run on the old definition.
-- **A confirm left open on Generation outlives a link to another tab**
-  (from Slice 7c.1's review, 2027-01-01, run on the real panel). Steps, with the
-  story open: a re-index runs; on a clean Generation tab, open
-  `Delete category` or `Reset to mode defaults`; the re-index fails and its
-  prompt comes up; press `Resume`. Memory shows with the confirm still over it, and
-  confirming edits the hidden tab: Memory's save bar names the suggestion
-  categories, and an edit on Memory then makes two tabs dirty, which throws
-  in dev. Recommended: the route hands `GenerationPanel` an `active` (the
-  tab shown and the screen focused, as `advancedShown` is), which
-  `AuthoringAidsPanel` (`components/story-settings/authoring-aids-panel.tsx`)
-  closes both confirms by, as `AdvancedPanel` closes its viewer.
-- **The headroom line over this slice's writes.** Slice 7c.8's line
-  reads the lead, for the prompt and for whose knowledge prices a
-  happening. `Set lead character…` opens over a screen that keeps its
-  focus, and a lead write moves none of the triggers in
-  [Retrieval budgets](../../../../ui/screens/story-settings/story-settings.md#retrieval-budgets),
-  so with the Memory tab shown the figure keeps the old lead until one
-  moves. Recommended: one more trigger for the lead, if this slice has a
-  signal to hand it. And the line takes its `definition` by identity: pass
-  it the stored object of the `ok` member, since one built in a render
-  starts an estimate with every render.
+Planning settled the ones this doc opened with (2027-01-01); the answers
+are in Scope and criteria 57 to 61. One is left, for the slice that lands
+second.
+
+- **The headroom line over a lead write** (raised on Slice 7c.8's PR).
+  The line prices a happening by whose knowledge it is, and a lead write
+  moves none of its triggers. If 7c.8 has landed, this slice hands the
+  line the lead's id from the lead query as one more trigger, and the
+  `ok` member's `definition` by identity. If not, 7c.8 does it.
 
 ## Implementation notes
 
