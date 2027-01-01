@@ -12,9 +12,9 @@
   Follows [C8](../milestone.md#c8--shared-files) and
   [C9](../milestone.md#c9--canon).
 - **Gated by C9:** no task. R4's and R6.2's canon text landed with the
-  canon pass (2026-12-04). The one canon sentence this PR adds (Scope:
-  in, last section) goes into the Variable registry section that pass
-  edited, and keeps its text.
+  canon pass (2026-12-04). The canon text this PR adds (Scope: in, last
+  section) goes into the Variable registry section that pass edited, and
+  keeps its text.
 - **Unordered pairs, each with a criterion below:**
   - [Slice 7c.5](./05-close-conversations-lore-cap.md): the seven close
     task renders this slice pins, the lore template's wording at a cap
@@ -49,9 +49,11 @@
 
 ## Goal
 
-CI proves that every bundled template reads only the variables its
+CI proves that every bundled template names only the variables its
 caller supplies, uses only filters the engine knows, and includes only
-macros its group may. This slice delivers `TEMPLATE_VARIABLES`, a
+macros its group may. It checks names alone: a misspelt field after a
+dot (`lead.nmae`) is held by the tests that render prompts, which this
+slice completes for the wizard's. This slice delivers `TEMPLATE_VARIABLES`, a
 compile-time exhaustive map of every template to the exact keys its
 render passes, with its two lookups; a registry without `required`,
 with typed categories and derived display groups; `validateRegistry` as
@@ -142,7 +144,7 @@ Implementation notes.
     templates, where the parameters bind;
   - seven macro edges, one of them against the include rule:
     `macro_memory_blocks` (`staticContent`) to `macro_entity_state`;
-  - **two blind spots.** A macro is analysed once per half
+  - **three blind spots.** A macro is analysed once per half
     (`seen.has(partial.name)`, `node_modules/liquidjs/dist/liquid.node.js:2587`),
     in the scope of its first include site. A name the macro reads is
     reported only if that first site leaves it unbound: an argument
@@ -155,7 +157,11 @@ Implementation notes.
     of six filters aren't analysed (`where_exp`, `reject_exp`,
     `group_by_exp`, `has_exp`, `find_index_exp`, `find_exp`,
     `liquid.node.js:3554-3563`); the pack's one use, a `where_exp`,
-    reads only its loop variable (`lib/prompts/bundled/entity-state.ts:39`);
+    reads only its loop variable (`lib/prompts/bundled/entity-state.ts:39`).
+    The third, found at planning: an include whose name is a variable
+    (`{% include picked %}`) renders its macro, but the analysis never
+    reads that macro and the tag's `partialScope()` is undefined. The
+    pack has none;
   - **three throws.** A missing macro throws `ENOENT` from the
     analysis, a parse error throws `ParseError`, and an include cycle
     overflows the stack, but only where every macro around it opens
@@ -376,19 +382,36 @@ then proves the reachable ones absent.
   sites inside macros included (their `partialScope()` names), each
   name the included macro reads when analysed alone (`macroGlobals`,
   `lib/prompts/engine.ts:75-77`) is an include key at that site or in
-  the including template's `TEMPLATE_VARIABLES` entry. For a name no
-  registry group defines, that means an include key at every site of
-  the macro. This closes the first blind spot for the pack: the
-  analysis reads a macro once, in its first site's scope, and this
-  check reads every site with no scope at all, so a name a `for`,
-  `assign` or `capture` binds around one site counts only if the site
-  passes it as a key. At planning it held over all 69 include sites;
-  the names no group defines are `e`, `here`, `ids`, `item`,
-  `condition`, `entry` and `person`, and every site passes them.
+  the including template's `TEMPLATE_VARIABLES` entry.
+  At a `render` tag, which hides the caller's variables from its macro,
+  only the keys count; the pack has none. For a name no registry group
+  defines, that means an include key at every site of the macro. This
+  closes the first blind spot for the pack: the analysis reads a macro
+  once, in its first site's scope, and this check reads every site with
+  no scope at all, so a name a `for`, `assign` or `capture` binds around
+  one site counts only if the site passes it as a key. At planning it
+  held over all 69 include sites; the names no group defines are `e`,
+  `here`, `ids`, `item`, `condition`, `entry` and `person`, and every
+  site passes them.
 - **Every include site of a macro passes the same arguments,** so a
   name some group defines can't come from the context at one site and
-  from a key at another. Both are tests of the bundled pack, not issue
-  kinds.
+  from a key at another.
+- **Every expression string names only its loop variable or a supplied
+  variable.** For each filter whose name ends in `_exp` that a
+  template's halves reach, macros followed, both arguments are quoted
+  literals, and each free name in the expression is the filter's own
+  loop variable or in that template's `TEMPLATE_VARIABLES` entry. A
+  filter written inside the expression is one the engine knows, since
+  the filter walk can't see it there either. This closes the second
+  blind spot for the pack. An expression that names a
+  local `assign` or an include key fails too, and its author rewrites
+  it; none does today.
+- **Every partial tag names its macro as a literal:** no `include`,
+  `render` or `layout` by a variable. This closes the third.
+- These four are tests of the bundled pack, not issue kinds.
+  `validatePackVariables` reports nothing for the last two: in a user's
+  pack an expression may rightly name a local `assign` or an include
+  key.
 - **The macros' groups are stated,** all 19 written out in the test, as
   `EXPECTED_GROUPS` states the templates' (`:34-67`).
 
@@ -475,14 +498,19 @@ than passes empty.
 ### Canon, comments and docs this PR edits
 
 - [architecture.md → Variable registry](../../../../architecture.md#variable-registry-for-the-prompt-editor),
-  one sentence on what the analysis doesn't see. It reads a macro once
-  a half, in the scope of its first include site, so a name left
-  unbound at a later site goes unreported: an argument left out there,
-  or a name a `for`, `assign` or `capture` binds around the first site
-  only. The bundled pack's own test closes that by requiring, at every
-  site, each name the macro reads to be an include key or a variable
-  its caller supplies. It also doesn't read the expression strings of
-  LiquidJS's `_exp` filters.
+  in the third layer's text, what the check doesn't see. It compares
+  variable names: a field after a dot is held only by a test that
+  renders the prompt. The analysis reads a macro once a half, in the
+  scope of its first include site, so a name left unbound at a later
+  site goes unreported: an argument left out there, or a name a `for`,
+  `assign` or `capture` binds around the first site only. It doesn't
+  read the expression strings of LiquidJS's `_exp` filters, and it
+  doesn't follow an include whose name is a variable. The bundled
+  pack's own test closes all three: at every site, each name the macro
+  reads is an include key or a variable its caller supplies; each name
+  in an expression string is the filter's loop variable or a variable
+  its caller supplies, and each filter in it one the engine knows; and
+  every include names its macro as a literal.
 - Code comments: `lib/prompts/bundled/index.ts:128-129,139`,
   `validate-includes.ts:13-14` (macros now included), and the
   registry's above.
@@ -583,21 +611,28 @@ than passes empty.
 12. Same file, the blind spots pinned, each reporting nothing: an
     argument left out at a macro's second include site in one half; a
     macro reading `{{ x }}` included first inside `{% for x in xs %}`
-    and then bare (only `xs` is reported); and, for every filter in
+    and then bare (only `xs` is reported); an include by variable
+    (`{% include picked %}`, `picked` assigned before it) whose macro
+    reads an undeclared name; and, for every filter in
     `engine.filters` whose name ends in `_exp`, a global named only
     inside its expression string. The same case states that set as the
     six written out (`where_exp`, `reject_exp`, `group_by_exp`,
     `has_exp`, `find_index_exp`, `find_exp`), so a LiquidJS update that
     adds one, or analyses any of these, turns the file red, and the
-    canon sentence changes with it.
+    canon text changes with it.
 13. `lib/prompts/bundled/bundled-pack.test.ts`:
     `validatePackVariables(bundledPack)` returns `[]`; at every include
     site each name the macro reads alone is a key there or in its
     template's entry; every macro's include sites pass one key set; the
     19 macros' groups are written out; for each source the set of ids
     `extractIncludes` returns equals the set of the parsed include tags'
-    names, which an include moved into a `{% liquid %}` tag turns red. A
-    fixture pack in the same file turns the first rule red on the
+    names, which an include moved into a `{% liquid %}` tag turns red;
+    every `include`, `render` and `layout` tag names its macro as a
+    literal; and for every `_exp` filter a template's halves reach, both
+    arguments are quoted literals, each free name in the expression is
+    the filter's loop variable or in that template's entry, and each
+    filter in it is an own key of `engine.filters`. A fixture
+    in the same file turns each of these rules red, the first on the
     enclosing-scope case of criterion 12.
 14. `git diff --stat main -- lib/prompts/bundled` lists no template or
     macro source file besides `index.ts`, and nothing under
@@ -608,7 +643,11 @@ than passes empty.
 15. `components/wizard/wizard-render-parity.test.ts`: each of the 13
     exported functions renders its template with exactly its entry's
     keys; no refine context holds `guidance`; the two list calls carry
-    `suggested`.
+    `suggested`. Same file, the fields: over a working state whose every
+    field a wizard template reads holds a value found nowhere else in a
+    prompt, once in `adventure` and once in `creative`, each of the 13
+    prompts holds the lines those fields should print, written out
+    whole rather than as bare values.
 16. `components/wizard/wizard-assist.test.ts` passes with only its
     `wizardTemplateContext` arguments and the two extra-keys cases
     changed, and `git diff --stat main -- components/wizard` lists only
@@ -689,9 +728,16 @@ restore with `cp`; never `git stash`):
     (19); `closeLore` dropped from its template's entry (13, 19); the
     cycle walk disabled (7); the orphan check disabled (6); a second
     `macro_entity_state` site in the per-turn template without `ids`
-    (13, both include-site rules); and a bare include of
+    (13, both include-site rules); a bare include of
     `macro_story_entry` after the per-turn history loop, which the
-    analysis alone doesn't see (13, both include-site rules).
+    analysis alone doesn't see (13, both include-site rules); a misspelt
+    name in the expression at `lib/prompts/bundled/entity-state.ts:39`
+    (13); an unknown filter in the same expression (13); and an include
+    by variable added to a template (13). A sweep
+    misspells each field read in `lib/prompts/bundled/wizard.ts`, one at
+    a time, against the field cases of criterion 15: each misspelling
+    loses one of their lines, or is listed with why no output can
+    change (15).
 
 **Docs and gates.**
 
@@ -724,23 +770,107 @@ restore with `cp`; never `git stash`):
 
 ## Open questions
 
-- **The `_exp` filters' blind spot.** Recommended: accept it, pinned
-  by criterion 12 for all six and named in canon. The pack's one use, a
-  `where_exp`, reads its loop variable alone, and checking expression
-  strings means parsing them as LiquidJS does at run time. Planning
-  confirms with the developer.
-- **Where the chapter render captures live.** Recommended: the new
-  `chapter-render-parity.test.ts`, borrowing the setup of
-  `chapter-close-metadata-call.test.ts` rather than adding to it, since
-  that file already holds the call's timeout cases and 7c.7 drives the
-  parameterised call there. If the setup can't be borrowed without
-  copying it whole, the cases join that file, beside the timeout cases,
-  and the second to land of 7c.7 and this slice keeps the other's.
-- **Fixture registries.** `validateRegistry` and `validatePackVariables`
-  take an optional `PromptRegistry` so each kind can be proven on a
-  fixture; planning picks its shape. Neither has a caller outside
+- **The `_exp` filters' blind spot.** Settled with the developer
+  (2026-12-30): the bundled pack's own test closes it, and with it the
+  include by variable, which this doc hadn't named (Scope: in, The
+  bundled pack held to zero). `validatePackVariables` stays blind to
+  both, pinned by criterion 12.
+- **Where the chapter render captures live.** Settled: the new
+  `chapter-render-parity.test.ts`, over `openCloseFixture`
+  (`lib/pipeline/definitions/__tests__/close-fixture.ts`) and
+  `phaseContextFor`, so nothing is copied from
+  `chapter-close-metadata-call.test.ts`, which 7c.7 drives.
+- **Fixture registries.** Settled: `PromptRegistry` is four maps
+  (template groups, variables, template variables, display groups),
+  defaulting to the shipped `PROMPT_REGISTRY`. For
+  `validatePackVariables`, a template missing from either template map
+  is `unmapped-template`. Neither validator has a caller outside
   `lib/prompts`.
 
 ## Implementation notes
 
 _Populated at finish: notable deviations from the plan and resolved developer decisions._
+
+### First task: the analysis over the bundled pack
+
+Run on the branch base (`cc4b45988`), before any registry edit, on
+LiquidJS 10.27.0: 28 templates, 19 macros, 75 sources. Nothing differed
+from the scope above.
+
+**Reads.** No half reads a name outside the keys its render passes.
+`Keys` counts those keys; the last column lists the ones neither half
+reads.
+
+| Template                      | Keys | System half reads                                            | User half reads                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | Keys neither half reads                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| ----------------------------- | ---- | ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `perTurnNarrative`            | 38   | `calendarVocabulary`, `definition`, `lead`, `piggybackFires` | `composerWrapPov`, `currentLocationChain`, `currentTime`, `definition`, `entities`, `entries`, `lead`, `locationMap`, `locationMapUnplaced`, `looseItems`, `piggybackFires`, `placesListed`, `retrievedChapters`, `retrievedEntities`, `retrievedHappenings`, `retrievedLore`, `retrievedThreads`, `sceneEntities`, `structuralActiveThreads`, `structuralLocation`, `structuralPinnedEntities`, `structuralPinnedLore`, `structuralPinnedThreads`, `structuralSceneFactions`, `suggestionCount`, `suggestionSlots`, `suggestionsFire`, `worldTimeDeltaBasis` | `lastTurns`, `sceneMetadata`, `currentLocationId`, `heldItems`, `namedCharacters`, `userSettings`, `locationIds`, `intermediates`, `refreshGuidance`                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `piggybackFallbackClassifier` | 38   | `calendarVocabulary`, `definition`                           | `composerWrapPov`, `currentLocationChain`, `definition`, `entities`, `lastTurns`, `lead`, `locationMap`, `locationMapUnplaced`, `looseItems`, `namedCharacters`, `placesListed`, `retrievedChapters`, `retrievedEntities`, `retrievedHappenings`, `retrievedLore`, `retrievedThreads`, `sceneEntities`, `structuralActiveThreads`, `structuralLocation`, `structuralPinnedEntities`, `structuralPinnedLore`, `structuralPinnedThreads`, `structuralSceneFactions`, `suggestionCount`, `suggestionSlots`, `suggestionsFire`, `worldTimeDeltaBasis`             | `entries`, `sceneMetadata`, `currentLocationId`, `heldItems`, `currentTime`, `userSettings`, `locationIds`, `intermediates`, `piggybackFires`, `refreshGuidance`                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| `periodicClassifier`          | 10   | `mentionedPlaces`, `mode`                                    | `entities`, `happenings`, `lead`, `places`, `placesUnplaced`, `relationships`, `threads`, `turns`                                                                                                                                                                                                                                                                                                                                                                                                                                                             | none                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `suggestionRefresh`           | 38   | `definition`                                                 | `composerWrapPov`, `definition`, `entities`, `entries`, `lead`, `refreshGuidance`, `sceneEntities`, `suggestionCount`, `suggestionSlots`                                                                                                                                                                                                                                                                                                                                                                                                                      | `lastTurns`, `sceneMetadata`, `worldTimeDeltaBasis`, `currentLocationId`, `locationMap`, `locationMapUnplaced`, `placesListed`, `currentLocationChain`, `heldItems`, `looseItems`, `namedCharacters`, `calendarVocabulary`, `currentTime`, `userSettings`, `retrievedEntities`, `retrievedLore`, `retrievedHappenings`, `retrievedThreads`, `retrievedChapters`, `structuralLocation`, `locationIds`, `structuralActiveThreads`, `structuralPinnedEntities`, `structuralSceneFactions`, `structuralPinnedLore`, `structuralPinnedThreads`, `intermediates`, `piggybackFires`, `suggestionsFire` |
+| `chapterBoundary`             | 4    | none                                                         | `boundaryActiveThreads`, `boundaryCandidates`, `boundaryLengthFrom`, `boundaryLengthTo`                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | none                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `chapterMetadata`             | 6    | `mode`                                                       | `entries`, `lead`, `narration`, `previousChapterSummary`, `threads`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           | none                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `chapterMetadataPart`         | 6    | `mode`                                                       | `entries`, `lead`, `narration`, `previousChapterSummary`, `threads`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           | none                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `chapterMetadataMerge`        | 3    | none                                                         | `partSummaries`, `previousChapterSummary`, `threads`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | none                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `closeHappenings`             | 4    | `mode`                                                       | `closeHappeningClusters`, `closeWritesSoFar`, `lead`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | none                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `closeAwareness`              | 6    | `mode`                                                       | `closeAwarenessRows`, `closeChapterSummary`, `closeChapterTurns`, `closeWritesSoFar`, `lead`                                                                                                                                                                                                                                                                                                                                                                                                                                                                  | none                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `closeLore`                   | 6    | `closeTurns`, `mode`                                         | `closeLore`, `closeLoreLimits`, `closeTurns`, `closeWritesSoFar`, `lead`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      | none                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `closeIdentity`               | 7    | `closeTurns`, `mode`                                         | `closeCharacters`, `closeFactions`, `closeSoftCaps`, `closeTurns`, `closeWritesSoFar`, `lead`                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | none                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `closeThreads`                | 5    | `closeTurns`, `mode`                                         | `closeThreads`, `closeTurns`, `closeWritesSoFar`, `lead`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      | none                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `closeUpkeep`                 | 6    | `closeTurns`, `mode`                                         | `closeTurns`, `closeUpkeepHappenings`, `closeUpkeepRows`, `closeWritesSoFar`, `lead`                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | none                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `closeLifecycle`              | 5    | `closeTurns`, `mode`                                         | `closeLifecycleRows`, `closeTurns`, `closeWritesSoFar`, `lead`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | none                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `wizardOpening`               | 8    | none                                                         | `cast`, `definition`, `guidance`, `lead`, `lore`, `startTime`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | `leadEntityId`, `opening`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| `wizardOpeningRefine`         | 9    | none                                                         | `cast`, `current`, `definition`, `instruction`, `lead`, `lore`, `startTime`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | `leadEntityId`, `opening`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| `wizardTitleChips`            | 8    | none                                                         | `cast`, `definition`, `guidance`, `lead`, `lore`, `opening`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | `leadEntityId`, `startTime`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| `wizardDescription`           | 8    | none                                                         | `cast`, `definition`, `guidance`, `lead`, `lore`, `opening`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | `leadEntityId`, `startTime`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| `wizardDescriptionRefine`     | 9    | none                                                         | `cast`, `current`, `definition`, `instruction`, `lead`, `lore`, `opening`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | `leadEntityId`, `startTime`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| `wizardLore`                  | 9    | none                                                         | `definition`, `guidance`, `lore`, `suggested`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | `leadEntityId`, `lead`, `startTime`, `cast`, `opening`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| `wizardGenre`                 | 8    | none                                                         | `definition`, `guidance`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      | `leadEntityId`, `lead`, `startTime`, `cast`, `opening`, `lore`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `wizardGenreRefine`           | 9    | none                                                         | `current`, `definition`, `instruction`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | `leadEntityId`, `lead`, `startTime`, `cast`, `opening`, `lore`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `wizardTone`                  | 8    | none                                                         | `definition`, `guidance`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      | `leadEntityId`, `lead`, `startTime`, `cast`, `opening`, `lore`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `wizardToneRefine`            | 9    | none                                                         | `current`, `definition`, `instruction`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | `leadEntityId`, `lead`, `startTime`, `cast`, `opening`, `lore`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `wizardSetting`               | 8    | none                                                         | `definition`, `guidance`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      | `leadEntityId`, `lead`, `startTime`, `cast`, `opening`, `lore`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `wizardSettingRefine`         | 9    | none                                                         | `current`, `definition`, `instruction`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | `leadEntityId`, `lead`, `startTime`, `cast`, `opening`, `lore`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `wizardCast`                  | 9    | none                                                         | `cast`, `definition`, `guidance`, `lore`, `suggested`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         | `leadEntityId`, `lead`, `startTime`, `opening`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+
+**Filters.** 17 names, each in `engine.filters`: `active`, `concat`,
+`first`, `join`, `json`, `map`, `minus`, `one_line`, `prose_join`,
+`push`, `rstrip`, `size`, `slice`, `split`, `staged`, `where` and
+`where_exp`.
+
+**Include tags.** 54 over the 75 sources, every one with a literal name;
+the regex and the parser find the same ids in each source.
+
+**Macro edges.** Seven, one against the include rule:
+
+| Macro                              | Its group           | Includes                      | Its group           | Allowed |
+| ---------------------------------- | ------------------- | ----------------------------- | ------------------- | ------- |
+| `macro_close_prose`                | `chapter`           | `macro_story_entry`           | `staticContent`     | yes     |
+| `macro_entity_state`               | `generationContext` | `macro_item_line`             | `generationContext` | yes     |
+| `macro_memory_blocks`              | `staticContent`     | `macro_entity_state`          | `generationContext` | no      |
+| `macro_suggestion_emission`        | `staticContent`     | `macro_suggestion_voice`      | `staticContent`     | yes     |
+| `macro_suggestion_emission_json`   | `staticContent`     | `macro_suggestion_voice`      | `staticContent`     | yes     |
+| `macro_wizard_description_context` | `wizard`            | `macro_wizard_story`          | `wizard`            | yes     |
+| `macro_wizard_opening_context`     | `wizard`            | `macro_narrator_instructions` | `staticContent`     | yes     |
+
+**Cases,** each run on a one-template pack:
+
+- Counted as a read: a name inside `{% section %}`, and an include's
+  argument value, at its site.
+- Not a read: an include's argument name inside the macro, a macro's own
+  `assign`, a `for` variable and `forloop`.
+- A macro analysed alone reports its include parameters
+  (`macro_entity_state`: `e`, `here`, `ids`).
+- Unreported, the first blind spot: an argument left out at a macro's
+  second site, and a name a `for` binds around the first site and
+  nothing binds at the second. With the two sites swapped, both are
+  reported.
+- Unreported, the second: a name inside the expression string of
+  `find_exp`, `find_index_exp`, `group_by_exp`, `has_exp`, `reject_exp`
+  and `where_exp`, all the filters whose name ends in `_exp`.
+- Unreported, the third: what a macro included by variable reads. The
+  regex misses the tag too, and the macro renders.
+- Thrown: `ENOENT` by the analysis for a missing macro, `ParseError` by
+  the parse for an unclosed tag, and `RangeError` by the analysis for an
+  include cycle whose every macro opens with its include. A cycle with
+  one macro that opens with text ends quietly.
+- An unknown filter fails neither the parse nor the analysis.

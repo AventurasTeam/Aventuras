@@ -34,7 +34,7 @@ between them, and the contract audit split the largest in two.
 **The engine track.**
 
 - [Slice 7c.4](./slices/04-bundled-pack-guard.md) makes CI prove that
-  every bundled template reads only the variables its caller supplies
+  every bundled template names only the variables its caller supplies
   and every include is allowed. It lands early so the other slices'
   prompt edits are checked as they rebase.
 - [Slice 7c.5](./slices/05-close-conversations-lore-cap.md) gives a
@@ -695,16 +695,21 @@ Provider: [Slice 7c.4](./slices/04-bundled-pack-guard.md). Consumers:
   at `TEMPLATE_VARIABLES`. 7c.5 changes what a close task is told, and
   7c.7 parameterises the metadata call. Whichever lands second keeps the
   test passing on the keys it supplies.
-- **What the check can't see.** The template library analyses each
-  macro once, at its first include site, so a name a second site leaves
-  unbound goes unreported, whether the first site bound it by an
-  argument or by a loop around the include. It also never reads the
-  expression string of its six expression filters. 7c.4 closes the
-  first for the bundled pack with two tests: every include site of a
-  macro passes the same arguments, and at every site each name the
-  macro reads is an argument there or a variable the template's caller
-  supplies. It pins the second with a test over every such filter and
-  a line of canon.
+- **What the check can't see.** It compares variable names, never the
+  field after a dot: `lead.nmae` passes, so a prompt edit needs a test
+  that renders the prompt and reads what the field prints. The template
+  library analyses each macro once, at its first include site, so a
+  name a second site leaves unbound goes unreported, whether the first
+  site bound it by an argument or by a loop around the include. It also
+  never reads the expression string of its six expression filters, nor
+  the macro an include names by a variable. 7c.4 closes all three for
+  the bundled pack in its test: every include site of a macro passes the
+  same arguments, and at every site each name the macro reads is an
+  argument there or a variable the template's caller supplies; every
+  name in an expression string is the filter's loop variable or a
+  variable the template's caller supplies, and every filter in it one
+  the engine knows; and every include names its macro as a literal.
+  Canon names the gaps.
 - **Who edits prompts here.** 7c.5 adds the cap's wording at 0 to the
   lore task's template, which would otherwise read "at most 0 new lore
   rows". 7c.7 reuses the chapter metadata templates.
@@ -993,10 +998,10 @@ regenerated on top of the other. Slice 7b.5 added none.
 - **The bundled pack is checked.** CI fails when a bundled template
   reads a variable its caller doesn't supply, uses an unknown filter,
   includes a macro its group may not, or passes one macro different
-  arguments at two sites; it passes on the pack as shipped. The one
-  thing it can't read, a filter's expression string, is pinned by a
-  test. (7c.4: the test, and a mutation of one template that turns it
-  red.)
+  arguments at two sites; it passes on the pack as shipped. What the
+  template library's analysis can't read, a filter's expression string
+  and an include by variable, the same test checks itself. (7c.4: the
+  test, and mutations of the bundled sources that turn it red.)
 - **A close honours its profile.** With `single` and `shared` set, a
   part's five prose tasks run in one conversation with the 14-tool
   union, a tool outside the active task is refused with that task's
