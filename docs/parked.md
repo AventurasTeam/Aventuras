@@ -2012,11 +2012,10 @@ often play meets such a scene.
 If this comes up, try fewer turns per pass first: it drops nothing from
 the lists, and the turns left over wait for the next pass. It can't
 help a story whose lists alone outgrow the window. Measure any cut to
-the lists on that scene, which Slice 7c.6 adds to the classifier's
-evaluation windows
-([`testing.md → Real-provider checks`](./testing.md#real-provider-checks)),
-before building it; every row the windows there today hold is named in
-the turns or in their scene, so such a cut leaves their prompts
+the lists on `crowd`, the classifier evaluation window
+([`testing.md → Real-provider checks`](./testing.md#real-provider-checks))
+that holds that scene, before building it; the other windows name or
+stage every row they list, so such a cut leaves their prompts
 unchanged. **Revisit signal:** a played story whose pass prompt nears
 the classifier's window, which the
 [context window check](./architecture.md#model-context-window) reports
