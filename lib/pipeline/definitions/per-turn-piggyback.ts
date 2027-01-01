@@ -669,6 +669,7 @@ export async function* piggybackFallbackClassifierPhase(
       droppedRefs,
       applied,
       ...(priorReport?.raw !== undefined ? { raw: priorReport.raw } : {}),
+      blockCutOff: priorReport?.blockCutOff,
     }),
     priorReport,
     applied,

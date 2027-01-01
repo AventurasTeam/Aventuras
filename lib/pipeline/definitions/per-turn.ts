@@ -464,6 +464,7 @@ async function* narrativePhase(ctx: PhaseContext): AsyncGenerator<PhaseEmittedEv
           failures: parseFailures,
           applied: fold.applied,
           ...(stateRaw !== undefined ? { raw: stateRaw } : {}),
+          ...(cut?.inBlock === true ? { blockCutOff: true as const } : {}),
         })
       : undefined
 
