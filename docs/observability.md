@@ -600,8 +600,7 @@ convention, and the expectation that subsystems route through
   the same two fields; the record says so, as the status does),
   `branch_lead_read_failed` (warn, `hooks/use-branch-lead.ts`: the read
   of a branch's characters, its lead among them, failed, with `branchId`
-  and `error`; the lead reads as unknown until a retry, a settle, a lead
-  write or a return to the screen reads it again),
+  and `error`; the lead reads as unknown until it is read again),
   `leadless_branches_read_failed` (warn,
   `components/story-settings/use-leadless-branch-count.ts`: the count of
   a story's other branches without a lead failed, with `storyId` and
