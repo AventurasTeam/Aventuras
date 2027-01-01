@@ -30,7 +30,8 @@ export function classifierPanelState(
   return {
     kind: 'idle',
     lastRunAt: status.lastSuccessAt,
-    readThrough: status.processedThrough,
+    // 0 is no entry's number: an edit of the opening clamps the watermark there.
+    readThrough: status.processedThrough === 0 ? null : status.processedThrough,
     waiting,
   }
 }

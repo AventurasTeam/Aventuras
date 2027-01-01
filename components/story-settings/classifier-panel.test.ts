@@ -93,6 +93,17 @@ describe('classifierPanelState', () => {
     })
   })
 
+  // An edit of the opening, at position 1, clamps the watermark to 0.
+  it('reads a watermark of 0 as none: no entry has that number', () => {
+    const clamped = readOf({ ...IDLE, processedThrough: 0 }, { waiting: 1 })
+    expect(classifierPanelState(clamped, QUIET)).toEqual({
+      kind: 'idle',
+      lastRunAt: 1_000,
+      readThrough: null,
+      waiting: 1,
+    })
+  })
+
   it('reads idle with each part null or 0 on a branch no pass has read', () => {
     const status: ClassifierStatus = { ...IDLE, lastSuccessAt: null, processedThrough: null }
     expect(classifierPanelState(readOf(status), QUIET)).toEqual({
