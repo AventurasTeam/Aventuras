@@ -44,18 +44,28 @@ slice-planning gate forces its resolution before that slice is planned.
   by** the start refusing while the story's settings are flagged
   unreadable, or the session telling a queued leave how its Save ended.
 
-- **The Story Settings wireframe lags the Memory tab's spec.**
+- **Two wireframes lag the Memory tab's spec.**
   [`story-settings.html`](../ui/screens/story-settings/story-settings.html)
-  counts the classifier cadence in turns, where the spec and the field
-  count entries. Its Prompt context has one `recent buffer` row and no
+  and the Story Defaults of
+  [`app-settings.html`](../ui/screens/app-settings/app-settings.html)
+  count the classifier cadence in turns, where the spec and the field
+  count entries. Their Prompt context has one `recent buffer` row and no
   protected buffer row, which
   [story-settings.md → Prompt context](../ui/screens/story-settings/story-settings.md#prompt-context)
-  specifies beside the partial chapter buffer. Found at Slice 7c.3
-  (2027-01-01). **Settled by** redrawing those rows.
+  specifies beside the partial chapter buffer. `app-settings.html` has
+  no `classifier context` row there either, and Slice 7c.9 builds from
+  it. Found at Slice 7c.3 (2027-01-01). **Settled by** redrawing those
+  rows.
 
-- **Two test files still wait a fixed 20 ms for a read.** `settle` in
-  `components/history/history-tab.test.tsx` and
-  `components/story-settings/probe-section.test.tsx` is a 20 ms timer. A
+- **Thirteen hook and component tests wait a fixed 20 or 30 ms for a
+  read.** `settle`, `flush` or `idle` is such a timer in
+  `components/history/` (`history-tab`, `use-diff-outcomes`),
+  `components/story-settings/probe-section`, and
+  `components/diagnostics/` (`read-since`; `delta-log-arrival` and
+  `use-delta-log-count` under `delta-log/`; `capture-header`,
+  `probe-badge`, `use-capture-list`, `use-capture-totals`,
+  `use-missing-capture`, `use-opened-capture` and `use-probe-arrival`
+  under `probe/`). A
   stalled run can pass it before TanStack sets its zero timer: an
   expected change then fails, and a "nothing changed" check can't fail.
   The same wait failed one of the classifier panel's hook tests under
