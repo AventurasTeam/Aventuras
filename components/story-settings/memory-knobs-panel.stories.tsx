@@ -8,6 +8,8 @@ import { STORY_SETTINGS_DEFAULTS, type StorySettings } from '@/lib/db'
 import { t } from '@/lib/i18n'
 
 import { externalCell } from './external-cell'
+import { ClassifierCadenceSection } from './memory-knob-sections'
+import { toMemoryKnobsDraft } from './memory-knobs'
 import { MemoryKnobsPanel } from './memory-knobs-panel'
 import { StorySettingsSaveSessionProvider } from './save-session'
 import { StorySettingsSaveBar } from './save-session-chrome'
@@ -20,10 +22,19 @@ type HarnessProps = {
   settings: StorySettings
   disabled?: boolean
   embedder?: ReactNode
+  recordSlot?: ReactNode
+  statusSlot?: ReactNode
   onCommit: (patch: StorySettingsSessionPatch) => Promise<unknown>
 }
 
-function Harness({ settings: storySettings, disabled = false, embedder, onCommit }: HarnessProps) {
+function Harness({
+  settings: storySettings,
+  disabled = false,
+  embedder,
+  recordSlot,
+  statusSlot,
+  onCommit,
+}: HarnessProps) {
   return (
     <View className="gap-4 rounded-md bg-bg-base p-4" style={{ width: 720 }}>
       <StorySettingsSaveSessionProvider onCommit={onCommit} confirmFlagged={false}>
@@ -32,6 +43,8 @@ function Harness({ settings: storySettings, disabled = false, embedder, onCommit
           disabled={disabled}
           disabledReason={disabled ? t('generationGate.inFlight') : undefined}
           embedder={embedder}
+          recordSlot={recordSlot}
+          statusSlot={statusSlot}
         />
         <StorySettingsSaveBar enabled blocked={disabled} />
       </StorySettingsSaveSessionProvider>
@@ -52,6 +65,22 @@ function StatefulHarness({ settings: initial, onCommit }: HarnessProps) {
   return <Harness settings={current} onCommit={commit} />
 }
 
+// As a host with no story mounts it: no slot, and no session, store or query behind it.
+function ClassifierSectionOnly({ settings: initial }: Pick<HarnessProps, 'settings'>) {
+  const [draft, setDraft] = useState(() => toMemoryKnobsDraft(initial))
+  return (
+    <View className="gap-4 rounded-md bg-bg-base p-4" style={{ width: 720 }}>
+      <ClassifierCadenceSection
+        draft={draft}
+        baseline={toMemoryKnobsDraft(initial)}
+        onChange={setDraft}
+        problem={null}
+        disabled={false}
+      />
+    </View>
+  )
+}
+
 const COPY = {
   short: t('storySettings:memory.knobs.preset.short'),
   balanced: t('storySettings:memory.knobs.preset.balanced'),
@@ -62,6 +91,7 @@ const COPY = {
   contextIncrement: t('storySettings:memory.knobs.contextIncrement'),
   cadenceWarningChip: t('storySettings:memory.knobs.cadenceWarningChip'),
   cadenceWarning: t('storySettings:memory.knobs.cadenceWarning'),
+  piggyback: t('storySettings:memory.knobs.piggyback'),
   mentionedPlaces: t('storySettings:memory.knobs.mentionedPlaces'),
   boost: t('storySettings:memory.knobs.keywordModeOption.boost'),
   inject: t('storySettings:memory.knobs.keywordModeOption.inject'),
@@ -83,6 +113,7 @@ const FIELD = {
   chapterAutoClose: t('storySettings:memory.knobs.field.chapterAutoClose'),
   classifierContextEntries: t('storySettings:memory.knobs.field.classifierContextEntries'),
   classifierCadence: t('storySettings:memory.knobs.field.classifierCadence'),
+  piggybackMode: t('storySettings:memory.knobs.field.piggybackMode'),
   classifierMentionedPlaces: t('storySettings:memory.knobs.field.classifierMentionedPlaces'),
   retrievalBudgets: t('storySettings:memory.knobs.field.retrievalBudgets'),
   keywordRetrieval: t('storySettings:memory.knobs.field.keywordRetrieval'),
@@ -105,6 +136,17 @@ function sectionOf(title: string, fieldTestID: string): HTMLElement {
   if (!section) throw new Error(`No element holds both "${title}" and ${fieldTestID}`)
   expect(within(section).getByRole('heading')).toBe(heading)
   return section
+}
+
+/** Each node follows the one before it in the document, so on screen and to a screen reader. */
+function expectInOrder(first: HTMLElement, ...rest: HTMLElement[]) {
+  let before = first
+  for (const node of rest) {
+    expect(before.compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    )
+    before = node
+  }
 }
 
 function modeRadio(label: string): HTMLElement {
@@ -202,6 +244,75 @@ export const MentionedPlacesToggleSaves: Story = {
     expect(args.onCommit).toHaveBeenCalledWith({
       settings: expect.objectContaining({ classifierMentionedPlaces: true }),
     })
+  },
+}
+
+// classifier.md → Cadence config: the user's switch, enabled whatever the model.
+export const PiggybackToggleSaves: Story = {
+  args: { settings: settings({ piggybackMode: 'on' }) },
+  render: (args) => <StatefulHarness {...args} />,
+  play: async ({ args }) => {
+    await screen.findByTestId('memory-knobs-panel')
+    const toggle = screen.getByRole('switch', { name: COPY.piggyback })
+    expect(toggle).toHaveAttribute('aria-checked', 'true')
+    expect(toggle).not.toHaveAttribute('aria-disabled', 'true')
+    expect(
+      sectionOf(t('storySettings:memory.knobs.classifier'), 'memory-cadence'),
+    ).toContainElement(toggle)
+
+    await userEvent.click(toggle)
+    await waitFor(() => expect(toggle).toHaveAttribute('aria-checked', 'false'))
+    const bar = await screen.findByTestId('save-bar')
+    await waitFor(() => expect(bar).toHaveTextContent(FIELD.piggybackMode))
+    await save()
+
+    await waitFor(() => expect(args.onCommit).toHaveBeenCalledTimes(1))
+    // Exact: a knob nobody touched isn't written.
+    expect(args.onCommit).toHaveBeenCalledWith({ settings: { piggybackMode: 'off' } })
+    await waitFor(() => expect(screen.queryByTestId('save-bar')).not.toBeInTheDocument())
+    expect(toggle).toHaveAttribute('aria-checked', 'false')
+  },
+}
+
+export const RecordAndStatusSlots: Story = {
+  render: (args) => (
+    <Harness
+      {...args}
+      recordSlot={<View testID="record-slot" />}
+      statusSlot={<View testID="status-slot" />}
+    />
+  ),
+  play: async () => {
+    const record = await screen.findByTestId('record-slot')
+    const status = screen.getByTestId('status-slot')
+    expectInOrder(
+      screen.getByTestId('memory-cadence'),
+      screen.getByRole('switch', { name: COPY.piggyback }),
+      record,
+      screen.getByRole('switch', { name: COPY.mentionedPlaces }),
+      status,
+      screen.getByTestId('memory-budget-entities'),
+    )
+    const section = sectionOf(t('storySettings:memory.knobs.classifier'), 'memory-cadence')
+    expect(section).toContainElement(record)
+    expect(section).toContainElement(status)
+  },
+}
+
+export const ClassifierSectionAlone: Story = {
+  render: (args) => <ClassifierSectionOnly settings={args.settings} />,
+  play: async () => {
+    const cadence = await screen.findByTestId('memory-cadence')
+    const toggle = screen.getByRole('switch', { name: COPY.piggyback })
+    expectInOrder(cadence, toggle, screen.getByRole('switch', { name: COPY.mentionedPlaces }))
+    // The title, the cadence and the two switches: an empty slot leaves nothing behind.
+    expect(
+      sectionOf(t('storySettings:memory.knobs.classifier'), 'memory-cadence').childElementCount,
+    ).toBe(4)
+
+    expect(toggle).toHaveAttribute('aria-checked', 'false')
+    await userEvent.click(toggle)
+    await waitFor(() => expect(toggle).toHaveAttribute('aria-checked', 'true'))
   },
 }
 
@@ -449,6 +560,7 @@ export const DiscardRevertsEveryKnob: Story = {
     await userEvent.click(screen.getByRole('switch', { name: COPY.autoClose }))
     await userEvent.click(screen.getByRole('button', { name: COPY.contextIncrement }))
     await replaceText('memory-cadence', '7')
+    await userEvent.click(screen.getByRole('switch', { name: COPY.piggyback }))
     await userEvent.click(screen.getByRole('switch', { name: COPY.mentionedPlaces }))
     await replaceText('memory-budget-lore', '2000')
     await userEvent.click(modeRadio(COPY.inject))
@@ -459,6 +571,7 @@ export const DiscardRevertsEveryKnob: Story = {
       FIELD.chapterAutoClose,
       FIELD.classifierContextEntries,
       FIELD.classifierCadence,
+      FIELD.piggybackMode,
       FIELD.classifierMentionedPlaces,
       FIELD.retrievalBudgets,
       FIELD.keywordRetrieval,
@@ -478,6 +591,10 @@ export const DiscardRevertsEveryKnob: Story = {
       within(screen.getByTestId('memory-classifier-context')).getByText('4'),
     ).toBeInTheDocument()
     expect(screen.getByTestId('memory-cadence')).toHaveValue('5')
+    expect(screen.getByRole('switch', { name: COPY.piggyback })).toHaveAttribute(
+      'aria-checked',
+      'false',
+    )
     expect(screen.getByRole('switch', { name: COPY.mentionedPlaces })).toHaveAttribute(
       'aria-checked',
       'false',
@@ -538,9 +655,13 @@ export const Disabled: Story = {
     expect(chip(COPY.short)).toHaveAttribute('aria-disabled', 'true')
     expect(chip(COPY.custom)).toHaveAttribute('aria-disabled', 'true')
     expect(chip(COPY.short).closest('[title]')).toHaveAttribute('title', COPY.inFlight)
-    for (const name of [COPY.autoClose, COPY.fullChapter, COPY.mentionedPlaces]) {
+    for (const name of [COPY.autoClose, COPY.fullChapter, COPY.piggyback, COPY.mentionedPlaces]) {
       expect(screen.getByRole('switch', { name })).toHaveAttribute('aria-disabled', 'true')
     }
+    expect(screen.getByRole('switch', { name: COPY.piggyback }).closest('[title]')).toHaveAttribute(
+      'title',
+      COPY.inFlight,
+    )
     // A disabled Stepper names both of its buttons by the reason.
     expect(
       within(screen.getByTestId('memory-classifier-context')).getAllByRole('button', {

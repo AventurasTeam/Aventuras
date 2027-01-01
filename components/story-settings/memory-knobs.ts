@@ -14,6 +14,7 @@ export type MemoryKnobsDraft = {
   protectedBuffer: number | null
   classifierContextEntries: number
   classifierCadence: number | null
+  piggybackMode: StorySettings['piggybackMode']
   classifierMentionedPlaces: boolean
   retrievalBudgets: Record<BudgetKey, number | null>
   keywordRetrieval: {
@@ -40,6 +41,7 @@ const MEMORY_KNOBS_ORDER = {
   protectedBuffer: true,
   classifierContextEntries: true,
   classifierCadence: true,
+  piggybackMode: true,
   classifierMentionedPlaces: true,
   retrievalBudgets: true,
   keywordRetrieval: true,
@@ -92,6 +94,7 @@ export function toMemoryKnobsDraft(settings: StorySettings): MemoryKnobsDraft {
     protectedBuffer: settings.protectedBuffer,
     classifierContextEntries: settings.classifierContextEntries,
     classifierCadence: settings.classifierCadence,
+    piggybackMode: settings.piggybackMode,
     classifierMentionedPlaces: settings.classifierMentionedPlaces,
     retrievalBudgets: { ...settings.retrievalBudgets },
     keywordRetrieval: { ...settings.keywordRetrieval },
@@ -147,6 +150,7 @@ export function toMemoryKnobsPatch(draft: MemoryKnobsDraft): MemoryKnobsPatch {
     protectedBuffer: draft.protectedBuffer as number,
     classifierContextEntries: draft.classifierContextEntries,
     classifierCadence: draft.classifierCadence as number,
+    piggybackMode: draft.piggybackMode,
     classifierMentionedPlaces: draft.classifierMentionedPlaces,
     retrievalBudgets: budgets,
     keywordRetrieval: {
