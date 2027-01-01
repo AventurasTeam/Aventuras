@@ -36,15 +36,15 @@ slice-planning gate forces its resolution before that slice is planned.
   `summary: expected a string`, for every structured call.
 
 - **A provider's error opens with an SDK class name, and a plain-text body
-  is lost.** Let a provider answer 400 with a JSON error: the toast reads
-  `(APICallError: upstream connect error: …)`. With a plain-text body it
-  reads `(APICallError: Bad Request)`, and the provider's own text shows
-  only in the Hub's call log, with diagnostics on. `labelOf`
-  (`lib/ai/transport/classify-provider-error.ts`) puts the error's name
-  before the SDK's message, which for a body it can't parse is the status
-  text; `providerMessage` beside it does read the body. Seen on desktop
-  with the mock at Slice 7c.7's smoke (2027-01-01). **Settled by** the
-  provider's message alone, the body's text included.
+  is lost.** Let a provider answer 400 with a JSON error: a summary
+  regeneration's toast reads `(APICallError: upstream connect error: …)`.
+  With a plain-text body it reads `(APICallError: Bad Request)`, and the
+  provider's own text shows only in the Hub's call log, with diagnostics
+  on. `labelOf` (`lib/ai/transport/classify-provider-error.ts`) puts the
+  error's name before the SDK's message, which for a body it can't parse is
+  the status text; `providerMessage` beside it does read the body. Seen on
+  desktop with the mock at Slice 7c.7's smoke (2027-01-01). **Settled by**
+  the provider's message alone, the body's text included.
 
 - **A toast is dimmed under a dialog.** On the Chapter Timeline edit a
   closed chapter's title, press `Regenerate summary`, then `Save`: the
@@ -83,9 +83,13 @@ slice-planning gate forces its resolution before that slice is planned.
   the same way by reading. **Settled by** handing the leave dialog's opener
   on to what opens after it.
 
-- **Three controls in the reader disable without a reason.** Start a turn:
-  the suggestion strip's ⟳, a system entry's `Dismiss` and its fix button
-  are disabled with no tooltip, where
+- **Three controls in the reader disable without a reason.** A Send drops a
+  system entry before its run starts, so the three don't show under one
+  run. Send a turn: the suggestion strip's ⟳ is disabled with no tooltip,
+  and so is the `Retry` in the strip of a refresh that failed before it.
+  With a system entry on screen that has a fix button, start a run that
+  keeps the entry, such as a summary regeneration or a suggestion refresh:
+  its `Dismiss` and its fix button are disabled with no tooltip either.
   [`principles.md → Affordance loci`](../ui/principles.md#affordance-loci)
   gives every control the gate covers the run's. `Send`, the entry actions
   and a system entry's `Retry` have it. `Dismiss` was read from the page
