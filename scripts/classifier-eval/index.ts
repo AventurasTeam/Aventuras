@@ -1,6 +1,7 @@
 import { refsResolve, toldInThirdPerson } from './checks'
 import type { EvalWindow } from './fixture'
 import { ambush } from './windows/ambush'
+import { crowd } from './windows/crowd'
 import { defection } from './windows/defection'
 import { direction } from './windows/direction'
 import { learning } from './windows/learning'
@@ -24,4 +25,5 @@ export const EVAL_WINDOWS: readonly EvalWindow[] = [
   namedrops,
   direction,
   switchWindow,
+  crowd,
 ].map((w) => ({ ...w, checks: [...w.checks, refsResolve(w), toldInThirdPerson()] }))

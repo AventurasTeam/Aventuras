@@ -117,6 +117,20 @@ it('the ambush window leads with Tobin on all four turns; the direction window h
   )
 })
 
+// What a change to the listing needs: rows no other window has, listed and never named.
+it('the crowd window lists at least ten characters its turns never name', () => {
+  const w = EVAL_WINDOWS.find((x) => x.name === 'crowd')!
+  const words = new Set(w.entries.flatMap((e) => e.content.toLowerCase().match(/\p{L}+/gu) ?? []))
+  const unnamed = w.entities.filter(
+    (e) =>
+      e.kind === 'character' &&
+      ![e.name, ...e.keywords]
+        .flatMap((term) => term.toLowerCase().match(/\p{L}+/gu) ?? [])
+        .some((word) => words.has(word)),
+  )
+  expect(unnamed.length).toBeGreaterThanOrEqual(10)
+})
+
 // A relative the prose names after a character is someone else.
 describe.each([
   ['learning', 'Tam Rook is a new character', /^tam/i, "Tam Rook's aunt"],
