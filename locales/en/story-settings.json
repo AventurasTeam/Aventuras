@@ -381,6 +381,21 @@
         "keywordRetrieval": "keyword retrieval"
       }
     },
+    "classifier": {
+      "status": {
+        "reason": {
+          "noProfileAssigned": "the classifier agent has no profile assigned",
+          "profileMissing": "the classifier agent's assigned profile is missing",
+          "noModelSelected": "the classifier agent's profile has no model selected",
+          "providerMissing": "the classifier model's provider is missing",
+          "overrideProviderMissing": "this story's classifier model override names a provider that no longer exists"
+        }
+      },
+      "runNow": {
+        "held": "This branch is held until you restart the app.",
+        "notOpen": "This story isn't open on this branch. Open it in the reader to run the classifier."
+      }
+    },
     "probe": {
       "heading": "Probe",
       "label": "Probe",
