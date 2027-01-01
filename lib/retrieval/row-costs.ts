@@ -47,7 +47,7 @@ function rowCost(type: RetrievalType, id: string, name: string, text: string): R
 
 /**
  * Every row a type's ranker could be asked to seat, counting rows the current scene seats: they
- * are back in the pool once the scene moves.
+ * are back in the pool once the scene moves. A place disabled around that scene stays out.
  */
 export async function readRowCosts(queryAll: QueryAll, input: RowCostsInput): Promise<RowCosts> {
   const { branchId, storeEntities, sceneEntityIds, definition } = input

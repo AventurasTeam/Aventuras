@@ -466,7 +466,10 @@ export type GenerationContextInput = GenerationSources & {
   retrieval: GenerationRetrieval | undefined
 }
 
-/** buildGenerationContext's transform, over rows its caller read: no store and no database. */
+/**
+ * buildGenerationContext's transform, over rows its caller read: no store and no database. For the
+ * headroom estimate, which is no phase; a phase calls the builder.
+ */
 export function assembleGenerationContext(
   input: GenerationContextInput,
   flags: Omit<BuildFlags, 'phaseName' | 'templateId'>,

@@ -141,7 +141,7 @@ export type MemoryHeadroomViewProps = {
   onSetWindow: (ref: ModelRef) => void
 }
 
-/** The budgets' summary: what the window leaves, then the types with rows no budget can seat. */
+/** The budgets' summary: what the window leaves, then the types with rows their budget can't seat. */
 export function MemoryHeadroomView({
   state,
   rowsWarnings,

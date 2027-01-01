@@ -7,7 +7,7 @@ import type { PromptHalves } from './generate'
 
 type Halves = { readonly system: HalfSections; readonly user: HalfSections }
 
-/** A render split by section (architecture.md → Prompt sections), for the call that sends it. */
+/** A render split by section (architecture.md → Prompt sections), to send or only to count. */
 export type PromptSectionsInput = {
   readonly halves: Halves
   /**
@@ -106,8 +106,8 @@ export function countSections(
 }
 
 /**
- * What the pre-send check would count for this prompt sent with these sections, without sending,
- * logging or priming it (architecture.md → The pre-send check).
+ * What the pre-send check would count for this prompt streamed with these sections, without sending,
+ * logging or priming it (architecture.md → The pre-send check). A structured call's contract isn't in it.
  */
 export function promptEstimateOf(prompt: PromptHalves, sections?: PromptSectionsInput): number {
   // promptParams leaves a blank system half out of the request.

@@ -441,7 +441,7 @@ describe('which replies count', () => {
   })
 })
 
-describe('the rows no budget can seat', () => {
+describe("the rows their budget can't seat", () => {
   let encoded: string[] = []
   const row = (name: string, tokens: number): RowCost => ({
     id: `row_${name}`,

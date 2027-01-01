@@ -28,7 +28,7 @@ export function headroomWindowOf(config: ResolveModelConfig): HeadroomWindow {
 /** What stands in for the baseline's figure while there is none. */
 export type MissingBaseline = 'loading' | 'error'
 
-/** Every figure is ready to show: rounded, never overstating what is left. */
+/** Ready to show: estimates are rounded, never overstating what is left; the rest is exact. */
 export type MemoryHeadroomState = { total: number } & (
   | { kind: 'loading' }
   | { kind: 'fits'; window: number; remaining: number }

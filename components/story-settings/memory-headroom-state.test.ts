@@ -103,7 +103,6 @@ const KNOWN: HeadroomWindow = { status: 'known', tokens: WINDOW }
 const UNKNOWN: HeadroomWindow = { status: 'unknown', providerId: 'prov_local', modelId: 'm' }
 const UNCONFIGURED: HeadroomWindow = { status: 'unconfigured' }
 
-// 4,000 in all.
 const BUDGETS = { entities: 1000, lore: 1000, happenings: 1000, threads: 500, chapters: 500 }
 const TOTAL = 4000
 const DRAFT: MemoryHeadroomInput['draft'] = {
@@ -281,7 +280,7 @@ describe('memoryHeadroomState', () => {
   })
 })
 
-// ── The rows no budget can seat ───────────────────────────────────────────
+// ── The rows their budget can't seat ───────────────────────────────────────────
 
 const row = (name: string, tokens: number): RowCost => ({
   id: `row_${name}`,
