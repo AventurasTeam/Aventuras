@@ -12,7 +12,7 @@ import type { BranchLine } from './use-branch-line'
 
 // CI runs plays several times slower than local.
 const WAIT = { timeout: 5000 }
-const PHONE = { viewport: { value: 'phone390' } }
+const PHONE = { viewport: { value: 'phone360' } }
 const TOUCH_FLOOR_PX = 44
 // Long enough for a viewer that came back by itself to have mounted.
 const REOPEN_MS = 300
@@ -218,6 +218,12 @@ const LONG_BRANCH =
 
 const height = (element: HTMLElement) => element.getBoundingClientRect().height
 
+// Without the padding, which would count toward a wrapped line.
+function textHeight(element: HTMLElement) {
+  const { paddingTop, paddingBottom } = getComputedStyle(element)
+  return height(element) - parseFloat(paddingTop) - parseFloat(paddingBottom)
+}
+
 function expectWholeInsideThePane(value: HTMLElement) {
   expect(value.getBoundingClientRect().right).toBeLessThanOrEqual(
     panel().getBoundingClientRect().right + 0.5,
@@ -226,7 +232,7 @@ function expectWholeInsideThePane(value: HTMLElement) {
   expect(getComputedStyle(value).textOverflow).not.toBe('ellipsis')
 }
 
-/** The line wraps whole on a phone, no value runs past the pane, and the viewer fits the window. */
+/** The line and the id wrap whole on a phone, no value passes the pane, and the viewer fits. */
 export const LongNamesOnPhone: Story = {
   globals: PHONE,
   args: {
@@ -247,8 +253,11 @@ export const LongNamesOnPhone: Story = {
     await waitForTier('phone', WAIT)
     const line = await screen.findByText(`${LONG_BRANCH} · 1,204 entries · 12 chapters`, {}, WAIT)
     const created = screen.getByText('14 Feb 2026, 19:04')
-    expect(height(line)).toBeGreaterThan(height(created) * 1.5)
-    for (const value of [line, created, screen.getByText(STORY_ID), screen.getByText('12')]) {
+    const id = screen.getByText(STORY_ID)
+    for (const wrapped of [line, id]) {
+      expect(textHeight(wrapped)).toBeGreaterThan(textHeight(created) * 1.5)
+    }
+    for (const value of [line, created, id, screen.getByText('12')]) {
       expectWholeInsideThePane(value)
     }
     const button = screen.getByRole('button', { name: VIEW_RAW })

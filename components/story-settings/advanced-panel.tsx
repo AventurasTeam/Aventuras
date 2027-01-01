@@ -10,6 +10,7 @@ import { Text } from '@/components/ui/text'
 import { useTier } from '@/hooks/use-tier'
 import type { Story } from '@/lib/db'
 import { shownStoryTitle, t } from '@/lib/i18n'
+import { cn } from '@/lib/utils'
 
 import type { BranchLine } from './use-branch-line'
 
@@ -67,7 +68,7 @@ function ValueRow({
 }) {
   return (
     <FormRow label={label}>
-      <Text size="sm" selectable className={className}>
+      <Text size="sm" selectable className={cn('py-2', className)}>
         {value}
       </Text>
     </FormRow>
