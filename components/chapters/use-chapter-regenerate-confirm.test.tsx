@@ -51,6 +51,30 @@ describe('useChapterRegenerateConfirm: opening and closing', () => {
     })
   })
 
+  // A host builds these anew on a render, over that render's settings: a kept one reads old ones.
+  it('reads the model and starts through the callbacks of the latest render', () => {
+    const started: (string | null)[] = []
+    const { result, rerender } = renderHook(
+      ({ model }: { model: string | null }) =>
+        useChapterRegenerateConfirm({
+          active: true,
+          modelOf: () => model,
+          start: async () => {
+            started.push(model)
+          },
+        }),
+      { initialProps: { model: null as string | null } },
+    )
+
+    rerender({ model: 'loaded' })
+    act(() => result.current.open(TRAIL))
+    expect(result.current.target?.model).toBe('loaded')
+
+    rerender({ model: 'later' })
+    act(() => result.current.confirm())
+    expect(started).toEqual(['later'])
+  })
+
   it('closes when the screen loses focus, and stays closed when it returns', () => {
     const { result, rerender, start } = setup()
     act(() => result.current.open(TRAIL))
