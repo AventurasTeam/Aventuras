@@ -378,6 +378,36 @@
         "keywordRetrieval": "keyword retrieval"
       }
     },
+    "headroom": {
+      "total": "Total: {{total, number}} tokens",
+      "remaining": "Total: {{total, number}} tokens · ~{{remaining, number}} remaining after scene, history & prompt overhead (of {{window, number}} window)",
+      "used": "Total: {{total, number}} tokens · ~{{baseline, number}} tokens used by scene, history & prompt overhead",
+      "usedUnconfigured": "Total: {{total, number}} tokens · ~{{baseline, number}} tokens used by scene, history & prompt overhead · narrative model not configured",
+      "totalUnconfigured": "Total: {{total, number}} tokens · narrative model not configured",
+      "loading": "Estimating prompt headroom…",
+      "error": "Couldn't estimate prompt overhead",
+      "peakTag": "May exceed before chapter close",
+      "peak": "Fits now, but at the {{threshold, number}}-token chapter threshold only ~{{remaining, number}} remain.",
+      "overTag": "Over model window",
+      "over": "Budgets exceed the remaining ~{{remaining, number}} tokens by ~{{over, number}}. Turns that fill them will be refused.",
+      "baselineOver": "Scene, history & prompt overhead alone (~{{baseline, number}}) already exceed the {{window, number}}-token window.",
+      "budgetsOver": "The budgets alone exceed the {{window, number}}-token window.",
+      "unknownWindow": "This model's context window is unknown. {{link}} in App Settings to see what remains.",
+      "setWindow": "Set window",
+      "rowsTag": "Budget smaller than a row",
+      "rows": {
+        "entities_one": "{{count, number}} of {{rows, number}} entities is over the {{budget, number}}-token budget and can't be retrieved. Largest: {{name}}, ~{{tokens, number}}.",
+        "entities_other": "{{count, number}} of {{rows, number}} entities are over the {{budget, number}}-token budget and can't be retrieved. Largest: {{name}}, ~{{tokens, number}}.",
+        "lore_one": "{{count, number}} of {{rows, number}} lore entries is over the {{budget, number}}-token budget and can't be retrieved. Largest: {{name}}, ~{{tokens, number}}.",
+        "lore_other": "{{count, number}} of {{rows, number}} lore entries are over the {{budget, number}}-token budget and can't be retrieved. Largest: {{name}}, ~{{tokens, number}}.",
+        "happenings_one": "{{count, number}} of {{rows, number}} happenings is over the {{budget, number}}-token budget and can't be retrieved. Largest: {{name}}, ~{{tokens, number}}.",
+        "happenings_other": "{{count, number}} of {{rows, number}} happenings are over the {{budget, number}}-token budget and can't be retrieved. Largest: {{name}}, ~{{tokens, number}}.",
+        "threads_one": "{{count, number}} of {{rows, number}} threads is over the {{budget, number}}-token budget and can't be retrieved. Largest: {{name}}, ~{{tokens, number}}.",
+        "threads_other": "{{count, number}} of {{rows, number}} threads are over the {{budget, number}}-token budget and can't be retrieved. Largest: {{name}}, ~{{tokens, number}}.",
+        "chapters_one": "{{count, number}} of {{rows, number}} chapter summaries is over the {{budget, number}}-token budget and can't be retrieved. Largest: {{name}}, ~{{tokens, number}}.",
+        "chapters_other": "{{count, number}} of {{rows, number}} chapter summaries are over the {{budget, number}}-token budget and can't be retrieved. Largest: {{name}}, ~{{tokens, number}}."
+      }
+    },
     "probe": {
       "heading": "Probe",
       "label": "Probe",
