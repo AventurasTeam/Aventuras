@@ -912,7 +912,8 @@ slice reads the earlier one's result.
   writes nothing there
   ([C5](#c5--a-closes-switches-and-the-lore-cap)); if 7c.7 moves the
   cut into a helper, the close's line stays with the close.
-- **The close agent's task files:** 7c.5 alone. Its two halves, the
+- **The close agent's task files:** 7c.5, then 7c.9, which has the ledger
+  note that a step was sent. 7c.5's two halves, the
   switches and the cap, meet where a task's tool list is sent
   (`lib/pipeline/definitions/close-agent/run-task.ts:191-192`), which
   is why they are one slice. 7c.4 adds tests beside
@@ -1244,7 +1245,7 @@ regenerated on top of the other. Slice 7b.5 added none.
 - **What M8 takes.** The story-language field
   ([M8.1](../../roadmap.md#m8--vault-parent-shell--story-language)),
   which joins the Generation tab (7c.2) and the Composer tab (7c.9).
-- **Sizes.** About 12, 19, 14, 14, 22, 3, 18, 18 and 16 tasks, as the
+- **Sizes.** About 12, 19, 14, 14, 22, 3, 18, 18 and 18 tasks, as the
   slice docs count them. 7c.5 is the largest, and stays one slice
   because its two halves meet where a task's tool list is sent. Its doc
   writes out a fallback split, should its plan land well past that:

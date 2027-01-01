@@ -49,7 +49,7 @@
   [C9](../milestone.md#c9--canon).
 - **Gated by C9:** cleared. R6.5 landed with Milestone 7's canon batch
   (2026-12-03) and R6.8 with this milestone's pass (2026-12-04).
-- **Size:** about 16 tasks: the default-story-settings operation with
+- **Size:** about 18 tasks: the default-story-settings operation with
   its allow-list and interleaved test 2; the categories and cap
   operations 1; the two pinned tests, the rehydrate rows and the
   collision check 1; the Composer controls' lift 1; the draft helpers
@@ -57,8 +57,8 @@
   the lore cap's section 1; the Composer prefs section 1; the
   categories section, its tabs, empty copy and reset 2; the registry
   and the tests that pin it 1; stories 1; E2E 1; canon, the inventory,
-  the stale comment and gates 1. That sums to the milestone's figure
-  of 16. If planning passes 20, split into two stacked PRs: the
+  the stale comment and gates 1; and, added at planning, the close's
+  no-tool note 1 and the held edits' shared core 1. If planning passes 20, split into two stacked PRs: the
   operations, the pinned tests and the Composer controls' lift (no App
   Settings surface) as the lower; the two panels, the registry, the
   stories and the E2E as the upper.
@@ -155,6 +155,8 @@ authoritative; it carries R6.5 and R6.8.
   `default_suggestion_categories`) and
   [Story settings shape](../../../../data-model.md#story-settings-shape)
 - [chapter-close.md → 3a — lore creation](../../../../memory/chapter-close.md#3a--lore-creation)
+  and [Tool calling](../../../../memory/chapter-close.md#tool-calling)
+  (the review's no-tool note)
 - [save-sessions.md → Session semantics](../../../../ui/patterns/save-sessions.md#session-semantics)
   and [Invalid draft](../../../../ui/patterns/save-sessions.md#invalid-draft);
   [tabs.md → API](../../../../ui/patterns/tabs.md#api)
@@ -339,7 +341,11 @@ unit-tested:
   tabs hold theirs (`components/app-settings/use-provider-drafts.ts:25-45`):
   with none held, a section shows the store's values and reads clean,
   and its `reset` drops the held one. `MemoryKnobsPanel` holds its own
-  the same way (`components/story-settings/use-held-edits.ts`). A draft
+  the same way (`components/story-settings/use-held-edits.ts`), through a
+  hook that reads Story Settings' own session for `saving`. Its core
+  moves to `components/settings/` and takes `saving`, and both screens'
+  sections use it; the Story Settings file keeps its exports and their
+  signatures. A draft
   seeded into state at mount would turn this tab dirty with no edit:
   a Save whose re-read failed re-seeds it from the old values, and the
   next write that re-reads the store moves the baseline under it.
@@ -379,6 +385,9 @@ unit-tested:
   invalid) and the window: total only when the window is unknown;
   total of the window when the total fits; total of the window with a
   warning when the total alone exceeds it; nothing for a null total.
+  The window comes from 7c.8's `headroomWindowOf`
+  (`components/story-settings/memory-headroom-state.ts`), whose unknown
+  and unconfigured both read as no window.
   `RetrievalBudgetsSection` keeps the slot mounted while a budget is
   invalid (7c.8), so the null case is what hides it.
 
@@ -389,6 +398,8 @@ unit-tested:
 panel. It doesn't mount `MemoryKnobsPanel` and adds nothing to the
 knobs' files.
 
+- **A line at the top** says these are defaults for new stories and that
+  existing stories keep their own, as Composer's does.
 - **The five sections, in canon's order:** `ChapterCloseSection`,
   `PromptContextSection`, `ClassifierCadenceSection`,
   `RetrievalBudgetsSection` and `KeywordRetrievalSection` (R6.8), each
@@ -405,8 +416,10 @@ knobs' files.
   `summarySlot`: canon's total line, "Budgets: T tokens", then "of W
   default narrative window (before scene, history & prompt overhead)"
   when the window is known, and a warning when the total exceeds it
-  that never disables Save. It recomputes as the draft and the
-  narrative profile change.
+  that never disables Save. With no window the line is 7c.8's own total
+  (`memory.headroom.total`, `5,500`), and the warning is its tag and
+  sentence (`overTag`, `budgetsOver`), with no `Set window` link. It
+  recomputes as the draft and the narrative profile change.
 - **The embedder card** after Keyword retrieval, unedited, its
   effective-dimension row included, writing at once through its own
   actions. Its `Manage` switches to Embedding models through
@@ -449,7 +462,8 @@ tab's panel.
   as Authoring aids', whose body is its own: new stories start without
   the category, and existing stories keep their list. Authoring aids'
   body speaks of chips a story already shows. Not dimmed by the default
-  `suggestionsEnabled` (see [Open questions](#open-questions)).
+  `suggestionsEnabled`: the list still seeds a story that turns
+  suggestions on later.
 - **Two sections, one per mode,** `story-defaults-categories-adventure`
   and `-creative`, both registered by the panel above the `Tabs` with
   their drafts held there, so switching the mode tab unmounts no section
@@ -491,6 +505,24 @@ tab's panel.
   - `save-session.test.tsx` (`:790-793`), which types a section's tab as
     Providers or Profiles.
 
+### The close's no-tool note
+
+At a cap of 0, on a branch with no lore row and nothing for the other
+tasks to start from, a close sends no step, and its Review still says
+"No task called a tool, so this close wrote only the chapter itself. The
+model may not support tool calling." This slice's stepper is what makes a
+cap of 0 reachable, so it fixes the note.
+
+- **`noToolCalls` stays `true` only when a step was sent and none called
+  a tool.** `runCloseTask` (`close-agent/run-task.ts`) tells the ledger
+  of a step as it sends it, `CloseLedgerWriter` (`close-agent/ledger.ts`)
+  keeps that, and `closeAgentPhase` (`chapter-close-agent.ts`) clears the
+  flag as it completes when no step was sent. No schema change.
+- A close with no slot filled, which only a test sets up, keeps `true`,
+  as
+  [Milestone 5's C4](../../05-chapters-chapter-close/milestone.md#c4--close_report-v1)
+  has it. One with only a code step now reports `false`.
+
 ### Canon, comments and inventory its PR makes
 
 R6.5 and R6.8 are in `app-settings.md` and its wireframe (the helper
@@ -505,6 +537,14 @@ the edits no ruling lists:
   user changed and removes one set back to the code default.
   [Story settings shape](../../../../data-model.md#story-settings-shape)
   already says an absent key follows it.
+- `chapter-close.md → Tool calling`: the review's note needs a step that
+  was sent; a close whose tasks had nothing to start from says nothing of
+  the model.
+- `app-settings.html`, the Story Defaults rows that lag the spec: cadence
+  in entries, a partial chapter buffer and a protected buffer row where
+  `recent buffer` stands, and a `classifier context` row. Its entry in
+  [`triage.md`](../../../triage.md#inbox) keeps the
+  `story-settings.html` half.
 - The stale comment at `lib/db/stories/story-settings-defaults.ts:49-56`,
   which says the app-level defaults carry only `activePackId`.
 - `docs/ui/component-inventory.md`: `ComposerControls` shipped.
@@ -530,7 +570,8 @@ the edits no ruling lists:
   `budgetTotalOf`: [Slice 7c.8](./08-memory-headroom.md). This slice
   passes its own summary into the slot.
 - The cap's column, its migration, its config key and bounds, the
-  close's read at its start and the lore template's wording at 0:
+  close's read at its start and the lore template's wording, which stays
+  plural at a cap of 1:
   [Slice 7c.5](./05-close-conversations-lore-cap.md)'s lore cap PR. Its
   close switches and their controls in the model settings form, which
   this slice doesn't wait for, are 7c.5's too.
@@ -671,8 +712,8 @@ new):
     ops that set one key is `rejected` in dev by `mergeAppSettingsOps`
     with nothing written, and two with disjoint keys commit.
 17. `components/app-settings/story-defaults-memory-panel.stories.tsx`,
-    plays: the five sections in order, Keyword retrieval among them,
-    then the card, then App-wide limits with its helper and caption; the
+    plays: the new-stories line, then the five sections in order,
+    Keyword retrieval among them, then the card, then App-wide limits with its helper and caption; the
     piggyback toggle enabled, and no status block, record or
     `Run classifier now`; the summary with the window unknown, fitting
     and exceeded, Save enabled under the warning, and absent with a
@@ -682,7 +723,7 @@ new):
     edit on Adventure survives a switch to Creative and back; an emptied
     Adventure list shows the not-configured copy with Save enabled; a
     duplicate label makes the tab invalid with a reason naming the
-    mode; `Reset to bundled defaults`, after its confirm, restores the
+    mode; with suggestions off the editor stays live; `Reset to bundled defaults`, after its confirm, restores the
     Adventure list and leaves a Creative edit in place; a delete asks
     first, with the defaults' own body; with both modes dirty the bar
     names each.
@@ -759,6 +800,17 @@ new):
     `pnpm format:check`, `pnpm compiler:check`, `pnpm test:run`,
     `pnpm test:e2e` and `pnpm lint:docs` pass on the branch's tip.
 
+**Added at planning:**
+
+26. `lib/pipeline/definitions/close-agent/lore.test.ts`: a close at a cap
+    of 0 with no lore row and no other start sends no step and reports
+    `noToolCalls: false`; one whose model answers in plain text reports
+    `true`. Removing the clear turns the first red (mutation check).
+    `driver.test.ts`' case with no slot filled passes unedited.
+27. `components/story-settings/use-held-edits.ts` keeps its exports, and
+    the tests and stories of the four panels that import it pass
+    unedited.
+
 ## Tests
 
 - **Unit (vitest, `--project unit`).** The three operations against
@@ -792,54 +844,17 @@ new):
 
 ## Open questions
 
-- **Whether the default palette dims with the default suggestions
-  switch off.** Story Settings dims its editor
-  (`authoring-aids-panel.tsx:316`), but a default palette still seeds a
-  story that turns suggestions on later, and canon's Story Defaults
-  section names no gate. Recommended: not dimmed. Developer, at
-  planning.
-- **Whether the Creates line takes a singular at a cap of 1.** The line
+None open. Settled at planning (2027-01-01):
+
+- **The default palettes don't dim** with the default suggestions switch
+  off.
+- **The Creates line keeps its plural at a cap of 1.** The line
   (`lib/prompts/bundled/close-lore.ts`) has one wording for every cap
-  above 0, so at 1 the close's prompt says "At most 1 new lore rows".
-  Nothing can set 1 until this slice adds the control, and only the
-  model reads it. Found at
-  [Slice 7c.5](./05-close-conversations-lore-cap.md)'s review
-  (2027-01-01), which kept every cap above 0 byte-identical. Either the
-  line takes a singular, or it stays. Developer, at planning.
-- **What the Review says of a close whose tasks sent no step.** To
-  settle before this slice's control can set the cap to 0; until then
-  nothing in the app can. At a cap of 0 on a branch with no lore row the
-  Lore task makes no call, so where the other tasks have nothing to start
-  from either, no task sends a step. The user then reads, in that close's
-  Review: "No task called a tool, so this close wrote only the chapter
-  itself. The model may not support tool calling." The model was never
-  offered a tool. The sentence follows the report's `noToolCalls`, which
-  starts `true` and which only a tool call clears, whether or not a step
-  was sent; canon means it for a model that answers in plain text
-  ([Tool calling](../../../../memory/chapter-close.md#tool-calling)).
-  - Left as it is by [Slice 7c.5](./05-close-conversations-lore-cap.md),
-    provisionally, since a fix changes what a stored report field means.
-  - The fix worked out there: the flag stays `true` only when a step was
-    sent and none called a tool. `runCloseTask`
-    (`close-agent/run-task.ts`) tells the ledger of its first step,
-    `CloseLedgerWriter` (`close-agent/ledger.ts`) keeps that, and
-    `closeAgentPhase` (`chapter-close-agent.ts`) clears the flag at its
-    end when no step was sent; a clause in canon's Tool calling. No
-    schema change. Its test: a close at cap 0 with no lore row and no
-    other start reports `noToolCalls: false`, and one whose model
-    answers in plain text still reports `true`.
-  - A close with no task slot filled, which only a test sets up, keeps
-    `true`, as
-    [Milestone 5's C4](../../05-chapters-chapter-close/milestone.md#c4--close_report-v1)
-    has it.
-  - Developer, at planning.
-- **Which total the summary shows when it has no window.** An absent
-  `summarySlot` brings back the plain line, which prints `5500`
-  (`memory.knobs.budgetTotal`); Slice 7c.8's lines print `5,500`
-  (`memory.headroom.total`). Recommended: the node shows the second
-  itself, so one place has one number format. Its `headroomWindowOf`
-  (`components/story-settings/memory-headroom-state.ts`) already goes
-  from a model config to the narrative target's window.
+  above 0, and only the model reads it.
+- **The Review's no-tool note is fixed here**
+  ([The close's no-tool note](#the-closes-no-tool-note)).
+- **With no window the budgets' summary shows 7c.8's total line,** so one
+  place has one number format.
 
 ## Implementation notes
 
