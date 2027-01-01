@@ -18,6 +18,7 @@ import {
 import { failingFromSelect } from '@/lib/db/__tests__/failing-select'
 import { createTestDb, makeCallback } from '@/lib/db/__tests__/test-db'
 import { logger } from '@/lib/diagnostics'
+import { generationStore } from '@/lib/stores'
 
 import { useBranchLine, type BranchLine, type BranchLineInput } from './use-branch-line'
 
@@ -92,6 +93,14 @@ afterEach(() => {
 
 const quietErrors = () => vi.spyOn(logger, 'error').mockImplementation(() => {})
 const settle = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 30)))
+
+// A falling reversal flag is one of the points settleCount bumps at; it needs no run fixture.
+function settleARun() {
+  act(() => {
+    generationStore.setReversalInProgress(true)
+    generationStore.setReversalInProgress(false)
+  })
+}
 
 /** The test database, whose every query first waits for `gate`; a rejected gate fails it. */
 function gated(gate: Promise<void>): DbCtx['db'] {
@@ -175,6 +184,29 @@ describe('useBranchLine', () => {
     expect(seen.slice(firstReady).map(({ line }) => line.status)).not.toContain('loading')
   })
 
+  it('reads again when a run settles while the tab shows, its figures standing meanwhile', async () => {
+    const { result, seen } = renderLine()
+    await waitFor(() => expect(result.current).toEqual(MAIN))
+
+    await testDb.db.insert(storyEntries).values(entry('br_main', 4, 'ai_reply'))
+    settleARun()
+    await waitFor(() => expect(result.current).toEqual(mainWith(3)))
+    const firstReady = seen.findIndex(({ line }) => line.status === 'ready')
+    expect(seen.slice(firstReady).map(({ line }) => line.status)).not.toContain('loading')
+  })
+
+  it('reads nothing when a run settles while the tab is hidden', async () => {
+    const error = quietErrors()
+    const { result, change } = renderLine()
+    await waitFor(() => expect(result.current).toEqual(MAIN))
+
+    change({ active: false, db: failingFromSelect(testDb.db, 1) })
+    settleARun()
+    await settle()
+    expect(result.current).toEqual(MAIN)
+    expect(error).not.toHaveBeenCalled()
+  })
+
   it('is failed after a failed read, logged once, until the next visit reads again', async () => {
     const error = quietErrors()
     const { result, change } = renderLine({ db: failingFromSelect(testDb.db, 1, 1) })
@@ -203,6 +235,16 @@ describe('useBranchLine', () => {
     await waitFor(() => expect(result.current).toEqual({ status: 'failed' }))
   })
 
+  it("is failed after a settle's read that failed, not the figures from before it", async () => {
+    quietErrors()
+    const db = failingFromSelect(testDb.db, SELECTS_PER_READ + 1, 1)
+    const { result } = renderLine({ db })
+    await waitFor(() => expect(result.current).toEqual(MAIN))
+
+    settleARun()
+    await waitFor(() => expect(result.current).toEqual({ status: 'failed' }))
+  })
+
   it("never shows one branch's figures under another", async () => {
     const { result, seen, change } = renderLine()
     await waitFor(() => expect(result.current).toEqual(MAIN))
@@ -227,6 +269,34 @@ describe('useBranchLine', () => {
     )
   })
 
+  // Neither story names a current branch, so only the story tells its two reads apart.
+  it.each<[string, Partial<BranchLineInput>, BranchLine, Partial<BranchLineInput>, BranchLine]>([
+    ['branch', {}, MAIN, { branchId: 'br_fork' }, FORK],
+    [
+      'story',
+      { branchId: null },
+      NO_CURRENT,
+      { storyId: 's2' },
+      { status: 'ready', branches: 1, current: null },
+    ],
+  ])(
+    "never shows the last %s's figures, standing over a settle's read, after a change",
+    async (_what, input, before, next, after) => {
+      const { result, seen, change } = renderLine(input)
+      await waitFor(() => expect(result.current).toEqual(before))
+
+      change({ db: gated(new Promise(() => {})) })
+      settleARun()
+      expect(result.current).toEqual(before)
+
+      const changedAt = seen.length
+      change({ ...next, db: testDb.db })
+      expect(result.current).toEqual({ status: 'loading' })
+      await waitFor(() => expect(result.current).toEqual(after))
+      expect(seen.slice(changedAt).map(({ line }) => line)).not.toContainEqual(before)
+    },
+  )
+
   it('logs nothing for a read a branch change overtook', async () => {
     const error = quietErrors()
     const out = Promise.withResolvers<void>()
@@ -241,6 +311,22 @@ describe('useBranchLine', () => {
 
     expect(error).not.toHaveBeenCalled()
     expect(result.current).toEqual(FORK)
+  })
+
+  it('logs nothing for a read a settle overtook', async () => {
+    const error = quietErrors()
+    const out = Promise.withResolvers<void>()
+    const { result, change } = renderLine({ db: gated(out.promise) })
+    await settle()
+
+    change({ db: testDb.db })
+    settleARun()
+    await waitFor(() => expect(result.current).toEqual(MAIN))
+    await act(async () => out.reject(new Error('busy')))
+    await settle()
+
+    expect(error).not.toHaveBeenCalled()
+    expect(result.current).toEqual(MAIN)
   })
 
   it('logs nothing for a read the screen left behind', async () => {

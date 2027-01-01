@@ -2,7 +2,7 @@ import { skipToken, useQuery } from '@tanstack/react-query'
 
 import { readBranchCounts, type DbCtx } from '@/lib/db'
 import { logger } from '@/lib/diagnostics'
-import { readStoryBranches } from '@/lib/stores'
+import { generationStore, readStoryBranches } from '@/lib/stores'
 import { attempt, messageOf } from '@/lib/thrown'
 
 export type BranchLine =
@@ -39,7 +39,7 @@ async function readFigures(
   return { branches: rows.length, current: { name: current.name, ...counts } }
 }
 
-// The signal aborts once nothing waits for the read: its branch changed, or the screen has gone.
+// The signal aborts once nothing waits for the read: its key moved, or the screen has gone.
 async function readOrLog(
   db: DbCtx['db'],
   storyId: string,
@@ -60,13 +60,19 @@ async function readOrLog(
 
 /** The Advanced tab's branch rows. Reads the database, so the story needn't be open. */
 export function useBranchLine({ storyId, branchId, active, db }: BranchLineInput): BranchLine {
+  const settleCount = generationStore.useGeneration((s) => s.settleCount)
   const { data, status } = useQuery({
-    queryKey: ['story-branch-line', storyId, branchId],
+    queryKey: ['story-branch-line', storyId, branchId, settleCount],
     queryFn:
       storyId === undefined ? skipToken : ({ signal }) => readOrLog(db, storyId, branchId, signal),
-    // Turns and closes move the counts while the tab is hidden, and nothing tells it.
+    // A rename or a fork made elsewhere moves no settle, so each show reads again.
     staleTime: 0,
     enabled: active,
+    // A settle moves the key: the figures stand while it reads, but only this story's and branch's.
+    placeholderData: (previous, previousQuery) =>
+      previousQuery?.queryKey[1] === storyId && previousQuery?.queryKey[2] === branchId
+        ? previous
+        : undefined,
   })
   if (status === 'error') return { status: 'failed' }
   return data === undefined ? { status: 'loading' } : { status: 'ready', ...data }
