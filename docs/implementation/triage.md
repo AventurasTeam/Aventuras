@@ -19,4 +19,32 @@ slice-planning gate forces its resolution before that slice is planned.
 
 ## Inbox
 
-Nothing is queued.
+- **Two tests can't see what they name.**
+  `lib/pipeline/definitions/generation-context.test.ts`, "reads no
+  entities from a roster another branch publishes during the buffer
+  reads", also passes when the builder reads the roster before the entry
+  reads: `openStory()` loads an empty `b1` roster, so both orders give
+  `[]`. `lib/ai/prompt-sections.test.ts`, "counts every history piece
+  directly without a price, and when it sits in the system half", also
+  passes with that condition removed from `pricesHistory`, since its
+  fixture's user half holds no history. Both by mutation, at Slice 7c.8's
+  task reviews (2027-01-01). **Settled by** a `b1` roster with a row in
+  it, and a user half with history.
+
+- **An Android build writes into pnpm's shared store.**
+  `@react-native-community/slider` 5.1.2 ships files under
+  `android/build/generated/`. Gradle's codegen overwrites them in place,
+  and they are hard links into the store, so every other worktree's copy
+  changes with them, and the next `pnpm install --offline` anywhere fails
+  with `ERR_PNPM_NO_OFFLINE_TARBALL`. A plain
+  `pnpm install --frozen-lockfile` fetches the package again, which mends
+  the store. Seen at Slice 7c.8's emulator check (2027-01-01). **Settled
+  by** a line in `dev-environment.md`, or by copying that package instead
+  of linking it (`packageImportMethod`).
+
+- **At phone width the status pill covers the end of Story Settings'
+  title.** In a 390 px wide desktop window with `Memory incomplete` up,
+  the Memory tab's top bar reads `/ Story Settings / Mem`, the rest under
+  the pill. Seen in Slice 7c.8's pictures (2027-01-01), not compared with
+  `main`; that slice doesn't touch the top bar. **Settled by** the title
+  giving way to the pill with an ellipsis.
