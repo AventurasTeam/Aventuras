@@ -1042,8 +1042,8 @@ stored per pass, so no line counts a pass's work:
   `⚠ Last run failed.` when no error is stored. No error details to
   open: the stored error is the reason itself. Append
   `It runs again before your next turn.` **only when** a pass is
-  actually owed (`owedWorkAtSend`: branch not held, and at least one
-  of `deferred.pass`, cadence due via `shouldCadenceFire`, or
+  actually owed (`owedWorkOn`, as Send asks it: branch not held, and at
+  least one of `deferred.pass`, cadence due via `shouldCadenceFire`, or
   `closeOwed` with `unprocessed > 0`). When nothing is owed (e.g. a
   failed manual `[Run classifier now]` below cadence, or a
   post-failure head reversal that dropped unprocessed count below

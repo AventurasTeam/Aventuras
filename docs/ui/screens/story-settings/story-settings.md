@@ -636,7 +636,7 @@ this section captures what the screen renders.
   that the branch is held until restart; _failed_ renders the bare
   `classifier_status.lastError` cause and appends `"It runs again
 before your next turn."` **only when** a pass is actually owed
-  (`owedWorkAtSend`).
+  (`owedWorkOn`).
 - **`Run classifier now`** button. Enabled in idle and failed states
   (lets the user retry without taking a turn); disabled with its
   reason while a run is in flight, while the branch is held, and when
