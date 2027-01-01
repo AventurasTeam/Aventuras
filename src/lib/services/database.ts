@@ -845,49 +845,15 @@ class DatabaseService {
     return results.length > 0 ? this.mapStoryEntry(results[0]) : null
   }
 
-  /**
-   * Get story entries filtered by branch.
-   * @param storyId - The story ID
-   * @param branchId - The branch ID (null for main branch entries)
-   * @param maxPosition - Optional max position (inclusive) for inherited entries
-   */
-  async getStoryEntriesForBranch(
-    storyId: string,
-    branchId: string | null,
-    maxPosition?: number,
-  ): Promise<StoryEntry[]> {
+  /** How many entries each branch of a story sees, main under `null`. */
+  async countEntriesSeenByBranches(storyId: string): Promise<Map<string | null, number>> {
     const db = await this.getDb()
-
-    let query: string
-    let params: SqlValue[]
-
-    if (branchId === null) {
-      // Main branch: entries with null branch_id
-      if (maxPosition !== undefined) {
-        // Limit to entries up to a certain position (for inherited entries)
-        query =
-          'SELECT * FROM story_entries WHERE story_id = ? AND branch_id IS NULL AND position <= ? ORDER BY position ASC'
-        params = [storyId, maxPosition]
-      } else {
-        query =
-          'SELECT * FROM story_entries WHERE story_id = ? AND branch_id IS NULL ORDER BY position ASC'
-        params = [storyId]
-      }
-    } else {
-      // Specific branch
-      if (maxPosition !== undefined) {
-        query =
-          'SELECT * FROM story_entries WHERE story_id = ? AND branch_id = ? AND position <= ? ORDER BY position ASC'
-        params = [storyId, branchId, maxPosition]
-      } else {
-        query =
-          'SELECT * FROM story_entries WHERE story_id = ? AND branch_id = ? ORDER BY position ASC'
-        params = [storyId, branchId]
-      }
-    }
-
-    const results = await db.select<any[]>(query, params)
-    return results.map(this.mapStoryEntry)
+    const rows = await db.select<{ view_branch_id: string | null; count: number }[]>(
+      `SELECT view_branch_id, count(*) AS count FROM story_branch_entries
+       WHERE story_id = ? GROUP BY view_branch_id`,
+      [storyId],
+    )
+    return new Map(rows.map((row) => [row.view_branch_id, row.count]))
   }
 
   async getStoryEntry(id: string): Promise<StoryEntry | null> {

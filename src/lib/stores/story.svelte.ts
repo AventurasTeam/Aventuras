@@ -5251,19 +5251,6 @@ class StoryStore {
     return lineage
   }
 
-  private async getForkEntryPositions(
-    lineage: Branch[],
-  ): Promise<SvelteMap<string, number | null>> {
-    const entries = await Promise.all(
-      lineage.map((branch) => database.getStoryEntry(branch.forkEntryId)),
-    )
-    const positions = new SvelteMap<string, number | null>()
-    entries.forEach((entry, index) => {
-      positions.set(lineage[index].id, entry?.position ?? null)
-    })
-    return positions
-  }
-
   /** Tail of the branch-switch queue — see switchBranch. */
   private branchSwitchChain: Promise<unknown> = Promise.resolve()
   /** Sequence of the most recently requested switch; older queued ones are superseded. */
@@ -5693,44 +5680,11 @@ class StoryStore {
     log('Branch deleted:', branchId)
   }
 
-  /**
-   * Get the total entry count for a branch including inherited history.
-   */
-  async getBranchEntryCount(branchId: string | null): Promise<number> {
-    if (!this.currentStory) return 0
-
-    if (branchId === null) {
-      const entries = await database.getStoryEntriesForBranch(this.currentStory.id, null)
-      return entries.length
-    }
-
-    const lineage = this.buildBranchLineage(branchId)
-    if (lineage.length === 0) return 0
-
-    const forkPositions = await this.getForkEntryPositions(lineage)
-    const rootForkPosition = forkPositions.get(lineage[0].id)
-
-    let count = 0
-    const mainEntries = await database.getStoryEntriesForBranch(
-      this.currentStory.id,
-      null,
-      rootForkPosition ?? undefined,
-    )
-    count += mainEntries.length
-
-    for (let i = 0; i < lineage.length; i++) {
-      const branch = lineage[i]
-      const childForkPosition =
-        i < lineage.length - 1 ? forkPositions.get(lineage[i + 1].id) : undefined
-      const entries = await database.getStoryEntriesForBranch(
-        this.currentStory.id,
-        branch.id,
-        childForkPosition ?? undefined,
-      )
-      count += entries.length
-    }
-
-    return count
+  /** How many entries each branch sees, inherited ones included. Main is under `null`. */
+  async getBranchEntryCounts(): Promise<Map<string | null, number>> {
+    return this.currentStory
+      ? database.countEntriesSeenByBranches(this.currentStory.id)
+      : new Map<string | null, number>()
   }
 
   /**
