@@ -907,12 +907,13 @@ tab's panel stays mounted, and a hidden one reads nothing.
   run or a reversal settles (a classifier pass or a close changes the
   floor without moving the head), and when the stored settings or
   definition change, as a save on any tab does. It fires debounced
-  (~200 ms) when prompt-affecting draft fields change (skipping while
-  `partialChapterBuffer` or `protectedBuffer` is temporarily invalid).
-  Stale async responses are discarded by request sequence id. Editing
-  any of the five budget inputs or `chapterTokenThreshold`, or a change
-  to the stored window in App Settings, recomputes synchronously without
-  re-rendering Liquid:
+  (~200 ms) when prompt-affecting draft fields change. No estimate
+  starts, from any trigger, while `partialChapterBuffer` or
+  `protectedBuffer` is temporarily invalid, and the last figure holds;
+  one owed starts once both are valid again. Stale async responses are
+  discarded by request sequence id. Editing any of the five budget
+  inputs or `chapterTokenThreshold`, or a change to the stored window in
+  App Settings, recomputes synchronously without re-rendering Liquid:
   - `window`: resolved via `generationWindow()` from the stored
     narrative target (the story's saved override if set, else the
     narrative profile).
@@ -953,12 +954,13 @@ overhead` + muted line with an inline `Set window` link to App
 model not configured` (no `Set window` link).
   - _Loading / recomputing / failed estimate:_ First load shows muted
     `Estimating prompt headroom…`; recomputes hold the previous figure
-    without layout jump; a failed read, a Liquid render error, or a
-    stored definition that is missing or unreadable degrades to a muted
-    fallback note (`Couldn't estimate prompt overhead`), still warning
-    if `budgetTotal > window.tokens` alone. Under an unknown window or
-    an unconfigured target, the same two notes stand in for the
-    baseline's figure until there is one.
+    without layout jump; a failed read, a Liquid render error, a stored
+    definition that is missing or unreadable, or a story with no current
+    branch degrades to a muted fallback note
+    (`Couldn't estimate prompt overhead`), still warning if
+    `budgetTotal > window.tokens` alone. Under an unknown window or an
+    unconfigured target, the same two notes stand in for the baseline's
+    figure until there is one.
 
 **A budget smaller than a row.** Under the headroom line, one warning
 per type whose budget can't hold some of its rows: a row that costs more
