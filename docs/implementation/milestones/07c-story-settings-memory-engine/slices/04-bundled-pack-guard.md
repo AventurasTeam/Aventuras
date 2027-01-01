@@ -298,10 +298,12 @@ edges below, or before it, so no commit fails `loadPack(bundledPack)`.
 - `extractIncludes` stays the regex it is (`:5-11`). It misses an
   include inside a `{% liquid %}` tag, which the analysis still
   follows: the next validator catches a missing macro or an undeclared
-  read there, but not a group mismatch or a cycle. No bundled source
-  has one, and a test holds the pack to that: for each source, the set
-  of ids the regex finds equals the set of names in the include tags the
-  parser finds, 54 tags in all (criterion 13).
+  read there, but not a group mismatch. A cycle there is caught, as a
+  `parse-error`, only when every macro around it opens with its include.
+  No bundled source has such an include, and a test holds the pack to
+  that: for each source, the set of ids the regex finds equals the set
+  of names in the include tags the parser finds, 54 tags in all
+  (criterion 13).
 
 ### `validatePackVariables` (`lib/prompts/validate-pack.ts`)
 
