@@ -3,6 +3,7 @@ import {
   InvalidArgumentError,
   InvalidMessageRoleError,
   InvalidPromptError,
+  JSONParseError,
   MessageConversionError,
   RetryError,
   TypeValidationError,
@@ -535,6 +536,37 @@ describe('describeProviderError', () => {
   })
 
   const PAGE = '<html>\n<head><title>502 Bad Gateway</title></head></html>'
+
+  it.each<[name: string, text: string, quoted: string]>([
+    ['a login page', PAGE, 'JSON parsing failed'],
+    ['a long text', 'busy '.repeat(200), `JSON parsing failed: ${'busy '.repeat(100)}…`],
+    ['a short one', 'model loading', 'JSON parsing failed: model loading'],
+  ])('quotes an unreadable 200 as it quotes a refusal: %s', (_name, text, quoted) => {
+    const unreadable = new APICallError({
+      message: 'Invalid JSON response',
+      url: 'https://api.test/v1',
+      requestBodyValues: {},
+      statusCode: 200,
+      responseBody: text,
+      cause: new JSONParseError({ text, cause: new SyntaxError('Unexpected token') }),
+    })
+    expect(describeProviderError(unreadable)).toBe(
+      `Invalid JSON response ← ${quoted} ← Unexpected token`,
+    )
+  })
+
+  it("classifies an embed call's retries by their last failure", () => {
+    const retried = (last: unknown) =>
+      classifyProviderError(
+        new RetryError({
+          message: 'Failed after 2 attempts.',
+          reason: 'errorNotRetryable',
+          errors: [rejection(503, 'busy', ''), last],
+        }),
+      ).error.reason
+    expect(retried(rejection(401, errorBody('bad key'), ''))).toBe('auth')
+    expect(retried(rejection(503, 'busy', ''))).toBe('network')
+  })
 
   // Over HTTP/2 a response has no status text, so the SDK's message for a body it can't read is ''.
   it.each<[name: string, status: number, body: string, statusText: string, detail: string]>([

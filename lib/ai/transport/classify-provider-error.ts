@@ -3,6 +3,7 @@ import {
   InvalidArgumentError,
   InvalidMessageRoleError,
   InvalidPromptError,
+  JSONParseError,
   MessageConversionError,
   RetryError,
   TypeValidationError,
@@ -109,6 +110,7 @@ function linkText(error: unknown): string {
   if (!(error instanceof Error)) return messageOf(error) ?? stringifyThrown(error)
   if (isRejection(error)) return rejectionText(error)
   if (TypeValidationError.isInstance(error)) return unknownReplyText(error.value)
+  if (JSONParseError.isInstance(error)) return unparsedReplyText(error.text)
   return nonBlank(error.message) ?? error.name.replace(/^AI_/, '')
 }
 
@@ -123,8 +125,7 @@ function linkText(error: unknown): string {
  * link down. A bare `.message` therefore reports nothing actionable.
  */
 export function describeProviderError(error: unknown): string {
-  // embedMany retries on its own and wraps its last failure, in a text that opens on a class name.
-  const thrown = RetryError.isInstance(error) ? error.lastError : error
+  const thrown = lastFailure(error)
   const noAnswer = noAnswerText(thrown)
   const links: string[] = noAnswer === undefined ? [] : [noAnswer]
   let current: unknown = noAnswer === undefined ? thrown : causeOf(thrown)
@@ -134,6 +135,11 @@ export function describeProviderError(error: unknown): string {
     current = causeOf(current)
   }
   return redactSecretsInText(links.join(' ← '))
+}
+
+// embedMany retries on its own and wraps its last failure, in a text that opens on a class name.
+function lastFailure(error: unknown): unknown {
+  return RetryError.isInstance(error) ? error.lastError : error
 }
 
 function causeOf(error: unknown): unknown {
@@ -313,6 +319,12 @@ function unknownReplyText(value: unknown): string {
   return messageOf(value) ?? quotedBody(JSON.stringify(value) ?? '') ?? 'Type validation failed'
 }
 
+/** A reply that isn't JSON, a login page's among them; the SDK's own text holds all of it. */
+function unparsedReplyText(text: string): string {
+  const quoted = quotedBody(text)
+  return quoted === undefined ? 'JSON parsing failed' : `JSON parsing failed: ${quoted}`
+}
+
 // OpenRouter's message for a provider's rejection is only "Provider returned error"; the
 // provider's own body is error.metadata.raw, as JSON text, plain text or an object.
 function upstreamMessage(body: unknown): string | undefined {
@@ -408,13 +420,14 @@ export function streamErrorReason(error: unknown): ProviderReason {
 
 /** `sent`: the failed request, for the hint; a caller that doesn't say gets none. */
 export function classifyProviderError(
-  error: unknown,
+  thrown: unknown,
   sent?: SentRequest,
 ): {
   error: ProviderFailure
   retryable: boolean
   retryAfterMs?: number
 } {
+  const error = lastFailure(thrown)
   if (error instanceof ProviderTimeoutError) {
     return { error: { tier: 'provider', reason: 'timeout', detail: error.detail }, retryable: true }
   }
