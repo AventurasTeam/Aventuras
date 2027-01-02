@@ -84,6 +84,11 @@ const seedOneCategory = () =>
 
 const field = (id: string) => screen.getByTestId(`suggestion-category-label-${id}`)
 const pane = (mode: StoryMode) => within(screen.getByTestId(`default-categories-${mode}`))
+/** The top and bottom borders of the box around a mode's rows. */
+const listBorders = (mode: StoryMode) => {
+  const style = getComputedStyle(pane(mode).getByTestId('suggestion-category-list'))
+  return [style.borderTopWidth, style.borderBottomWidth]
+}
 const labelsIn = (mode: StoryMode) =>
   pane(mode)
     .queryAllByTestId(/^suggestion-category-label-/)
@@ -309,14 +314,18 @@ export const ARowAddedToAnEmptiedListNeedsALabel: Story = {
   beforeEach: seedOneCategory,
   play: async () => {
     await screen.findByTestId('default-categories', {}, WAIT)
+    expect(listBorders('adventure')).toEqual(['1px', '1px'])
     await deleteCategory('adv_strike')
     await screen.findByText(COPY.emptyAdventure, {}, WAIT)
+    // Bordered with nothing in it, the box draws a stray rule.
+    await waitFor(() => expect(listBorders('adventure')).toEqual(['0px', '0px']), WAIT)
 
     await userEvent.click(screen.getByRole('button', { name: COPY.add }))
     await waitFor(
       () => expect(screen.queryByText(COPY.emptyAdventure)).not.toBeInTheDocument(),
       WAIT,
     )
+    await waitFor(() => expect(listBorders('adventure')).toEqual(['1px', '1px']), WAIT)
     await expectSaveRefused(adventureReason('empty-label'))
 
     await userEvent.type(pane('adventure').getByPlaceholderText(COPY.labelPlaceholder), 'Scheme')
