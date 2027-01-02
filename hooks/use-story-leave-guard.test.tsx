@@ -451,4 +451,63 @@ describe('useStoryLeaveGuard', () => {
 
     expect(result.current.dialog?.props.open).toBe(false)
   })
+
+  it.each([
+    ['commits', () => void generationStore.finishRun('run_story_1')],
+    ['fails', () => void generationStore.abortRun('run_story_1', 'failed')],
+    ['is cancelled', () => void generationStore.abortRun('run_story_1', 'aborted')],
+  ])('drops the held leave as Stay would when the run %s under the dialog', (_, endRun) => {
+    generationStore.startRun(inFlightRun('story_1'))
+    const { result } = renderHook(() => useStoryLeaveGuard('story_1', 'br_1'))
+    act(() => nav.onPrevented?.({ data: { action: BACK } }))
+    expect(result.current.dialog?.props.open).toBe(true)
+
+    act(endRun)
+
+    expect(result.current.dialog?.props.open).toBe(false)
+    expect(nav.dispatch).not.toHaveBeenCalled()
+    expect(cancelStoryRuns).not.toHaveBeenCalled()
+    expect(nav.preventRemove).toBe(false)
+  })
+
+  it('keeps the dialog up while one run hands over to the next', () => {
+    generationStore.startRun(inFlightRun('story_1'))
+    const { result } = renderHook(() => useStoryLeaveGuard('story_1', 'br_1'))
+    act(() => nav.onPrevented?.({ data: { action: BACK } }))
+
+    const chained = { ...inFlightRun('story_1'), runId: 'run_chained', kind: 'periodic-classifier' }
+    act(() => generationStore.finishRun('run_story_1', chained))
+    expect(result.current.dialog?.props.open).toBe(true)
+
+    act(() => generationStore.finishRun('run_chained'))
+    expect(result.current.dialog?.props.open).toBe(false)
+  })
+
+  it('asks nothing by itself when a run starts after the dialog closed', () => {
+    generationStore.startRun(inFlightRun('story_1'))
+    const { result } = renderHook(() => useStoryLeaveGuard('story_1', 'br_1'))
+    act(() => nav.onPrevented?.({ data: { action: BACK } }))
+    act(() => generationStore.finishRun('run_story_1'))
+
+    act(() => generationStore.startRun({ ...inFlightRun('story_1'), runId: 'run_later' }))
+
+    expect(result.current.dialog?.props.open).toBe(false)
+  })
+
+  it('still leaves when the runs end before Cancel & leave has settled', async () => {
+    generationStore.startRun(inFlightRun('story_1'))
+    const cancel = Promise.withResolvers<void>()
+    cancelStoryRuns.mockReturnValue(cancel.promise)
+    const { result } = renderHook(() => useStoryLeaveGuard('story_1', 'br_1'))
+    act(() => nav.onPrevented?.({ data: { action: BACK } }))
+    act(() => result.current.dialog?.props.onConfirmLeave())
+
+    act(() => void generationStore.abortRun('run_story_1', 'aborted'))
+    expect(result.current.dialog?.props.open).toBe(true)
+
+    await act(async () => {
+      cancel.resolve()
+    })
+    expect(nav.dispatch).toHaveBeenCalledWith(BACK)
+  })
 })

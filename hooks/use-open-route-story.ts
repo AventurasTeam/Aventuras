@@ -1,6 +1,6 @@
 import { useIsFocused } from '@react-navigation/native'
 import { useNavigationContainerRef, useRouter } from 'expo-router'
-import { createElement, useCallback, useState, type JSX } from 'react'
+import { createElement, useCallback, useEffect, useState, type JSX } from 'react'
 
 import { StoryLeaveDialog } from '@/components/compounds/story-leave-dialog'
 import { readerHref } from '@/components/reader/reader-href'
@@ -29,8 +29,9 @@ type Pending = { busy: OpenStory; proceed: () => void }
 /**
  * Opens an in-story route's branch. While the open story is busy, another story's branch waits
  * behind the story-leave dialog (principles.md → Affordance loci): Cancel & leave cancels its
- * runs, waits for idle, then loads; Stay goes back, and the promise never settles. Another story
- * opened drops every other story's screens from the stack (principles.md → Stack-aware Return).
+ * runs, waits for idle, then loads, and so does a story that goes idle first; Stay goes back, and
+ * the promise never settles. Another story opened drops every other story's screens from the stack
+ * (principles.md → Stack-aware Return).
  */
 export function useOpenRouteStory(): {
   openRouteStory: (
@@ -98,6 +99,15 @@ export function useOpenRouteStory(): {
       },
     )
   }, [pending, leaving])
+
+  // The confirm, not `proceed`: its cancel also waits out a turn's body past the run. Gated on
+  // focus: a covered screen would swap the open story under the one above it.
+  const wentIdle = generationStore.useGeneration(
+    (s) => pending != null && !isStoryBusy(s.txState, pending.busy.storyId, pending.busy.branchId),
+  )
+  useEffect(() => {
+    if (wentIdle && isFocused) confirmLeave()
+  }, [wentIdle, isFocused, confirmLeave])
 
   // Gated on focus: a Stack keeps pushed-under screens mounted, and their portaled dialog
   // would float over the screen above (lessons-learned/portaled-overlay-outlives-screen-focus.md).

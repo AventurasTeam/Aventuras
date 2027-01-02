@@ -53,16 +53,6 @@ slice-planning gate forces its resolution before that slice is planned.
   app at Slice 7c.7's review (2027-01-01). **Settled by** the banner naming
   the story when it isn't the screen's, and the gate naming the run.
 
-- **The leave dialog outlives the run it asks about.** Leave the story
-  during a run, and let the run end while the dialog is up: it still says
-  "Leaving will cancel the in-flight generation and revert any changes",
-  beside the toast that the run is done, and `Cancel & leave` reverts
-  nothing. `useStoryLeaveGuard` (`hooks/use-story-leave-guard.ts`) holds
-  the leave until it is answered and doesn't look at the run again. Seen at
-  Slice 7c.7's review with a summary regeneration (2027-01-01); the dialog
-  is older. **Settled by** re-reading whether a run is in flight while the
-  dialog is up.
-
 - **A provider's error opens with an SDK class name, and a plain-text body
   is lost.** Let a provider answer 400 with a JSON error: a summary
   regeneration's toast reads `(APICallError: upstream connect error: …)`.

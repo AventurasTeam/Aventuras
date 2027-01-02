@@ -591,6 +591,13 @@ link, a toast's `Set window` — never prompts, and Back returns to the
 story. An exit from them that does leave the stack, such as
 `Return to Library`, guards itself.
 
+When the story goes idle under the modal, its run committed, failed or
+cancelled, nothing is left to warn about: the modal closes by itself as
+`Stay` does, and the next exit goes through without asking. A run that
+chains another leaves no idle moment, so the modal stays up until the
+last one ends. After `Cancel & leave` the leave goes ahead however the
+run ends.
+
 Opening another story asks the same, however its screen is reached:
 from a story's row on App Settings' Embedding models tab, by a deep
 link. The prompt sits where a screen opens its story (the reader,
@@ -600,7 +607,9 @@ opens no story and doesn't ask. `Stay` goes back to the screen the
 user came from without opening the other story; `Cancel & leave` opens
 it once the active story is idle, and the active story's screens leave
 the stack
-([Stack-aware Return → One story at a time](#stack-aware-return)).
+([Stack-aware Return → One story at a time](#stack-aware-return)). If
+the active story goes idle under the modal, the other story opens by
+itself, since the user already stands on its screen.
 Another branch of the active story is the same story and opens without
 it.
 
