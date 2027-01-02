@@ -37,6 +37,7 @@ export function LeadField({
   const { status, branchId, lead, characters, retry } = read
   const { pending, set, unset } = useLeadWrite(branchId)
   const leadId = lead?.id ?? null
+  const pickable = characters.filter((row) => row.status === 'active' || row.id === leadId)
   const label = t('storySettings:generation.lead')
 
   if (status === 'failed')
@@ -68,7 +69,7 @@ export function LeadField({
           label={label}
           value={leadId}
           onChange={pick}
-          entities={characters.filter((row) => row.status === 'active' || row.id === leadId)}
+          entities={pickable}
           kinds={CHARACTER_ONLY}
           clearable={false}
           noneLabel={offersNone ? t('storySettings:generation.leadNone') : undefined}
@@ -84,7 +85,9 @@ export function LeadField({
         />
         {needed && lead === null ? (
           <Text size="sm" className="text-danger">
-            {t('storySettings:generation.leadNeeded')}
+            {pickable.length === 0
+              ? t('storySettings:generation.leadNeededNoneActive')
+              : t('storySettings:generation.leadNeeded')}
           </Text>
         ) : null}
       </View>

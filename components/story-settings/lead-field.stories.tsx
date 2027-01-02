@@ -247,6 +247,19 @@ export const ALineAsksForTheLeadTheDraftNeeds: Story = {
   },
 }
 
+export const TheLineSaysWhenThereIsNoOneToPick: Story = {
+  args: { needed: true, offersNone: true },
+  beforeEach: () => seed([character('char_ghost', 'Ghost', { status: 'staged' })], null),
+  play: async () => {
+    expect(
+      await screen.findByText(
+        'This story needs a lead on this branch, and it has no active character. Add or activate one in World.',
+      ),
+    ).toBeInTheDocument()
+    expect(screen.queryByText(COPY.needed)).not.toBeInTheDocument()
+  },
+}
+
 export const SaysWhenNoCharacterIsActive: Story = {
   args: { offersNone: false },
   beforeEach: () => seed([character('char_ghost', 'Ghost', { status: 'staged' })], null),
