@@ -317,6 +317,26 @@ export const AWriteStillOutDisablesEveryRow: Story = {
   },
 }
 
+/** A write out is its branch's alone: another story's picker stays free. */
+export const AWriteStillOutLeavesAnotherBranchFree: Story = {
+  play: async () => {
+    await waitForTier('desktop')
+    const release = holdWrites()
+    try {
+      await userEvent.click((await openRows()).rows[0]!)
+      await pickerGone()
+
+      leadPickerStore.openLeadPicker({ branchId: 'br_free' })
+      await waitFor(() => expect(readCharacters).toHaveBeenLastCalledWith('br_free'), WAIT)
+      await waitFor(() => expectEnabled(screen.getAllByRole('option')), WAIT)
+    } finally {
+      release()
+    }
+    // Landed before the next story reseeds the branch.
+    await waitFor(() => expect(branch.writes).toEqual(['char_kael_old']), WAIT)
+  },
+}
+
 export const OpeningReadsTheBranchAgain: Story = {
   play: async () => {
     await waitForTier('desktop')
