@@ -1617,7 +1617,7 @@ const perTurnPipeline: Pipeline = {
   kind: 'per-turn',
   phases: [...],
   gateBehavior: 'hard-gate',
-  affordance: 'pill-and-banner',
+  affordance: 'pill-only',
   concurrencyPolicy: {
     blockedBy: ['per-turn', 'periodic-classifier', 'chapter-close', 'chapter-summary-regen'],
   },

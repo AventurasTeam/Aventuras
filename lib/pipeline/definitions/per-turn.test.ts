@@ -215,7 +215,7 @@ describe('per-turn pipeline declaration', () => {
       'narrative',
       'piggyback-fallback-classifier',
     ])
-    expect(p.affordance).toBe('pill-and-banner')
+    expect(p.affordance).toBe('pill-only')
     expect(p.concurrencyPolicy.blockedBy).toEqual([
       'per-turn',
       'periodic-classifier',

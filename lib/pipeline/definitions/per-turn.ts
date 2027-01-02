@@ -601,7 +601,7 @@ export function ensurePerTurnPipelineRegistered(): void {
     definePipeline({
       kind: PER_TURN_KIND,
       phases,
-      affordance: 'pill-and-banner',
+      affordance: 'pill-only',
       gateBehavior: 'hard-gate',
       anchorMode: 'produced-entry',
       concurrencyPolicy: {
