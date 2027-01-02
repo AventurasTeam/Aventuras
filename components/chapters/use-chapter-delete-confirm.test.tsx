@@ -425,6 +425,41 @@ describe('useChapterDeleteConfirm: opening and staying true', () => {
   })
 })
 
+// The route builds these anew each render, over that render's open story: a kept one reads an old one.
+describe('useChapterDeleteConfirm: the latest render', () => {
+  it('reads, removes and resyncs through the callbacks of the latest render', async () => {
+    const calls: string[] = []
+    const { result, rerender } = renderHook(
+      ({ render }: { render: string }) =>
+        useChapterDeleteConfirm({
+          branchId: 'br_1',
+          active: true,
+          loadPreview: async () => {
+            calls.push(`load ${render}`)
+            return PREVIEW
+          },
+          remove: async () => {
+            calls.push(`remove ${render}`)
+            throw storeSyncFailed()
+          },
+          resync: async () => {
+            calls.push(`resync ${render}`)
+          },
+        }),
+      { initialProps: { render: 'first' } },
+    )
+
+    rerender({ render: 'second' })
+    await openOn(result)
+    rerender({ render: 'third' })
+    await act(async () => {
+      await result.current.confirm('whole')
+    })
+
+    expect(calls).toEqual(['load second', 'remove third', 'resync third'])
+  })
+})
+
 describe('useChapterDeleteConfirm: the removal', () => {
   it('calls remove once for a double confirm, and toasts nothing on ok', async () => {
     const { result, remove } = setup()

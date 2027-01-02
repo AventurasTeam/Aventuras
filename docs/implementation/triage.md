@@ -104,14 +104,6 @@ slice-planning gate forces its resolution before that slice is planned.
   reviews (2027-01-01). **Settled by** one `cancelRun(run)` beside the two
   functions it picks from, in `lib/stores/generation/generation.ts`.
 
-- **The tests of two confirm hooks can't see a stale callback.** Drop the
-  effect that refreshes `latest` from
-  `components/chapters/use-chapter-delete-confirm.ts` or
-  `use-close-rerun-confirm.ts`: every test of theirs still passes. Found at
-  Slice 7c.7's reviews (2027-01-01). **Settled by** a case for each that
-  passes changed callbacks through a rerender, as
-  `use-chapter-regenerate-confirm.test.tsx` has one.
-
 - **The embedding upgrade prompt's `Upgrade` stacks two dialogs over an
   unsaved Story Settings tab.** Steps, with an installed app default
   embedder other than the story's: story list, a story's `⋯ → Edit
