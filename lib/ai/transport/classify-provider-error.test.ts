@@ -26,6 +26,27 @@ import {
   type CarriedCapabilities,
 } from './classify-provider-error'
 
+/** A 200 whose body isn't JSON, as the SDK throws it. */
+function unreadable(text: string): APICallError {
+  return new APICallError({
+    message: 'Invalid JSON response',
+    url: 'https://api.test/v1',
+    requestBodyValues: {},
+    statusCode: 200,
+    responseBody: text,
+    cause: new JSONParseError({ text, cause: syntaxErrorOf(text) }),
+  })
+}
+
+function syntaxErrorOf(text: string): unknown {
+  try {
+    JSON.parse(text)
+  } catch (error) {
+    return error
+  }
+  throw new Error('the text is JSON')
+}
+
 function apiError(statusCode: number | undefined): APICallError {
   return new APICallError({
     message: `status ${statusCode}`,
@@ -489,6 +510,21 @@ describe('describeProviderError', () => {
       'Cannot connect to API: Headers Timeout Error',
     ],
     [
+      'a connection that broke off, in Node',
+      notConnected('read ECONNRESET'),
+      'Cannot connect to API: read ECONNRESET',
+    ],
+    [
+      'a connection that broke off, on Android',
+      FetchError.createFromError(new Error('java.net.SocketException: Connection reset')),
+      'fetch failed: java.net.SocketException: Connection reset',
+    ],
+    [
+      'an answer that broke off, on Android',
+      FetchError.createFromError(new Error('java.io.IOException: unexpected end of stream')),
+      'fetch failed: java.io.IOException: unexpected end of stream',
+    ],
+    [
       "the call's own timeout",
       new ProviderTimeoutError('narrative', 50),
       'narrative: timeout after 50ms',
@@ -541,18 +577,9 @@ describe('describeProviderError', () => {
     ['a login page', PAGE, 'JSON parsing failed'],
     ['a long text', 'busy '.repeat(200), `JSON parsing failed: ${'busy '.repeat(100)}…`],
     ['a short one', 'model loading', 'JSON parsing failed: model loading'],
+    ['none at all', '', 'the reply was empty'],
   ])('quotes an unreadable 200 as it quotes a refusal: %s', (_name, text, quoted) => {
-    const unreadable = new APICallError({
-      message: 'Invalid JSON response',
-      url: 'https://api.test/v1',
-      requestBodyValues: {},
-      statusCode: 200,
-      responseBody: text,
-      cause: new JSONParseError({ text, cause: new SyntaxError('Unexpected token') }),
-    })
-    expect(describeProviderError(unreadable)).toBe(
-      `Invalid JSON response ← ${quoted} ← Unexpected token`,
-    )
+    expect(describeProviderError(unreadable(text))).toBe(`Invalid JSON response ← ${quoted}`)
   })
 
   it("classifies an embed call's retries by their last failure", () => {
@@ -574,6 +601,13 @@ describe('describeProviderError', () => {
     ["TGI's error string", 422, '{"error":"top_p must be < 1.0"}', '', 'top_p must be < 1.0'],
     ['plain text', 503, 'overloaded, retry in 20 s\n', 'Busy', 'overloaded, retry in 20 s'],
     ['a JSON string', 500, '"overloaded"', '', 'overloaded'],
+    [
+      'a status name beside the message',
+      400,
+      '{"error":"Bad Request","message":"the model is not loaded"}',
+      '',
+      'the model is not loaded',
+    ],
     ['JSON with no message', 404, '{\n  "detail": "Not Found"\n}', '', '{"detail":"Not Found"}'],
     ['JSON that says nothing', 500, '{}', 'Internal Server Error', 'Internal Server Error'],
     ['a null', 500, 'null', '', 'HTTP 500'],
@@ -666,6 +700,48 @@ describe('a provider error that quotes a registered key', () => {
     expect(describeProviderError(rejection(401, openRouterBody(body)))).toBe(
       '[OpenAI] {"detail":"bad key ***"}',
     )
+  })
+
+  it.each<[name: string, secret: string, body: string, detail: string]>([
+    [
+      'quotes in a header value',
+      'Digest username="bob", secret="hunter2hunter2"',
+      JSON.stringify({ detail: 'bad header Digest username="bob", secret="hunter2hunter2"' }),
+      '{"detail":"bad header ***"}',
+    ],
+    [
+      'a backslash in one',
+      'DOMAIN\\nick:longpassword12345',
+      JSON.stringify({ detail: 'no such user DOMAIN\\nick:longpassword12345' }),
+      '{"detail":"no such user ***"}',
+    ],
+    [
+      'JSON quoted inside JSON',
+      'sk-made/up/4f9a2c7e1b',
+      JSON.stringify({ detail: String.raw`{"error":"bad key sk-made\/up\/4f9a2c7e1b"}` }),
+      '{"detail":"{"error":"bad key ***"}"}',
+    ],
+    [
+      'an event-stream frame',
+      'sk-made/up/4f9a2c7e1b',
+      String.raw`data: {"error":"bad key sk-made\/up\/4f9a2c7e1b"}`,
+      'data: {"error":"bad key ***"}',
+    ],
+  ])('hides a secret behind the escapes of %s', (_name, secret, body, detail) => {
+    registerProviderSecrets({ apiKey: secret })
+    expect(describeProviderError(rejection(401, body))).toBe(detail)
+  })
+
+  // V8 quotes the head of the text in its own message: ten characters of the key.
+  it('shows no head of a key that opens an unreadable 200', () => {
+    expect(describeProviderError(unreadable(`${KEY} is no key`))).toBe(
+      'Invalid JSON response ← JSON parsing failed: *** is no key',
+    )
+  })
+
+  it('leaves the escapes of a text with no secret in it', () => {
+    const body = String.raw`{"detail":"no file C:\\models\\new.gguf, \"new\" is none"}`
+    expect(describeProviderError(rejection(404, body))).toBe(body)
   })
 
   it("hides the key in an overflow's quoted message", () => {

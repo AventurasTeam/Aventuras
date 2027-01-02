@@ -73,9 +73,11 @@ const SDK_CONNECT_FAILED_PREFIX = 'Cannot connect to API: '
 const NOT_REACHED = "the provider couldn't be reached"
 
 // An abort on native rejects as any failed request does, and a wait that ran out after the
-// connection had a provider behind it: neither is one that couldn't be reached.
+// connection, or one that broke off, had a provider behind it: none is one that couldn't be reached.
 function endedUnderWay(transport: string): boolean {
   if (/was aborted|been cancell?ed/i.test(transport)) return true
+  if (/connection reset|econnreset|unexpected end of stream|socket hang up/i.test(transport))
+    return true
   return /time(?:d ?)?out/i.test(transport) && !/connect/i.test(transport)
 }
 
@@ -134,7 +136,7 @@ export function describeProviderError(error: unknown): string {
     if (!links.some((link) => link.includes(text))) links.push(text)
     current = causeOf(current)
   }
-  return redactSecretsInText(links.join(' ← '))
+  return withoutSecrets(links.join(' ← '))
 }
 
 // embedMany retries on its own and wraps its last failure, in a text that opens on a class name.
@@ -147,6 +149,8 @@ function causeOf(error: unknown): unknown {
   // Under a value with a message of its own, the issues only say that an error is no reply.
   if (TypeValidationError.isInstance(error) && messageOf(error.value) !== undefined)
     return undefined
+  // V8 puts the head of the text in its own message, where a cut key matches no secret.
+  if (JSONParseError.isInstance(error)) return undefined
   return error.cause
 }
 
@@ -294,21 +298,39 @@ function stringField(value: unknown, key: string): string | undefined {
   return nonBlank(field(value, key))
 }
 
-// OpenAI's and llama.cpp's error.message, TGI's error string, vLLM's top-level message.
+// OpenAI's and llama.cpp's error.message, vLLM's top-level message, TGI's error string. That last:
+// beside a message, as Fastify and Spring send both, it is only the status's name.
 function messageOf(body: unknown): string | undefined {
   const inner = field(body, 'error')
-  return stringField(inner, 'message') ?? nonBlank(inner) ?? stringField(body, 'message')
+  return stringField(inner, 'message') ?? stringField(body, 'message') ?? nonBlank(inner)
+}
+
+// JSON quoted inside JSON, in a server's text.
+const MAX_ESCAPE_DEPTH = 3
+
+/** Redacted under its JSON escapes too, which hide a secret; they stay where they hide none. */
+function withoutSecrets(text: string): string {
+  let clean = redactSecretsInText(text)
+  let read = clean
+  for (let depth = 0; depth < MAX_ESCAPE_DEPTH; depth++) {
+    read = decodedJsonEscapes(read)
+    const redacted = redactSecretsInText(read)
+    if (redacted === read) continue
+    clean = redacted
+    read = redacted
+  }
+  return clean
 }
 
 const MAX_QUOTED_BODY_CHARS = 500
 
-// Redacted before the cut, which could halve a key, and JSON as parsed, since an escape can hide
-// one. Nothing for a page, or for a body with no word in it.
+// Redacted before the cut, which could halve a key. Nothing for a page, or for a body with no word
+// in it.
 function quotedBody(body: string): string | undefined {
   const parsed = parseJson(body)
   const text = typeof parsed === 'string' ? parsed.trim() : (JSON.stringify(parsed) ?? body.trim())
   if (parsed === null || text.startsWith('<') || !/[\p{L}\p{N}]/u.test(text)) return undefined
-  const chars = Array.from(redactSecretsInText(text))
+  const chars = Array.from(withoutSecrets(text))
   return chars.length > MAX_QUOTED_BODY_CHARS
     ? `${chars.slice(0, MAX_QUOTED_BODY_CHARS).join('')}…`
     : chars.join('')
@@ -321,6 +343,7 @@ function unknownReplyText(value: unknown): string {
 
 /** A reply that isn't JSON, a login page's among them; the SDK's own text holds all of it. */
 function unparsedReplyText(text: string): string {
+  if (text.trim() === '') return 'the reply was empty'
   const quoted = quotedBody(text)
   return quoted === undefined ? 'JSON parsing failed' : `JSON parsing failed: ${quoted}`
 }
@@ -369,7 +392,7 @@ export function recognizeOverflow(error: unknown): { detail: string } | null {
     const text = searchable(bodyText(error))
     if (!OVERFLOW_KEYWORDS.some((keyword) => text.includes(keyword))) return null
   }
-  return { detail: redactSecretsInText(providerMessage(error, body)) }
+  return { detail: withoutSecrets(providerMessage(error, body)) }
 }
 
 // A keyword inside the call's own model id is no capability complaint, so the id is cut where it
