@@ -38,6 +38,8 @@ the `AGENTS.md` their `scope` generates or an `ADR(slug)` comment. New decisions
   [one-rust-version](decisions/2026-12-30-one-rust-version.md)
 - PR checks must be independent of each other. GitHub counts a skipped job as passed.
   [pr-checks-are-independent](decisions/2026-12-30-pr-checks-are-independent.md)
+- Separate official builds from dev and homemade builds.
+  [separate-official-builds](decisions/2027-01-01-separate-official-builds.md)
 
 ## ai-providers: AI services, providers, models, and prompt assembly
 
