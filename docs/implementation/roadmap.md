@@ -697,6 +697,11 @@ own.
   [`multi-select.md`](../ui/patterns/multi-select.md)
   says the arrow keys move the row focus. Found by reading in the
   2026-12-29 triage pass.
+  So does the `ColorPicker`'s swatch row
+  (`components/ui/color-picker.tsx`), for which
+  [`color-picker.md`](../ui/patterns/color-picker.md) promises one tab
+  stop and the left and right arrows, and which has neither. Found by
+  reading (2027-01-02).
 - **M9.2 — Focus-ring canon drift.** Routed from triage 2026-10-09,
   corrected 2026-12-24.
   [`color.md → Focus`](../ui/foundations/color.md#focus) draws a 2px

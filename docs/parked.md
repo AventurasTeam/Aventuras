@@ -4692,6 +4692,18 @@ Steps: fork a branch, return to the hub and pick another branch before
 the list has updated. Read, not run. **Revisit signal:** a fork missing
 from the hub's picker. Routed from triage 2026-12-29.
 
+#### A native `Textarea` counts its rows in 20 px lines
+
+`computeTextareaEnvelope` (`components/ui/textarea-envelope.ts`) takes a
+line for 20 px, while Android draws 17.5 dp times the font scale: a field
+with `maxRows={10}` shows about 11 lines at scale 1.0 and under 6 at 2.0,
+then scrolls. Nothing is cut. Read and worked out, not measured. A cure
+multiplies by the font scale and has to know the reader's edit field, whose
+font is its own
+([forms.md → Auto-grow across platforms](./ui/patterns/forms.md#auto-grow-across-platforms)).
+**Revisit signal:** a pass over large text, or a tester who finds a long
+field too low.
+
 ### Code structure (parked)
 
 #### The E2E embedder cache can rebuild under a parallel run
