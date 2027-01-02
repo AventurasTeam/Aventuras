@@ -409,7 +409,7 @@ info`; edit the title before the "newer model" prompt comes up; press
 - **Deleting a suggestion category by keyboard drops the focus.** On web,
   press Enter on a row's trash button and again on `Delete`: the button
   goes with its row, focus falls to the page, and the next Tab starts from
-  the top of the panel. A screen reader loses its place too. Cancel returns
+  the top of the screen. A screen reader loses its place too. Cancel returns
   to the trash button as it should. Story Settings · Generation has had it
   since it first asked; App Settings · Composer has the same confirm. Ran in
   Storybook at Slice 7c.9's review (2027-01-02).
@@ -458,6 +458,8 @@ info`; edit the title before the "newer model" prompt comes up; press
   `components/reader/rail/rail-column.tsx`,
   `components/diagnostics/pulse-dot.native.tsx` and
   `components/diagnostics/delta-log/focus-tint.native.tsx` with its test.
+  `components/diagnostics/probe/sections/score-table.native.tsx` says the
+  same of React Native's own `Animated`.
   Why it works there wasn't looked into. **Settled by** finding that out
   and correcting the lesson and each of those places.
 

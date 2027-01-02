@@ -877,8 +877,8 @@ One pull request.
   (`components/app-settings/use-embedder-landing.ts`). The reading order
   stays canon's, and a plain `tab=memory` link still means the tab. A
   double click lands too: its second press arrives while App Settings
-  renders, so the landing hears input only from its first scroll on. It
-  has an E2E spec of its own, `app-settings-embedder-link.spec.ts`.
+  renders, so on web the landing hears input only from its first scroll
+  on. It has an E2E spec of its own, `app-settings-embedder-link.spec.ts`.
 
 ### The brief's other open question
 
