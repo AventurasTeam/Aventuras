@@ -520,7 +520,7 @@ describe('the Composer defaults in the save session', () => {
       suggestionsEnabled: true,
       suggestionCount: 3,
     })
-    expect(composer().mode).toBeUndefined()
+    expect(composer().mode).toBe('new-stories')
 
     tab.change({ composerWrapPov: 'third' })
     expect(tab.dirty()).toEqual(['wrap point of view'])

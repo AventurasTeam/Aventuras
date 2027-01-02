@@ -18,8 +18,8 @@ export type ComposerControlsProps = {
   value: ComposerPrefs
   /** Gets `value` with one preference changed. */
   onChange: (next: ComposerPrefs) => void
-  /** The story's mode, or why it has none. Absent where there is no story: nothing gates on it. */
-  mode?: StoryMode | ComposerModeProblem
+  /** The story's mode, or why it has none; `new-stories` for the defaults: nothing gates there. */
+  mode: StoryMode | ComposerModeProblem | 'new-stories'
   /** The host's own gate, over all four controls. */
   disabled?: boolean
   disabledReason?: string
@@ -29,7 +29,7 @@ export type ComposerControlsProps = {
 // holds, so outside adventure the toggle would be inert.
 function modesGateHintOf(mode: ComposerControlsProps['mode']): string | undefined {
   switch (mode) {
-    case undefined:
+    case 'new-stories':
     case 'adventure':
       return undefined
     case 'creative':
@@ -58,7 +58,7 @@ export function ComposerControls({
   const wrapPovInert = (!composerModesEnabled && !suggestionsEnabled) || modesGateHint != null
   const wrapPovHint = wrapPovInert
     ? t('storySettings:generation.composerWrapPovInert')
-    : mode === undefined
+    : mode === 'new-stories'
       ? t('storySettings:generation.composerWrapPovNewStories')
       : t('storySettings:generation.composerWrapPovHint')
 

@@ -71,14 +71,14 @@ const meta: Meta<typeof Harness> = {
   title: 'Compounds/StorySettings/ComposerControls',
   component: Harness,
   parameters: { layout: 'padded' },
-  args: { value: PREFS, onChange: fn() },
+  args: { value: PREFS, onChange: fn(), mode: 'new-stories' },
 }
 
 export default meta
 type Story = StoryObj<typeof Harness>
 
 // App Settings' Story Defaults: no story, so no mode to gate on.
-export const NoMode: Story = {
+export const NewStories: Story = {
   play: async () => {
     expectLive(modesSwitch())
     expect(screen.getByText(COPY.modesHint)).toBeInTheDocument()

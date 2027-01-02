@@ -54,6 +54,7 @@ export function StoryDefaultsComposerPanel(): ReactElement {
           value={draft}
           // Diff against the drawn draft, or a second change before a redraw undoes the first.
           onChange={(next) => edit(() => pickKeys(next, changedComposerPrefs(next, draft)))}
+          mode="new-stories"
         />
       </View>
       <DefaultCategoriesSection rank={1} />
