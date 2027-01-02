@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Aventuras",
+  "productName": "Aventuras Dev",
   "version": "0.7.14",
-  "identifier": "com.karelian.aventura",
+  "identifier": "com.karelian.aventura.dev",
   "build": {
     "beforeDevCommand": "node scripts/pm.js run dev",
     "devUrl": "http://localhost:1420",

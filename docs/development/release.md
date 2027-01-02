@@ -137,9 +137,16 @@ real-time monitoring is already off on the runner image
 
 `build-android.yml` builds `--apk` only and targets `aarch64`, `armv7` and `x86_64`
 ([why](release-evidence.md#android-builds)). All three build workflows pass
-`--config src-tauri/tauri.release.conf.json`, which sets `build.features` to `[]` for that build:
-`tauri.conf.json`'s own `features: ["devtools"]` is only meant for `tauri dev` (the plugin is
-registered under `debug_assertions` in `src-tauri/src/lib.rs`).
+`--config src-tauri/tauri.release.conf.json`, which changes two things:
+
+- **The app's name and identifier**, because `tauri.conf.json` has the dev ones
+  ([separate-official-builds](../decisions/2027-01-01-separate-official-builds.md)). Android gets
+  the real identifier from `tauri.android.conf.json` instead, and Gradle adds `.dev` to it in debug
+  builds. That's `debugApplicationIdSuffix`, which the CLI writes into `build.gradle.kts` on every
+  run, so change it in the config file and commit both.
+- **`build.features`**, which it sets to `[]`. `tauri.conf.json`'s own `features: ["devtools"]` is
+  only meant for `tauri dev` (the plugin is registered under `debug_assertions` in
+  `src-tauri/src/lib.rs`).
 
 The `.rpm` payload is compressed with `xz` level 6 (`bundle.linux.rpm.compression` in
 `tauri.conf.json`) instead of Tauri's default `gzip` level 6: it is smaller and, on this runner,
@@ -296,7 +303,11 @@ anyone but the release app from moving or deleting its tag.
 ### Building Desktop
 
 ```bash
+# Uses the same data folder as `npx tauri dev`
 npx tauri build
+
+# Uses the release's data folder, as the published builds do
+npx tauri build --config src-tauri/tauri.release.conf.json
 ```
 
 On Windows, Defender's real-time scanning can grab a freshly written archive in `src-tauri\target`
