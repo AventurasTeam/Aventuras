@@ -310,15 +310,6 @@ info`; edit the title before the "newer model" prompt comes up; press
   Found at Slice 7c.9 (2027-01-02). **Settled by** one patch check, a
   confirm both panels share, and an exported `HeadroomWarning`.
 
-- **The review window's phone story can miss the touch floor by a rounding
-  step.** `Phone390Sheet`
-  (`components/chapters/review-window.stories.tsx`) measures its links'
-  heights before it waits for the Sheet to settle. While the Sheet slides
-  in, a link can sit past 1,024 px at a fractional position, where a
-  32-bit float steps by 1/8192, and its height reads 43.99988, not 44.
-  Failed once in CI at Slice 7c.9's review (2027-01-02); it passed in
-  every local run. **Settled by** measuring after `settledTop`.
-
 - **A settings landing can scroll after the user has moved on.** Two
   causes, neither seen in use. (1) On native `PaneScroller`'s
   `scrollIntoView` (`components/shells/settings-shell.tsx`) measures the

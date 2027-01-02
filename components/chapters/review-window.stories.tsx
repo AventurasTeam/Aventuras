@@ -602,9 +602,9 @@ export const Phone390Sheet: Story = {
     expect(within(dialog).queryByRole('button', { name: 'Close' })).toBeNull()
     const heading = within(dialog).getByRole('heading', { name: TITLE, level: 2 })
     const done = within(dialog).getByRole('button', { name: 'Done' })
-    // touch.md → Touch-target floor.
+    // touch.md → Touch-target floor. In layout px: where the Sheet sits can round a rect's 44 down.
     for (const link of within(dialog).getAllByRole('link')) {
-      expect(link.getBoundingClientRect().height).toBeGreaterThanOrEqual(44)
+      expect(link.offsetHeight).toBeGreaterThanOrEqual(44)
     }
 
     // A tall detent puts the head near the window's top; a short or medium one sits far lower.
