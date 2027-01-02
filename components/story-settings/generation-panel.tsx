@@ -57,7 +57,7 @@ export type GenerationPanelProps = {
   storyStatus: StoryInfo['status']
   /** A turn has been taken on some branch, or the read is pending or failed. */
   hasTurns: boolean
-  /** The tab is shown and the screen focused. Turning false closes the tab's overlays, `ColorPicker`'s aside. */
+  /** The tab is shown on a focused screen; false closes its overlays, but for `ColorPicker`'s. */
   active: boolean
   disabled: boolean
   disabledReason: string | undefined

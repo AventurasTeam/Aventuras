@@ -43,8 +43,7 @@ export function useLeadlessBranchCount({
     queryFn:
       branchId === null ? skipToken : () => readLogged(reads.leadlessBranches, storyId, branchId),
     enabled,
-    // The focus event misses a fresh mount, whose panel comes after it, and a branch deleted or
-    // given a lead elsewhere moves no key.
+    // A fresh mount misses the focus event, and a sibling's delete or new lead moves no key.
     staleTime: 0,
   })
   // By the status: a re-read that fails leaves the old count in `data`.
