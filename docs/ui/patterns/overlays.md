@@ -503,9 +503,9 @@ overlay that is closing):
 2. the element `returnFocusTo` names;
 3. the element that held focus as the dialog opened, its trigger
    included;
-4. the opener of the overlay it opened from: a popover, sheet or
-   dialog that closed in the same breath to open it, or a sheet still
-   exiting;
+4. where the overlay it opened from would return focus: a popover,
+   sheet or dialog that closed in the same breath to open it, or a
+   sheet still exiting;
 5. nothing.
 
 Step 4 is what a menu entry needs: its row unmounts with the menu, so
@@ -514,6 +514,9 @@ chapter chip, the `⋯`, the Actions trigger). Popover, the bottom
 Sheet and both dialogs each render `FocusOrigin`
 (`components/ui/focus-return.ts`) as their content mounts, which
 records what held focus then and hands it on as the content unmounts.
+A dialog hands on its own steps 2 to 4 instead, so a confirm opened
+from the unsaved-changes dialog, itself opened from a menu entry, still
+finds the menu's trigger.
 The dialog reads steps 3 and 4 as `open` turns true, before its
 content mounts, so a field of its own with `autoFocus` never counts as
 what held focus.

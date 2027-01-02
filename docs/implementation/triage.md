@@ -61,16 +61,6 @@ slice-planning gate forces its resolution before that slice is planned.
   Seen at Slice 7c.7's smoke (2027-01-01). **Settled by** drawing it the
   other way round.
 
-- **On a phone, focus is lost after a dirty card's confirm is cancelled.**
-  At phone width edit a closed chapter's title, then press `⋯`,
-  `Regenerate summary`, `Save` and `Cancel`: focus is on the page, not on
-  the `⋯` button, where
-  [`overlays.md → Close focus`](../ui/patterns/overlays.md#close-focus)
-  wants it. From a clean card it does return there. Read once in the
-  desktop app at 390 px at Slice 7c.7's smoke (2027-01-01); `Delete…` goes
-  the same way by reading. **Settled by** handing the leave dialog's opener
-  on to what opens after it.
-
 - **Four controls in the reader disable without a reason.** A Send drops a
   system entry before its run starts, so the four don't show under one
   run. Send a turn: the suggestion strip's ⟳ is disabled with no tooltip,
