@@ -381,16 +381,8 @@ function LabeledFields({
   return (
     <FormRow label={label}>
       <View className="gap-2">
-        <View className="flex-row flex-wrap items-center gap-2">
-          <PresetBrowser
-            presets={PRESETS[field]}
-            ariaLabel={t(BROWSE_KEY[field])}
-            onPick={onPick}
-            disabled={disabled || !active}
-            disabledReason={disabledReason}
-          />
-          {/* The basis wraps the row below about 440 px; the label then shrinks to the column. */}
-          <View className="min-w-0 shrink grow basis-[396px]">
+        <View className="flex-row items-center gap-2">
+          <View className="min-w-0 flex-1">
             <Input
               testID={`definition-${field}-label`}
               aria-label={label}
@@ -400,6 +392,13 @@ function LabeledFields({
               accessibilityHint={disabledReason}
             />
           </View>
+          <PresetBrowser
+            presets={PRESETS[field]}
+            ariaLabel={t(BROWSE_KEY[field])}
+            onPick={onPick}
+            disabled={disabled || !active}
+            disabledReason={disabledReason}
+          />
         </View>
         <Textarea
           testID={`definition-${field}-body`}

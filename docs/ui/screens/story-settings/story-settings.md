@@ -1421,10 +1421,9 @@ anywhere` to break long monospace strings cleanly when 2-col
   segment on the About tab).
 - **Definitional-change confirmations** stay Modal at every tier
   per the layout binding table.
-- **Genre / tone preset+prose hybrid rows wrap on narrow tiers.**
-  The preset browser's button and the label input sit side-by-side in
-  the input column when room allows; below ~440 px combined they wrap
-  to stack (button on top, label below). The prose textarea
+- **Genre / tone preset+prose hybrid rows keep one line at every
+  width.** The label input takes the input column's width and the preset
+  browser's button ends the line, as in the wizard. The prose textarea
   underneath always takes full input-column width.
 - **Accent color picker** wraps on narrow tiers as part of the
   [ColorPicker primitive](../../patterns/color-picker.md)'s own

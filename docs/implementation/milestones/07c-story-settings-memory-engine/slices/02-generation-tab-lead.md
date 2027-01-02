@@ -472,7 +472,7 @@ behind a wrapper that holds its contribution and its merge
   `components/compounds/` and given `disabled` with its reason, over
   `GENRE_PRESETS` and `TONE_PRESETS`. A pick writes
   `presetValue(preset)` (`lib/wizard/presets.ts:20-22`) into the draft.
-  The preset and label row wraps to two rows at narrow width.
+  The label and the preset button share one line at every width.
   **Setting** is prose only. No AI assist.
 - **A pick asks before it replaces typed, unsaved text.** The wizard's
   `Replace genre with "…"?` confirm comes up when the field differs from
@@ -904,9 +904,9 @@ R2's, R3's and R6.7's own text landed with the canon pass (C9,
     with `corrupt` and a readable adventure mode (a missing `genre`), the
     composer modes toggle is enabled and Reset aims at adventure.
 26. Same file: picking a genre preset puts its display name in the label
-    and its body in the prose; at phone width the preset and label row
-    wraps; with the run gate held every field is disabled with the
-    reason.
+    and its body in the prose; the label and the preset button share one
+    line, at phone width too; with the run gate held every field is
+    disabled with the reason.
 27. Same file: the lead field lists active characters and a retired
     current lead with its status tag, and no staged or retired
     character that isn't the lead; `No lead` is offered on a stored
@@ -1189,6 +1189,13 @@ then `Set lead character…` with its picker.
   draws the second line, and the wizard's first step draws its cells
   through it too. The alternative: a hint under each field, with copy of
   its own.
+
+- **Genre's and tone's preset button ends the label's line at every
+  width,** as in the wizard. Canon and criterion 26 put it on a line of
+  its own below 440 px, a rule made for a wide dropdown; it is an icon
+  button now. Android never wrapped: Yoga keeps the width it measured
+  first, so a wrap by `flex-basis` shows on web alone. The alternative:
+  a line of its own below 440 px, measured, on both.
 
 ### Deviations
 
