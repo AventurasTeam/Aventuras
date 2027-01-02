@@ -74,6 +74,15 @@ export const appSettings = {
   memoryTab: (page: Page): Locator =>
     page.getByRole('tab', { name: knownCopy('settings:tabs.memory'), exact: true }),
 
+  composerTab: (page: Page): Locator =>
+    page.getByRole('tab', { name: knownCopy('settings:tabs.composer'), exact: true }),
+
+  loreCapDecrement: (page: Page): Locator =>
+    page.getByRole('button', {
+      name: knownCopy('settings:storyDefaults.limits.decrement'),
+      exact: true,
+    }),
+
   diagnosticsTab: (page: Page): Locator =>
     page.getByRole('tab', { name: knownCopy('settings:tabs.diagnostics'), exact: true }),
 
