@@ -38,7 +38,7 @@ export type MemoryHeadroomHookInput = {
    */
   leadId: string | null | undefined
   draft: MemoryKnobsDraft
-  /** The Memory tab is shown on a focused screen, its lead read; nothing is read otherwise. */
+  /** The Memory tab is shown on a focused screen, its lead read or failed; else nothing is read. */
   active: boolean
 }
 

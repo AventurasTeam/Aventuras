@@ -1212,8 +1212,9 @@ own.
   [the pattern's implementation notes](../ui/patterns/searchable-overlay-list.md#implementation-notes)
   expect `SectionList` there. Porting it means porting the
   initial-scroll anchor too, roughly 40–80 lines. Not measured: profile
-  an open on a mid-range tablet first. Raised 2026-09-22 by Slice 4.3;
-  widened 2026-09-23 and 2027-01-02.
+  an open on a mid-range tablet first. If it isn't ported, those notes
+  need to name the exception. Raised 2026-09-22 by Slice 4.3; widened
+  2026-09-23 and 2027-01-02.
 - **M9.5 — The retrieval pass has never been measured on mobile.** Every
   figure in
   [`retrieval.md → Per-turn cost budget`](../memory/retrieval.md#per-turn-cost-budget)

@@ -568,6 +568,8 @@ behind a wrapper that holds its contribution and its merge
   would reuse a wrong count. `useLeadlessBranchCount` therefore
   invalidates `['leadless-branches', storyId]` itself on the screen's
   `focus` event, subscribing through `NavigationContext` the same way.
+  That event comes before the panel mounts, so the count also takes
+  `staleTime: 0`, and a fresh mount reads again.
 
 ### Authoring aids reads the draft mode (C2, C4)
 

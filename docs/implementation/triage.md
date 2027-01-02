@@ -61,11 +61,13 @@ slice-planning gate forces its resolution before that slice is planned.
   the actions (2027-01-01). The lead is a second way in: the Actions menu
   sets one on a story whose branch is still loading, and a write landing
   between the read and the fill leaves the old lead in the entities store
-  until the next load. Every turn until then is stamped with the new lead
-  and written for the old one: the stamp and the lead check read the
-  database, the prompt and the retrieval the store. Ran at Slice 7c.2's
-  reviews (2027-01-02), by calling the actions. **Settled by** filling the
-  stores from a read that no write has landed since.
+  until the next load. Until then a sent turn's two entries disagree: the
+  user's is stamped with the new lead, and the reply is written for the
+  old one and stamped with it. The lead check and the user's stamp read
+  the database; the prompt, the retrieval and the reply's stamp read the
+  store. Ran at Slice 7c.2's reviews (2027-01-02), by calling the actions.
+  **Settled by** filling the stores from a read that no write has landed
+  since.
 
 - **On another story's Story Settings the banner names the open story's
   chapter.** With story A open, regenerate its chapter 1's summary, then go
@@ -740,7 +742,7 @@ info`; edit the title before the "newer model" prompt comes up; press
   brought up to date.
 
 - **The embedder's nine settings keys stand in two lists.**
-  `EMBEDDER_KEYS` (`lib/actions/stories/update-story-settings.ts:86`) is
+  `EMBEDDER_KEYS` (`lib/actions/stories/update-story-settings.ts:91`) is
   typed so that a new `embedding_swap_*` key must join it.
   `ENGINE_OWNED_KEYS` (`lib/actions/stories/reset-settings.ts:28`) holds
   the same nine as a plain set and would miss one without a word. Nothing
@@ -750,7 +752,7 @@ info`; edit the title before the "newer model" prompt comes up; press
 
 - **The lead field loses keyboard focus after a `Try again` that works.**
   While the read has failed, `LeadField`
-  (`components/story-settings/lead-field.tsx:44-57`) draws the message and
+  (`components/story-settings/lead-field.tsx:43-55`) draws the message and
   the button in the field's place, so once the read is back the pressed
   button is gone and, on web, the focus with it: the next `Tab` starts
   from the top of the page. Read in the code, not run. Found at Slice
@@ -761,7 +763,7 @@ info`; edit the title before the "newer model" prompt comes up; press
 - **A second pick in the lead field while a write is out is dropped
   without a word.** The field is dimmed then, not disabled, so that it
   keeps the focus the closing list hands back
-  (`components/story-settings/lead-field.tsx:65-67`), and it can still be
+  (`components/story-settings/lead-field.tsx:64-66`), and it can still be
   opened. A pick closes the list and `useLeadWrite`
   (`components/entity/use-lead-write.ts:54`) ignores it, with no toast.
   Only a slow write leaves the time for it. Read in the code, not run.
@@ -772,7 +774,7 @@ info`; edit the title before the "newer model" prompt comes up; press
 - **The preset replace confirm stands twice.** The wizard's
   (`components/wizard/step-world.tsx:104-112`, `:252-277`) and the
   Generation tab's (`ReplaceConfirm` and `replaceTitle` in
-  `components/story-settings/generation-panel.tsx:418-470`) have the same
+  `components/story-settings/generation-panel.tsx:416-467`) have the same
   copy, the same title for each field and the same plain confirm button;
   only the tab's holds during a run. The tab's file is over 500 lines.
   When to ask differs between the two and stays with each. Found at Slice
