@@ -74,19 +74,28 @@ export type HeldStoryDefaults = Pick<
   'defaultStorySettings' | 'defaultSuggestionCategories' | 'closeLoreCreateCap'
 >
 
-/** An op checked and parsed: what its statement writes. */
-export type PlannedStoryDefaultsOp =
+type ParsedOp =
   | {
-      kind: 'patch-default-story-settings'
-      set: Readonly<Partial<StorySettings>>
-      remove: readonly DefaultStorySettingsKey[]
+      readonly kind: 'patch-default-story-settings'
+      readonly set: Readonly<Partial<Pick<StorySettings, DefaultStorySettingsKey>>>
+      readonly remove: readonly DefaultStorySettingsKey[]
     }
   | {
-      kind: 'set-default-suggestion-categories'
-      mode: StoryMode
-      categories: readonly SuggestionCategory[]
+      readonly kind: 'set-default-suggestion-categories'
+      readonly mode: StoryMode
+      readonly categories: readonly SuggestionCategory[]
     }
-  | { kind: 'set-lore-create-cap'; value: number }
+  | { readonly kind: 'set-lore-create-cap'; readonly value: number }
+
+declare const planned: unique symbol
+
+/**
+ * An op checked and parsed: what its statement writes. Minted by `planStoryDefaultsOp` alone: a raw
+ * cap or palette op has the same fields.
+ */
+export type PlannedStoryDefaultsOp = ParsedOp & { readonly [planned]: true }
+
+const minted = (op: ParsedOp) => op as PlannedStoryDefaultsOp
 
 type Planned = { planned: PlannedStoryDefaultsOp; held: HeldStoryDefaults }
 
@@ -120,9 +129,9 @@ function planPatch(held: HeldStoryDefaults, patch: DefaultStorySettingsPatch): P
   )
   const parsed = Object.fromEntries(
     Object.entries(defaultStorySettings).filter(([key]) => Object.hasOwn(set, key)),
-  ) as Partial<StorySettings>
+  ) as Partial<Pick<StorySettings, DefaultStorySettingsKey>>
   return {
-    planned: { kind: 'patch-default-story-settings', set: parsed, remove },
+    planned: minted({ kind: 'patch-default-story-settings', set: parsed, remove }),
     held: { ...held, defaultStorySettings },
   }
 }
@@ -145,14 +154,17 @@ export function planStoryDefaultsOp(held: HeldStoryDefaults, op: StoryDefaultsOp
         [mode]: op.categories,
       })
       return {
-        planned: { kind: op.kind, mode, categories: palettes[mode] },
+        planned: minted({ kind: op.kind, mode, categories: palettes[mode] }),
         held: { ...held, defaultSuggestionCategories: palettes },
       }
     }
     case 'set-lore-create-cap': {
       // The column has no CHECK, so this parse is the only bound on what a save writes.
       const value = appSettingsConfigSchema.shape.closeLoreCreateCap.parse(op.value)
-      return { planned: { kind: op.kind, value }, held: { ...held, closeLoreCreateCap: value } }
+      return {
+        planned: minted({ kind: op.kind, value }),
+        held: { ...held, closeLoreCreateCap: value },
+      }
     }
   }
 }

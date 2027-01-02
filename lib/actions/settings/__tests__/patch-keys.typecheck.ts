@@ -3,7 +3,7 @@
 import type { SQL } from 'drizzle-orm'
 
 import type { ProviderTypeDefaults } from '@/lib/ai'
-import type { ModelProfile, ProviderInstance } from '@/lib/db'
+import type { DbCtx, ModelProfile, ProviderInstance } from '@/lib/db'
 
 import type { AppSettingsOp } from '../commit-ops'
 import {
@@ -12,7 +12,7 @@ import {
   type ProfilePatch,
   type ProviderPatch,
 } from '../element-patch'
-import type { DefaultStorySettingsPatch } from '../story-defaults'
+import { storyDefaultsStatement, type DefaultStorySettingsPatch } from '../story-defaults'
 
 export const _providerPatch: ProviderPatch = {
   set: { displayName: 'A', customHeaders: { 'X-A': '1' } },
@@ -77,6 +77,27 @@ export const _forgedProfile = profilePatchExpr(_elem, {
   element: _profile,
   patch: { set: {}, remove: [] },
 })
+
+// The statement checks nothing itself: only an op planStoryDefaultsOp checked and parsed reaches it.
+declare const _db: DbCtx['db']
+const _rawCap = { kind: 'set-lore-create-cap' as const, value: 500 }
+// @ts-expect-error a raw cap has passed no bound
+export const _unplannedCap = storyDefaultsStatement(_db, _rawCap)
+const _rawCategories = {
+  kind: 'set-default-suggestion-categories' as const,
+  mode: 'adventure' as const,
+  categories: [],
+}
+// @ts-expect-error a raw palette has passed no parse
+export const _unplannedCategories = storyDefaultsStatement(_db, _rawCategories)
+// A patchable key beside it: alone, the backend would fail as sharing no key with `set`.
+const _forgedPatch = {
+  kind: 'patch-default-story-settings' as const,
+  set: { classifierCadence: 7, embeddingBackend: 'local' as const },
+  remove: [],
+}
+// @ts-expect-error only planStoryDefaultsOp mints a planned patch
+export const _forgedDefaults = storyDefaultsStatement(_db, _forgedPatch)
 
 // A role default takes ModelSettings' fields and no others, so a renamed or dropped field fails here.
 export const _roleDefaults: ProviderTypeDefaults = {
