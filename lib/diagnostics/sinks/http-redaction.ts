@@ -236,12 +236,16 @@ function hexPattern(value: number, digits: number): string {
 // Three levels of JSON inside JSON, each doubling the backslashes of the one within.
 const BACKSLASHES = String.raw`\\{1,8}`
 
+/** What follows the backslash in the short escape of a character a key or a header can hold. */
+const SHORT_ESCAPES: Readonly<Record<string, string>> = { '"': '"', '/': '/', '\t': 't' }
+
 /** JSON's escapes of the character. */
 function jsonEscapesPattern(char: string): string {
   const units = Array.from({ length: char.length }, (_, i) => hexPattern(char.charCodeAt(i), 4))
   const escaped = units.map((unit) => `${BACKSLASHES}u${unit}`).join('')
   if (char === '\\') return `${escaped}|${BACKSLASHES}`
-  return char === '"' || char === '/' ? `${escaped}|${BACKSLASHES}${char}` : escaped
+  const short = SHORT_ESCAPES[char]
+  return short === undefined ? escaped : `${escaped}|${BACKSLASHES}${short}`
 }
 
 /**
@@ -295,9 +299,30 @@ export function redactSecretsInText(text: string): string {
   return redactKnownSecretSubstrings(redactUrlsInText(text))
 }
 
+const ESCAPED_URL_PATTERN = /https?:(?:\\{0,8}\/){2}[^\s)"'>]+/gi
+const URL_ESCAPE = /\\{1,8}(?:\/|u([\da-f]{4}))/gi
+
+/** URLs with a slash or a separator escaped, which the URL pass can't split; one redacted is unescaped. */
+function redactEscapedUrlsInText(text: string): string {
+  return text.replace(ESCAPED_URL_PATTERN, (match) => {
+    // The escape of the quote that closes the URL's string.
+    let end = match.length
+    while (match[end - 1] === '\\') end--
+    const url = match
+      .slice(0, end)
+      .replace(URL_ESCAPE, (_escape, unit: string | undefined) =>
+        unit === undefined ? '/' : String.fromCharCode(Number.parseInt(unit, 16)),
+      )
+    const redacted = redactUrlsInText(url)
+    return redacted === url ? match : redacted + match.slice(end)
+  })
+}
+
 /** As `redactSecretsInText`, under JSON's escapes too: for a short text, as the search costs more. */
 export function redactEscapedSecretsInText(text: string): string {
-  return redactKnownSecretSubstrings(redactUrlsInText(text), { jsonEscapes: true })
+  return redactKnownSecretSubstrings(redactUrlsInText(redactEscapedUrlsInText(text)), {
+    jsonEscapes: true,
+  })
 }
 
 // The scheme with any userinfo, then the host and port. A `\` ends the authority as a `/` does.

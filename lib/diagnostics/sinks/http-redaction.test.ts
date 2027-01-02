@@ -479,6 +479,7 @@ describe('http redaction', () => {
       String.raw`key pass \\\\\\\"word\\\\\\\" refused`,
     ],
     ['a backslash, two levels deep', 'DOMAIN\\nick', String.raw`key DOMAIN\\\\nick refused`],
+    ['a tab', 'private\ttoken', String.raw`key private\ttoken refused`],
     [
       'a code unit, in either letter case',
       'sk+\u{1F511}k',
@@ -488,6 +489,42 @@ describe('http redaction', () => {
     registerKeys(secret)
     expect(redactEscapedSecretsInText(text)).toBe('key *** refused')
     expect(redactSecretsInText(text)).toBe(text)
+  })
+
+  // Under six characters only the URL pass hides a key, and it splits the URL as written.
+  it.each([
+    [
+      'its slashes',
+      String.raw`GET https:\/\/a.test\/v1?x=1&key=12345 refused`,
+      'GET https://a.test/v1?x=1&key=*** refused',
+    ],
+    [
+      'the separator of its parameters',
+      String.raw`GET https://a.test/v1?x=1\u0026key=12345 refused`,
+      'GET https://a.test/v1?x=1&key=*** refused',
+    ],
+    [
+      'its slashes, in JSON inside JSON up to the quote',
+      String.raw`{\"url\":\"https:\\/\\/user:12345@a.test\\/v1\"}`,
+      String.raw`{\"url\":\"https://user:***@a.test/v1\"}`,
+    ],
+    [
+      'nothing but the quote that closes it',
+      String.raw`{\"url\":\"https://a.test/v1?key=12345\"}`,
+      String.raw`{\"url\":\"https://a.test/v1?key=***\"}`,
+    ],
+  ])(
+    'finds a short key in a URL with JSON escapes for %s, where asked to',
+    (_name, text, hidden) => {
+      registerKeys('12345')
+      expect(redactEscapedSecretsInText(text)).toBe(hidden)
+    },
+  )
+
+  it('leaves a URL with JSON escapes as written when it holds no key', () => {
+    registerKeys('12345')
+    const text = String.raw`see https:\/\/a.test\/v1?x=1\u0026page=123456 for more`
+    expect(redactEscapedSecretsInText(text)).toBe(text)
   })
 
   it('does not hang on a huge trailing-punctuation run (bounded scan, not a full backtracking search)', () => {
