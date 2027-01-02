@@ -719,9 +719,11 @@ What the registry contains:
      includes it. And it reports the text LiquidJS leaves unread in a
      tag, which it drops without an error: a filter on a `for`'s
      collection or an include's argument, with all that follows it, or
-     `x = 1` where an include takes `x: 1`. A filter on a `when` or a
-     `cycle` value is dropped too, as is a second word after a value
-     (`{{ name upcase }}`), and nothing reports those.
+     `x = 1` where an include takes `x: 1`. It reports what LiquidJS
+     drops from a tag it reads to the end too: a filter on a `when` or a
+     `cycle` value or inside a bracket, a second word after a value
+     (`{{ name upcase }}`), a condition on an `else`, and a loose word
+     a `for` or an include takes for a flag (`limit 3`).
 
      Each of these checks is of names alone: a field after a dot, the
      `name` in `lead.name`, is held only by a test that renders the

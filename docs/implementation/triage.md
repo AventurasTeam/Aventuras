@@ -322,20 +322,6 @@ info`; edit the title before the "newer model" prompt comes up; press
   also each group awareness rows by happening and build the name map.
   **Settled by** sharing the three.
 
-- **LiquidJS silently drops a filter on a `when` or a `cycle` value,
-  and a second word after a value, and no check says so.**
-  `{% when w | upcase %}` and `{% cycle 'a' | upcase, 'b' %}` render
-  as if the filter weren't there, an unknown name raises nothing, and
-  a `when` also loses the comma-separated values after it
-  (`{% when 'q' | upcase, w %}` never matches `w`).
-  `{{ name upcase }}`, a filter without its pipe, prints `name`, and
-  `{% assign x = a b %}` and `{% if a b %}` read `a` alone. The
-  bundled pack's own test reports the filters LiquidJS drops from a
-  `for` or an include (`unreadTagText`), but none of these leaves
-  unread text to find. Confirmed with a scratch script on LiquidJS
-  10.27.0; the bundled sources have none. Found at Slice 7c.4's
-  reviews (2027-01-01). **Settled by** a check of the tags' and
-  outputs' markup, or by a LiquidJS that throws.
 - **A new prompt variable or close template trips hand-kept test lists
   that don't say what to do.** Adding a close task's template fails
   `system-half-stability.test.ts` with an assertion that `closeTurns`

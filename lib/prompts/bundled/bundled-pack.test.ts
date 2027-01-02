@@ -17,6 +17,7 @@ import { PROMPT_REGISTRY, type PromptRegistry } from '../templateContextMap'
 import { validatePackIncludes } from '../validate-includes'
 import { validatePackVariables } from '../validate-pack'
 import {
+  droppedMarkup,
   includesByVariable,
   renderTags,
   staticMacroContextReads,
@@ -373,6 +374,109 @@ describe('what the analysis does not see', () => {
         { macro_x: macro('X') },
       )
       expect(unreadTagText(pack)).toEqual([])
+    })
+  })
+
+  describe('a filter or a word LiquidJS drops though it reads the tag to its end', () => {
+    const dropped = (user: string): string[] =>
+      droppedMarkup(fixturePack(user, { macro_x: macro('X') }))
+
+    it('finds none in the pack', () => {
+      expect(droppedMarkup(bundledPack)).toEqual([])
+    })
+
+    it('names the source, the tag and what is lost', () => {
+      const pack: Pack = {
+        templates: {
+          tmpl_probe: {
+            group: 'generationContext',
+            system: '{{ name upcase }}',
+            user: "{% case a %}{% when b | upcase, 'c' %}{% endcase %}",
+          },
+        },
+        macros: { macro_x: macro('{% liquid\necho a\necho xs[i | plus: 1]\n%}') },
+      }
+      expect(droppedMarkup(pack)).toEqual([
+        'tmpl_probe#system: LiquidJS drops a word of {{ name upcase }}, or takes it for a flag',
+        "tmpl_probe#user: LiquidJS skips '| upcase, 'c'' in {% when b | upcase, 'c' %}",
+        'macro_x: LiquidJS reads only the first value in a bracket of echo xs[i | plus: 1]',
+      ])
+    })
+
+    it.each([
+      // A second value where a tag or an output reads one.
+      '{{ a b }}',
+      "{{ name 'x' }}",
+      '{{ 1 -1 }}',
+      "{{ a b | append: '!' }}",
+      '{% assign x = a b %}',
+      '{% echo a b %}',
+      '{% if a b %}{% endif %}',
+      '{% if not a b %}{% endif %}',
+      '{% if a == %}{% endif %}',
+      '{% if a and %}{% endif %}',
+      '{% if a %}{% elsif a b %}{% endif %}',
+      '{% unless a b %}{% endunless %}',
+      '{% case a b %}{% when 1 %}{% endcase %}',
+      "{% for x in xs %}{% if x %}{% section 'lore' %}{{ a b }}{% endsection %}{% endif %}{% endfor %}",
+      // What a tag skips on its way to the next separator.
+      "{% case a %}{% when 'q' stray or b %}{% endcase %}",
+      "{% case a %}{% when 'q', b order %}{% endcase %}",
+      '{% liquid\ncase a\nwhen b | upcase\nendcase\n%}',
+      "{% cycle 'a' | upcase, 'b' %}",
+      "{% comment %}{{ x }}{% endcomment %}{% cycle 'a', 'b' | upcase %}",
+      "{% cycle g: 'a' | upcase, 'b' %}",
+      "{% cycle 'a' 'b' %}",
+      "{% cycle 'a', 'b': 'c' %}",
+      '{% unless a %}{% else if b %}{% endunless %}',
+      '{% case a %}{% when 1 %}{% else if b %}{% endcase %}',
+      // A word a loop or an include takes for a flag.
+      '{% for x in xs limit 3 %}{% endfor %}',
+      '{% for x in xs limit reversed %}{% endfor %}',
+      '{% for x in xs limits: 1 %}{% endfor %}',
+      '{% for x in xs reverse %}{% endfor %}',
+      '{% for x in xs limit: 2 b %}{% endfor %}',
+      "{% include 'macro_x' b %}",
+      "{% include 'macro_x', x: a b %}",
+      "{% include 'macro_x' with a b %}",
+      "{% render 'macro_x', x: a b %}",
+      "{% layout 'macro_x' b %}",
+      // The rest of a bracket.
+      '{{ xs[i stray] }}',
+      '{{ xs[i|plus: 1].name }}',
+      '{{ xs[o.k[0] stray] }}',
+      '{{ xs[a==1] }}',
+      '{% for x in xs[i | plus: 1] %}{% endfor %}',
+      "{% include 'macro_x', x: xs[i b] %}",
+      '{% if a %}{% elsif xs[i | plus: 1] %}{% endif %}',
+      '{% case a %}{% when xs[i b] %}{% endcase %}',
+    ])('reports %s once', (user) => {
+      expect(dropped(user)).toEqual([expect.stringMatching(/^tmpl_probe#user: LiquidJS /)])
+    })
+
+    it.each([
+      "{{ a | default: 'x y', allow_false: true }}{{- a -}}{{ -1 }}",
+      "{{ a or b and c }}{{ not a }}{{ a == 'A' and not b }}{{ (1..3) | join: '-' }}",
+      "{{ xs[0].name }}{{ xs[ i ] }}{{ xs[o.k[0]].z }}{{ o['a b | c'] }}{{ 'a [b | c' }}",
+      "{{ 'it\\'s [a b' }}",
+      '{% if a contains b or c != 1 and not d %}{% elsif b %}{% else %}{% endif %}',
+      '{% unless a %}{% else %}{% endunless %}',
+      "{% case a | upcase %}{% when 'q', 'r' or b %}{% when 'a or b', \"c, d\" %}{% else %}{% endcase %}",
+      '{% case a %}{% when order %}{% when or or b %}{% when (1..3) %}{% when xs[0].b -%}{%- else -%}{% endcase %}',
+      "{% case a %}{% when\n 'q',\n 'r'\n%}{% endcase %}",
+      "{% liquid\ncase a\nwhen b or 'c'\n  echo a\nelse\n  cycle 'a', 'b'\nendcase\n%}",
+      "{% cycle 'a', 'b' %}{% cycle g: 'a', 'b' %}{% cycle 'a, b', 'c:d' %}",
+      '{% for x in xs reversed limit: 2 offset: 1 %}{% endfor %}',
+      '{% for x in (1..n) limit:2, offset:continue %}{% endfor %}',
+      "{% include 'macro_x' %}{% include 'macro_x', x: 1, y: a.b %}{% include 'macro_x' x: 1 %}",
+      "{% include 'macro_x' with a, x: 1 %}{% render 'macro_x' for xs as x %}{% render 'macro_x' with a as x, y: 1 %}",
+      "{% assign n = xs | where: 'k', true | first %}{% capture c %}x{% endcapture %}{% increment q %}",
+      '{% comment %}{{ a b }}{% when x | y %}{{ xs[a b] }}{% endcomment %}',
+      '{% raw %}{{ a b }}{% when x | y %}{{ xs[a b] }}{% endraw %}',
+      '{% liquid\ncomment\necho xs[a b]\nendcomment\n%}{% # xs[a b] | c %}',
+      'text with [a b] and | c{{ a }}[b c]',
+    ])('accepts %s', (user) => {
+      expect(dropped(user)).toEqual([])
     })
   })
 

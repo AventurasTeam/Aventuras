@@ -1,4 +1,15 @@
-import { Tag, TypeGuards, Value, type Filter, type Liquid, type Template } from 'liquidjs'
+import {
+  ForTag,
+  Tag,
+  Tokenizer,
+  TypeGuards,
+  Value,
+  type Filter,
+  type Liquid,
+  type TagToken,
+  type Template,
+  type TopLevelToken,
+} from 'liquidjs'
 
 import { messageOf } from '@/lib/thrown'
 
@@ -119,6 +130,102 @@ export function unreadTagText(pack: Pack): string[] {
     if (rest === '') return []
     return [`LiquidJS reads ${node.token.getText().trim()} only up to '${rest}'`]
   })
+}
+
+/** LiquidJS returns the first of several values in a row, as in `{{ name upcase }}`. */
+function isOneValue({ initial }: Value): boolean {
+  let values = 0
+  for (const token of initial.postfix) {
+    if (!TypeGuards.isOperatorToken(token)) values += 1
+    else if (token.operator !== 'not') values -= 1
+  }
+  return values === 1
+}
+
+const LOOP_WORDS: ReadonlySet<string> = new Set(['limit', 'offset', 'reversed'])
+
+/** Whether a node holds a second word after a value, or one its tag takes for a flag. */
+function holdsStrayWord(node: Template): boolean {
+  // LiquidJS yields undefined for a value that isn't there.
+  const values = [...(node.arguments?.() ?? [])].filter((value) => value !== undefined)
+  if (values.some((value) => value instanceof Value && !isOneValue(value))) return true
+  if (node instanceof ForTag) {
+    return Object.entries(node.hash.hash).some(
+      ([word, value]) => !LOOP_WORDS.has(word) || (word !== 'reversed' && value === undefined),
+    )
+  }
+  const partial = node.partialScope?.()
+  return partial !== undefined && Array.from(partial.scope).length !== values.length
+}
+
+/**
+ * A source's tags and outputs, a liquid tag's lines among them, less what a comment holds. By token,
+ * since no parsed node holds an `elsif`, a `when` or an `else`.
+ */
+function markupTokens(engine: Liquid, source: string): TopLevelToken[] {
+  const markup: TopLevelToken[] = []
+  let inComment = false
+  const take = (tokens: readonly TopLevelToken[]): void => {
+    for (const token of tokens) {
+      const tag = TypeGuards.isTagToken(token) ? token : undefined
+      if (tag?.name === 'comment') inComment = true
+      else if (tag?.name === 'endcomment') inComment = false
+      else if (inComment || tag?.name === '#') continue
+      else if (tag?.name === 'liquid') take(tag.tokenizer.readLiquidTagTokens(engine.options))
+      else if (tag !== undefined || TypeGuards.isOutputToken(token)) markup.push(token)
+    }
+  }
+  take(new Tokenizer(source, engine.options.operators).readTopLevelTokens(engine.options))
+  return markup
+}
+
+/** What an `else` ignores, and what a `when` or a `cycle` skips from a value to the next separator. */
+function skippedText({ name, tokenizer }: TagToken): string {
+  if (name === 'else') return tokenizer.remaining().trim()
+  if (name !== 'when' && name !== 'cycle') return ''
+  // A cycle's first value may be its group's name, before a colon.
+  let separator = name === 'when' ? /^(?:,|or\b)/ : /^[,:]/
+  for (;;) {
+    tokenizer.readValue()
+    tokenizer.skipBlank()
+    const found = separator.exec(tokenizer.remaining())
+    if (found === null) return tokenizer.remaining().trim()
+    tokenizer.advance(found[0].length)
+    if (name === 'cycle') separator = /^,/
+  }
+}
+
+const QUOTED = /'(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*"/gs
+const ONE_VALUE_BRACKET = /\[\s*(?:''|[\w.?-]+)\s*\]/g
+
+/** Whether a bracket holds more than one value: LiquidJS reads the first and skips to its end. */
+function holdsBracketRest(text: string): boolean {
+  let rest = text.replace(QUOTED, "''")
+  for (let inner = ''; inner !== rest; rest = rest.replace(ONE_VALUE_BRACKET, '')) inner = rest
+  return rest.includes('[')
+}
+
+/** Filters and words LiquidJS drops or misreads in a tag or an output it reads to the end. */
+export function droppedMarkup(pack: Pack): string[] {
+  const engine = createEngine(pack)
+  const stray = linesPerSource(pack, (node) =>
+    holdsStrayWord(node)
+      ? [`LiquidJS drops a word of ${node.token.getText().trim()}, or takes it for a flag`]
+      : [],
+  )
+  const skipped = packSources(pack).flatMap(([key, source]) =>
+    markupTokens(engine, source).flatMap((token) => {
+      const text = token.getText().trim()
+      const rest = TypeGuards.isTagToken(token) ? skippedText(token) : ''
+      return [
+        ...(rest === '' ? [] : [`${key}: LiquidJS skips '${rest}' in ${text}`]),
+        ...(holdsBracketRest(text)
+          ? [`${key}: LiquidJS reads only the first value in a bracket of ${text}`]
+          : []),
+      ]
+    }),
+  )
+  return [...stray, ...skipped]
 }
 
 /** Include, render and layout tags whose name isn't a literal, which no other check can follow. */
