@@ -8,16 +8,14 @@ import { messageOf } from '@/lib/thrown'
 
 import { useInvalidateOnFocus } from './use-invalidate-on-focus'
 
-export type BranchLeadRead = { branchId: string | null; retry: () => void } & (
-  | {
-      status: 'ready'
-      /** The one flagged character, whatever its status; null with none or two. */
-      lead: Entity | null
-      /** Every character of the branch, whatever its status. */
-      characters: readonly Entity[]
-    }
-  | { status: 'pending' | 'failed'; lead: undefined; characters: readonly [] }
-)
+export type BranchLeadRead = {
+  status: 'pending' | 'ready' | 'failed'
+  /** The one flagged character, whatever its status; null with none or two. */
+  lead: Entity | null
+  /** Every character of the branch, whatever its status. */
+  characters: readonly Entity[]
+  retry: () => void
+}
 
 export type BranchLeadReads = {
   characters: (branchId: string) => Promise<readonly Entity[]>
@@ -38,14 +36,14 @@ export const BranchLeadReadContext = createContext<BranchLeadReads>(readsFromDb)
 export const BranchLeadReadProvider = BranchLeadReadContext.Provider
 
 const LEAD_KEY = 'branch-lead'
-const NO_CHARACTERS: readonly [] = []
+const NO_CHARACTERS: readonly Entity[] = []
 
 /** Every read of the branch's lead, or of every branch's with none named. */
 export function branchLeadQueryKey(branchId?: string): QueryKey {
   return branchId === undefined ? [LEAD_KEY] : [LEAD_KEY, branchId]
 }
 
-/** For a write the loaded rows may not show, whichever way it ended. Resolves with the re-read. */
+/** For every writer of a lead, whichever way its write ended. Resolves once the re-read has too. */
 export function refreshBranchLead(client: QueryClient, branchId?: string): Promise<void> {
   return client.invalidateQueries({ queryKey: branchLeadQueryKey(branchId) })
 }
@@ -80,26 +78,25 @@ export function useBranchLead(branchId: string | null): BranchLeadRead {
   const { data, status, refetch } = useQuery({
     queryKey: [LEAD_KEY, branchId, settleCount, signature],
     queryFn: branchId === null ? skipToken : () => readLogged(reads.characters, branchId),
-    // The signature can repeat, and what is cached under it can be older or newer than those rows.
+    // The signature can repeat, and what is cached under it can be older or newer than the database.
     staleTime: 0,
     // A settle or a write moves the key: the last read stands meanwhile, but only this branch's.
     placeholderData: (previous, previousQuery) =>
       previousQuery?.queryKey[1] === branchId ? previous : undefined,
   })
-  return useMemo((): BranchLeadRead => {
+  return useMemo(() => {
     const retry = () => {
       // `refetch` runs a disabled query too, and would leave it reading `failed`.
       if (branchId !== null) void refetch()
     }
     // Before `data`: a refetch that fails over cached rows leaves them there.
     if (status === 'error')
-      return { status: 'failed', branchId, lead: undefined, characters: NO_CHARACTERS, retry }
+      return { status: 'failed', lead: null, characters: NO_CHARACTERS, retry }
     if (data === undefined)
-      return { status: 'pending', branchId, lead: undefined, characters: NO_CHARACTERS, retry }
+      return { status: 'pending', lead: null, characters: NO_CHARACTERS, retry }
     const flagged = data.filter((row) => row.isLead === 1)
     return {
       status: 'ready',
-      branchId,
       lead: flagged.length === 1 ? flagged[0] : null,
       characters: data,
       retry,

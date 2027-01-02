@@ -10,10 +10,9 @@ import {
 import {
   StorySettingsStaleStoreError,
   StorySettingsUnreadableError,
-  type StorySettingsPatch,
   type StorySettingsSessionPatch,
 } from '@/lib/actions'
-import type { StoryDefinition, StoryInfoPatch } from '@/lib/db'
+import type { StoryDefinition, StoryInfoPatch, StorySettings } from '@/lib/db'
 import { logger } from '@/lib/diagnostics'
 
 import { type FlaggedField } from './save-session-state'
@@ -49,7 +48,7 @@ export function reportKeyCollision(
 }
 
 type SectionDraft = {
-  settings: StorySettingsPatch
+  settings: Partial<StorySettings>
   columns: StoryInfoPatch
   definition: Partial<StoryDefinition>
 }
@@ -66,7 +65,7 @@ export class StorySettingsInvalidSaveError extends Error {
 function mergeSectionDrafts(
   parts: readonly SessionPart<SectionDraft>[],
 ): StorySettingsSessionPatch {
-  let settings: StorySettingsPatch = {}
+  let settings: Partial<StorySettings> = {}
   let columns: StoryInfoPatch = {}
   let definition: Partial<StoryDefinition> = {}
   const settingsOwners = new Map<string, string>()
@@ -164,7 +163,7 @@ type SectionRegistration = {
    * replaced wholesale, nested objects and arrays included, so two sections splitting
    * one key clobber each other; a collision refuses the save in dev and logs in prod.
    */
-  getPatch: () => StorySettingsPatch
+  getPatch: () => Partial<StorySettings>
   /**
    * This section's `stories` column patch, written in the same transaction as the
    * settings keys. Same contract as `getPatch`, except it may carry only the changed

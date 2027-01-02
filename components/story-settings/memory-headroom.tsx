@@ -214,7 +214,7 @@ export function MemoryHeadroomLine({
     settings,
     // The object itself: the hook reads again on a definition it hasn't seen.
     definition: definition.status === 'ok' ? definition.definition : null,
-    leadId: lead === null ? null : lead?.id,
+    leadId: leadStatus === 'failed' ? undefined : (lead?.id ?? null),
     draft,
     // Waits for the lead, or the first show would estimate twice. With no branch the lead is never
     // read, and the hook shows its error note whether active or not.

@@ -38,7 +38,6 @@ import {
   StorySettingsStaleStoreError,
   StorySettingsUnreadableError,
   updateStorySettings,
-  type StorySettingsPatch,
   type StorySettingsSessionPatch,
 } from './update-story-settings'
 import { reserveRunAfterGateCheck } from '../delta/__tests__/gate-race'
@@ -1478,7 +1477,6 @@ describe('saveStorySettingsSession and the lead', () => {
 })
 
 // The embedder's own writers check what a save doesn't: that a provider is still stored, say.
-// The patch's type refuses these keys too, so the cases cast past it.
 describe("the embedder's own settings keys", () => {
   const EMBEDDER_PATCHES: [string, Partial<StorySettings>][] = [
     ['embeddingBackend', { embeddingBackend: 'provider' }],
@@ -1492,8 +1490,7 @@ describe("the embedder's own settings keys", () => {
     ['embedding_swap_target_dim', { embedding_swap_target_dim: 768 }],
   ]
 
-  it.each(EMBEDDER_PATCHES)('refuses %s from either entry, writing nothing', async (key, set) => {
-    const patch = set as StorySettingsPatch
+  it.each(EMBEDDER_PATCHES)('refuses %s from either entry, writing nothing', async (key, patch) => {
     const seeded = await seed()
     const before = storedText(seeded)
     const named = `Story-settings key(s) only the embedder writes: ${key}`
@@ -1519,11 +1516,7 @@ describe("the embedder's own settings keys", () => {
     await expect(
       updateStorySettings(
         'story_1',
-        {
-          embedding_model_id: 'embed-b',
-          suggestionCount: 2,
-          effectiveDim: 256,
-        } as Partial<StorySettings> as StorySettingsPatch,
+        { embedding_model_id: 'embed-b', suggestionCount: 2, effectiveDim: 256 },
         seeded,
         99,
       ),

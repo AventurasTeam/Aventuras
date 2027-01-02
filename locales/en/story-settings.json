@@ -163,7 +163,6 @@
     "leadFailed": "Couldn't read this branch's characters.",
     "leadRetry": "Try again",
     "leadNeeded": "This story needs a lead on this branch.",
-    "leadNeededNoneActive": "This story needs a lead on this branch, and it has no active character. Add or activate one in World.",
     "draftNotice": "Drafts finish in the wizard; mode, narration, lead and story content can't change here.",
     "flaggedNotice": "Saving a change to mode, narration or wrap point of view asks first, since the story is under way.",
     "definitionMissing": "This story has no definition stored, so its mode, narration and content can't be edited here.",

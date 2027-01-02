@@ -13,20 +13,15 @@ import { useSurfaceNavigate } from '@/hooks/use-surface-navigate'
 import { singleParam, type RouteParam } from '@/lib/route-param'
 import { chapterOverlaysStore, leadPickerStore } from '@/lib/stores'
 
-type InStoryProps =
-  | {
-      /**
-       * Present on in-story surfaces, the story open or not: renders the `GO TO` group for this
-       * story and branch, self-omitting `surface`, and `STORY TOOLS`. Off-story screens omit it.
-       */
-      story: InStoryContext | undefined
-      /** Why the run gate holds this story's edits; every `STORY TOOLS` entry disables with it. */
-      gateReason: string | undefined
-    }
-  | { story?: never; gateReason?: never }
-
-type AppActionsMenuProps = InStoryProps & {
+type AppActionsMenuProps = {
   contextual?: ActionGroup
+  /**
+   * Present on in-story surfaces, the story open or not: renders the `GO TO` group for this story
+   * and branch, self-omitting `surface`, and `STORY TOOLS`. Off-story screens omit it.
+   */
+  story?: InStoryContext
+  /** Why the run gate holds this story's edits; every `STORY TOOLS` entry disables with it. */
+  gateReason?: string
   /**
    * `Close chapter…`'s inputs: the route's `useChapterProgress` `canClose` and the branch it was
    * read for, which the entry opens the modal on. Omitted for a story that isn't open.

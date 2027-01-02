@@ -68,24 +68,19 @@ export type UpdateStorySettingsResult =
   | { status: 'ok'; settings: StorySettings }
   | { status: 'rejected'; reason: StorySettingsRejection }
 
+/** One Story Settings save: the settings and definition keys and the `stories` columns it touches. */
+export type StorySettingsSessionPatch = {
+  settings?: Partial<StorySettings>
+  columns?: StoryInfoPatch
+  definition?: Partial<StoryDefinition>
+}
+
 type EmbedderKey =
   | 'embeddingBackend'
   | 'embedding_model_id'
   | 'embedding_provider_id'
   | 'effectiveDim'
   | Extract<keyof StorySettings, `embedding_swap_${string}`>
-
-/** The settings a save may write. `never`, as a bare `Omit` takes a wider variable's extra keys. */
-export type StorySettingsPatch = Partial<Omit<StorySettings, EmbedderKey>> & {
-  [Key in EmbedderKey]?: never
-}
-
-/** One Story Settings save: the settings and definition keys and the `stories` columns it touches. */
-export type StorySettingsSessionPatch = {
-  settings?: StorySettingsPatch
-  columns?: StoryInfoPatch
-  definition?: Partial<StoryDefinition>
-}
 
 /** Their own writers hold checks a save doesn't make, e.g. that a provider is still stored. */
 const EMBEDDER_KEYS = {
@@ -109,10 +104,10 @@ function definedKeys<T extends object>(patch: T): Partial<T> {
 }
 
 /** The keys a save writes, as they will read back. */
-function savedKeys(patch: StorySettingsPatch): Partial<StorySettings> {
+function savedKeys(patch: Partial<StorySettings>): Partial<StorySettings> {
   const changed = definedKeys(patch)
   const keys = Object.keys(changed)
-  // `StorySettingsPatch` is a compile-time claim only, and must run before the
+  // `Partial<StorySettings>` is a compile-time claim only, and must run before the
   // parse below, which strips unknown keys so the builder's own guard never sees them.
   assertKnownSettingsKeys(keys)
   const embedder = keys.filter((key) => Object.hasOwn(EMBEDDER_KEYS, key))
@@ -233,8 +228,7 @@ export async function saveStorySettingsSession(
 
   const branchId = row.currentBranchId
   if (branchId === null) throw new Error('Story has no current branch')
-  // Held until the save settles, or an unset's own transaction could clear the lead it counts on,
-  // and a second definition save would merge over what this one is about to replace.
+  // Held until the save settles, or an unset's own transaction could clear the lead it counts on.
   // Lock order: taken before the story's save turn, never inside it.
   return withBranchLeadLock(branchId, async () => {
     const stored = await readStoredDefinition(storyId, ctx)
@@ -340,7 +334,7 @@ async function commitSession(
 /** Settings-only form of `saveStorySettingsSession`. */
 export function updateStorySettings(
   storyId: string,
-  patch: StorySettingsPatch,
+  patch: Partial<StorySettings>,
   ctx: DbCtx,
   nowMs: number = Date.now(),
 ): Promise<UpdateStorySettingsResult> {

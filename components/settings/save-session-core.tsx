@@ -53,7 +53,7 @@ export type SaveOutcome =
  * How the session reads a commit's throw. `stale-store`: written, only the re-read failed.
  * `unreadable`: written, the stored result no longer parses. `stale-reference`: refused whole
  * because a draft names something gone, or something the row no longer admits; the reloaded
- * store shows why. `refused`: refused whole by a check no section had failed, whose reason the
+ * store shows why. `refused`: refused whole by a check no section had made, whose reason the
  * surface shows itself. `failed`: anything else.
  */
 export type CommitErrorKind =
@@ -438,8 +438,8 @@ export function createSaveSession<TTab extends string, TContribution, TPayload>(
         } catch (error) {
           const errorKind = classifyError(error)
           if (errorKind === 'stale-reference' || errorKind === 'refused') {
-            // The check above, found late: nothing was written, so nothing failed and a waiting
-            // leave stays queued. The reason may publish after this, from what is read again.
+            // The check above, found late: rolled back whole, so nothing failed and a waiting
+            // leave stays queued. The reason may publish from the reloaded store after this.
             const { invalid } = computeSessionSnapshot(stateRef.current.sections, tabOrder)
             logger.warn(kind('save_blocked'), {
               sectionId: invalid?.sectionId,

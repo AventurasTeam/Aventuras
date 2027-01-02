@@ -360,8 +360,7 @@ The two screens share that copy, so a change to it changes both.
   Where neither holds in the stored definition, the picker also offers
   `No lead`, which unsets it. Under the field, while the draft needs a
   lead and the branch has none, a line says the story needs a lead on
-  this branch; when it has no active character to pick, the line says
-  that too and points to World.
+  this branch.
   - **While it reads and writes.** Until the branch's characters are
     first read, the field is disabled and says
     `Reading this branch's characters…`. When a read fails,

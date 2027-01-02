@@ -320,7 +320,7 @@ function StorySettingsSurface({
                     settings={data.settings}
                     definition={data.definition}
                     draft={draft}
-                    // Focus too: a covered screen estimates nothing, and a return to it does again.
+                    // Focus too: a covered screen reads nothing, and a return to it reads again.
                     active={activeTab === 'memory' && isFocused}
                   />
                 )}

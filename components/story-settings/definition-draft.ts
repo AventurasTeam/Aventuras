@@ -75,9 +75,9 @@ export function definitionFlaggedChanges(
 export function leadSaveRefusal(
   stored: DefinitionDraft,
   draft: DefinitionDraft,
-  read: Pick<BranchLeadRead, 'lead'>,
+  read: Pick<BranchLeadRead, 'status' | 'lead'>,
 ): boolean {
-  return read.lead === null && startsNeedingLead(stored, draft)
+  return read.status === 'ready' && read.lead === null && startsNeedingLead(stored, draft)
 }
 
 /**

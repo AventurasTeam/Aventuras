@@ -13,7 +13,8 @@ import { cn } from '@/lib/utils'
 const CHARACTER_ONLY = ['character'] as const
 
 export type LeadFieldProps = {
-  /** The branch the field writes, and its lead and characters, read once for the section too. */
+  branchId: string | null
+  /** The branch's lead and characters, read once for the field and the section around it. */
   read: BranchLeadRead
   /** The stored definition needs no lead, so the field may clear it. */
   offersNone: boolean
@@ -21,23 +22,23 @@ export type LeadFieldProps = {
   needed: boolean
   /** The tab is shown and the screen focused; an open list closes when it turns false. */
   active: boolean
-  disabled: boolean
-  disabledReason: string | undefined
+  disabled?: boolean
+  disabledReason?: string
 }
 
 /** The branch's lead, written as it is picked: it joins no save session. */
 export function LeadField({
+  branchId,
   read,
   offersNone,
   needed,
   active,
-  disabled,
+  disabled = false,
   disabledReason,
 }: LeadFieldProps): ReactElement {
-  const { status, branchId, lead, characters, retry } = read
   const { pending, set, unset } = useLeadWrite(branchId)
+  const { status, lead, characters, retry } = read
   const leadId = lead?.id ?? null
-  const pickable = characters.filter((row) => row.status === 'active' || row.id === leadId)
   const label = t('storySettings:generation.lead')
 
   if (status === 'failed')
@@ -69,7 +70,7 @@ export function LeadField({
           label={label}
           value={leadId}
           onChange={pick}
-          entities={pickable}
+          entities={characters.filter((row) => row.status === 'active' || row.id === leadId)}
           kinds={CHARACTER_ONLY}
           clearable={false}
           noneLabel={offersNone ? t('storySettings:generation.leadNone') : undefined}
@@ -83,11 +84,9 @@ export function LeadField({
           disabled={disabled || status === 'pending' || !active}
           disabledReason={disabled ? disabledReason : undefined}
         />
-        {needed && lead === null ? (
+        {needed && status === 'ready' && lead === null ? (
           <Text size="sm" className="text-danger">
-            {pickable.length === 0
-              ? t('storySettings:generation.leadNeededNoneActive')
-              : t('storySettings:generation.leadNeeded')}
+            {t('storySettings:generation.leadNeeded')}
           </Text>
         ) : null}
       </View>

@@ -4,7 +4,7 @@ import { useContext, useEffect, useRef } from 'react'
 
 /**
  * Marks the queries under `queryKey` stale each time the calling screen gains focus: the app's
- * query client refetches nothing on its own. With no navigator, as in Storybook, it does nothing.
+ * query client refetches nothing on its own. With no navigator, as in a story, it does nothing.
  */
 export function useInvalidateOnFocus(queryKey: QueryKey | null): void {
   const navigation = useContext(NavigationContext)

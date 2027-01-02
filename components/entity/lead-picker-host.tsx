@@ -83,7 +83,7 @@ function LeadPicker({ branchId, open }: { branchId: string; open: boolean }): Re
       searchPlaceholder={t('picker.entitySearch')}
       onQueryChange={setQuery}
       sections={sections}
-      selectedRowIds={lead == null ? [] : [lead.id]}
+      selectedRowIds={lead === null ? [] : [lead.id]}
       initialScrollRowId={lead?.id}
       sheetSize="medium"
       autofocusSearch="web-only"

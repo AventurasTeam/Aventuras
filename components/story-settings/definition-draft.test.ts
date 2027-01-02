@@ -171,9 +171,9 @@ describe('definitionFlaggedChanges', () => {
 })
 
 describe('leadSaveRefusal', () => {
-  type Read = Pick<BranchLeadRead, 'lead'>
-  const NO_LEAD: Read = { lead: null }
-  const WITH_LEAD: Read = { lead: { id: 'char_mira' } as Entity }
+  type Read = Pick<BranchLeadRead, 'status' | 'lead'>
+  const NO_LEAD: Read = { status: 'ready', lead: null }
+  const WITH_LEAD: Read = { status: 'ready', lead: { id: 'char_mira' } as Entity }
   const ADVENTURE: DefinitionDraft = { ...STORED, mode: 'adventure' }
 
   it.each<[string, DefinitionDraft, DefinitionDraft, Read]>([
@@ -185,7 +185,8 @@ describe('leadSaveRefusal', () => {
 
   it.each<[string, DefinitionDraft, DefinitionDraft, Read]>([
     ['the branch has a lead', STORED, ADVENTURE, WITH_LEAD],
-    ['the read is pending or failed', STORED, ADVENTURE, { lead: undefined }],
+    ['the read is pending', STORED, ADVENTURE, { status: 'pending', lead: null }],
+    ['the read failed', STORED, ADVENTURE, { status: 'failed', lead: null }],
     [
       'the story needed one already',
       { ...ADVENTURE, narration: 'first' },
