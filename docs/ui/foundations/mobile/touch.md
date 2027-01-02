@@ -171,10 +171,9 @@ scroller element with no value set fails `no-restricted-syntax`.
 The rule matches element names, so a scroller held in a variable
 (`const Scroller = …`) escapes it and must set the prop by hand.
 
-The platform mechanism (RN's `KeyboardAvoidingView` modes, iOS
-interactive-dismiss vs Android adjust-resize) is **session 6
-(platform)** territory — this file pins the behavior contract;
-session 6 pins the implementation when it lands.
+The platform mechanism is in
+[`platform.md → Keyboard avoidance`](./platform.md#keyboard-avoidance);
+this file pins the behavior contract.
 
 ## Touch-target floor on phone
 
@@ -336,10 +335,8 @@ omits the shortcut hint entirely.
 
 ## What this contract does NOT pin
 
-- **Platform-specific keyboard handling** (RN
-  `KeyboardAvoidingView` modes, iOS interactive-dismiss vs
-  Android adjust-resize, soft-keyboard appearance animation) —
-  session 6 (platform).
+- **Platform-specific keyboard handling** —
+  [`platform.md → Keyboard avoidance`](./platform.md#keyboard-avoidance).
 - **Sheet drag-dismiss threshold per platform** — session 6.
 - **Accessibility specifics** (screen-reader announcements for
   popover open / close, focus-trap mechanisms, dynamic-type

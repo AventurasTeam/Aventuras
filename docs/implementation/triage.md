@@ -396,17 +396,6 @@ info`; edit the title before the "newer model" prompt comes up; press
   `returnFocusTo` naming the editor's `+ Add category`, which
   `SuggestionCategoriesEditor` would hand out.
 
-- **On Android the keyboard covers the wizard's last step.** Open step 5 on
-  a phone and tap `Description`: the keyboard covers the field, and dragging
-  the step doesn't bring it up, nor the `Open Memory settings` button of a
-  failed Finish below it, until the keyboard is closed.
-  [`wizard.md → Mobile expression`](../ui/screens/wizard/wizard.md#mobile-expression)
-  says the step reflows above the keyboard. Seen once on a slot's emulator
-  (a dev client built 2026-12-17) at Slice 7c.9's review (2027-01-02); the
-  cause wasn't looked into, and the wizard's layout isn't this slice's.
-  **Settled by** a look on a phone with a current build, then a fix or a
-  corrected canon line.
-
 - **Slice 7c.9 left three pieces written twice.** `planPatch`
   (`lib/actions/settings/story-defaults.ts`) repeats the patch rules of
   `checkedPatch` and `withPatch` (`element-patch.ts`, beside it). The two
