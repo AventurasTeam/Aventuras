@@ -1353,6 +1353,7 @@ export function EntryCard({
                   size="sm"
                   onPress={fixAction.onPress}
                   disabled={disabled}
+                  disabledReason={disabledReason}
                 >
                   <Text>{fixAction.label}</Text>
                 </Button>
@@ -1370,7 +1371,13 @@ export function EntryCard({
                 </Button>
               ) : null}
               {onDismiss != null ? (
-                <Button variant="ghost" size="sm" onPress={onDismiss} disabled={disabled}>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onPress={onDismiss}
+                  disabled={disabled}
+                  disabledReason={disabledReason}
+                >
                   <Icon as={X} size="sm" />
                   <Text>{t('reader:systemEntry.dismiss')}</Text>
                 </Button>

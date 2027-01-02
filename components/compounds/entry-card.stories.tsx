@@ -1494,7 +1494,7 @@ export const SystemPhoneWidth: StoryT = {
 
 const DETAIL_MULTILINE = 'unknown: 400 Bad Request\n{\n  "error": "context length exceeded"\n}'
 
-/** A run holds the gate: Retry and Dismiss wait, the copy buttons and both toggles stay live. */
+/** A run holds the gate: each action waits and says why, the copy buttons and toggles stay live. */
 export const SystemLiveWhileDisabled: StoryT = {
   ...wrap,
   args: {
@@ -1504,14 +1504,22 @@ export const SystemLiveWhileDisabled: StoryT = {
     heldText: HELD_LONG,
     detail: DETAIL_MULTILINE,
     onCopy: fn(),
+    fixAction: { label: 'Assign profile', onPress: fn() },
     onRetry: fn(),
     onDismiss: fn(),
     disabled: true,
     disabledReason: 'Generation is in flight. Cancel to edit.',
   },
   play: async ({ args }) => {
-    expect(await screen.findByRole('button', { name: /Retry/ })).toBeDisabled()
-    expect(screen.getByRole('button', { name: /Dismiss/ })).toBeDisabled()
+    await screen.findByRole('button', { name: /Retry/ })
+    for (const name of [/Assign profile/, /Retry/, /Dismiss/]) {
+      const action = screen.getByRole('button', { name })
+      expect(action).toBeDisabled()
+      expect(action.closest('[title]')).toHaveAttribute(
+        'title',
+        'Generation is in flight. Cancel to edit.',
+      )
+    }
 
     await userEvent.click(screen.getByRole('button', { name: t('reader:systemEntry.showAll') }))
     expect(

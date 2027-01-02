@@ -53,18 +53,15 @@ slice-planning gate forces its resolution before that slice is planned.
   app at Slice 7c.7's review (2027-01-01). **Settled by** the banner naming
   the story when it isn't the screen's, and the gate naming the run.
 
-- **Four controls in the reader disable without a reason.** A Send drops a
-  system entry before its run starts, so the four don't show under one
-  run. Send a turn: the suggestion strip's ⟳ is disabled with no tooltip,
-  and so is the `Retry` in the strip of a refresh that failed before it.
-  With a system entry on screen that has a fix button, start a run that
-  keeps the entry, such as a summary regeneration or a suggestion refresh:
-  its `Dismiss` and its fix button are disabled with no tooltip either.
+- **The suggestion strip's refresh controls disable without a reason.**
+  Send a turn: the strip's ⟳ is disabled with no tooltip, and so is the
+  `Retry` in the strip of a refresh that failed before it.
   [`principles.md → Affordance loci`](../ui/principles.md#affordance-loci)
   gives every control the gate covers the run's. `Send`, the entry actions
-  and a system entry's `Retry` have it. `Dismiss` was read from the page
-  under a summary regeneration at Slice 7c.7's smoke, the rest in the code
-  (2027-01-01). **Settled by** passing them the reason the others take.
+  and a system entry's controls have it. Found at Slice 7c.7's smoke, by
+  reading (2027-01-01). **Settled by** a `disabledReason` on the strip
+  (`components/reader/suggestion-strip.tsx`), which the route hands
+  `headReversalReason`.
 
 - **Ending a run from a banner or a pill is written out three times:**
   interrupt what is `interruptible`, else wait for the run's end with a
