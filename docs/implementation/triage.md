@@ -220,20 +220,6 @@ info`; edit the title before the "newer model" prompt comes up; press
   (2027-01-01). **Settled by** the core waiting for the sections to publish
   again, as after a good save, on a surface whose save hands over what it
   wrote.
-- **On a phone the status pill covers the end of the breadcrumb.** With a
-  Story Settings tab open at 360 and 400 px, `Memory incomplete` lies over
-  the tab's name (`Abou`, `Advan`) and the story's title shrinks to
-  nothing. `components/compounds/breadcrumb.tsx` gives every segment but
-  the first `shrink-0`. Seen on the emulator and in a narrow desktop
-  window (2027-01-01); 7c.1 didn't change the top bar. Canon has the pill
-  give way on a phone: a label the bar has no room for "ends in an
-  ellipsis"
-  ([`generation-status-pill.md → Tier-aware render`](../ui/patterns/generation-status-pill.md#tier-aware-render)).
-  Canon covers a cut title too: a sub-screen breadcrumb truncates head-first,
-  and a cut current segment gets tap-to-reveal
-  ([`navigation.md → Title truncation on phone`](../ui/foundations/mobile/navigation.md#title-truncation-on-phone)).
-  **Settled by** whichever of the two is wrong, the pill's width or the
-  breadcrumb's.
 - **The draft-only comparison of a Models row isn't pinned.**
   `ROW_RULES.same` (`components/story-settings/models-panel.tsx`) compares
   an edit's draft and leaves its baseline out. Comparing the whole row

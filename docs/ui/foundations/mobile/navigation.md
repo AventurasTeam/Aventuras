@@ -169,7 +169,8 @@ fit at 390 px alongside the icon group).
 - **No persistency.** Popover is transient. No `app_settings`
   field, no localStorage, no expand/collapse state.
 - **Sub-screen breadcrumbs** truncate head-first (the story title
-  gives way before the current segment); a truncated current segment
+  gives way first, then the segments between, and the current segment
+  never for them); a truncated current segment
   gets the same tap-to-reveal, per the general rule in
   [`touch.md → Tap-to-tooltip on inert chrome text`](./touch.md#tap-to-tooltip-on-inert-chrome-text).
 
