@@ -98,14 +98,14 @@ info`; edit the title before the "newer model" prompt comes up; press
   the route's `isFocused` half of `advancedShown`). **Settled by** both
   walks, the first best with the entry above.
 - **After a Story Settings save whose re-read failed, the leave dialog can
-  hold a leave with nothing unsaved.** Steps, on Memory: save one knob;
-  while the save is out, change another and put it back, then press a tab;
-  the stories' re-read fails. The tab shows the saved values and reads
-  clean, yet the switch waits, Save is disabled and the dialog says "This
-  screen is out of date, so the last change can't be saved from here."
-  (`common:unsavedChanges.screenStale`). Nothing is lost, and Discard goes
-  on. The session core keeps such a leave because App Settings' screen
-  can't tell
+  hold a leave with nothing unsaved.** Steps, on Generation: save the
+  suggestion count; while the save is out, type a space at the end of a
+  text it doesn't write, then press a tab; the stories' re-read fails. The
+  tab shows the saved values and reads clean, yet the switch waits, Save is
+  disabled and the dialog says "This screen is out of date, so the last
+  change can't be saved from here." (`common:unsavedChanges.screenStale`).
+  Nothing is lost, and Discard goes on. The session core keeps such a leave
+  because App Settings' screen can't tell
   ([`save-sessions.md → Navigate-away guard`](../ui/patterns/save-sessions.md#navigate-away-guard--global-intercept));
   Story Settings' can, About included since Slice 7c.1. Found at 7c.1's review
   (2027-01-01). **Settled by** the core waiting for the sections to publish
