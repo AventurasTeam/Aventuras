@@ -695,10 +695,7 @@ function SegmentBranch({
             {opt.description ? (
               <Text
                 size="xs"
-                className={cn(
-                  'text-center',
-                  selected ? 'text-accent-fg opacity-80' : 'text-fg-muted',
-                )}
+                className={cn('text-center', selected ? 'text-accent-fg' : 'text-fg-muted')}
               >
                 {opt.description}
               </Text>

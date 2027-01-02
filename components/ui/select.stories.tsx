@@ -598,13 +598,10 @@ function expectTwoLines(group: HTMLElement, picked: number): void {
     expect(getComputedStyle(top).fontSize).toBe('14px')
     expect(getComputedStyle(under).fontSize).toBe('12px')
     const [over, below] = [getComputedStyle(top).color, getComputedStyle(under).color]
-    if (i === picked) {
-      expect(below).toBe(over)
-      expect(getComputedStyle(under).opacity).toBe('0.8')
-    } else {
-      expect(below).not.toBe(over)
-      expect(getComputedStyle(under).opacity).toBe('1')
-    }
+    if (i === picked) expect(below).toBe(over)
+    else expect(below).not.toBe(over)
+    // Faded, the picked cell's line falls under the accent pair's contrast floor.
+    expect(getComputedStyle(under).opacity).toBe('1')
   }
 }
 
