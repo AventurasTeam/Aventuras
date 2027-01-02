@@ -137,7 +137,7 @@ real-time monitoring is already off on the runner image
 
 `build-android.yml` builds `--apk` only and targets `aarch64`, `armv7` and `x86_64`
 ([why](release-evidence.md#android-builds)). All three build workflows pass
-`--config src-tauri/tauri.release.conf.json`, which changes two things:
+`--config src-tauri/tauri.release.conf.json`, which changes three things:
 
 - **The app's name and identifier**, because `tauri.conf.json` has the dev ones
   ([separate-official-builds](../decisions/2027-01-01-separate-official-builds.md)). Android gets
@@ -148,6 +148,7 @@ real-time monitoring is already off on the runner image
 - **`build.features`**, which it sets to `[]`. `tauri.conf.json`'s own `features: ["devtools"]` is
   only meant for `tauri dev` (the plugin is registered under `debug_assertions` in
   `src-tauri/src/lib.rs`).
+- **The updater's endpoint**, which only the release config has ([The Updater](#the-updater)).
 
 The `.rpm` payload is compressed with `xz` level 6 (`bundle.linux.rpm.compression` in
 `tauri.conf.json`) instead of Tauri's default `gzip` level 6: it is smaller and, on this runner,
@@ -181,8 +182,11 @@ version is the one `scripts/release.js` bumped, and it must stay exactly what th
 (`src/lib/components/updater/UpdateDialog.svelte`) branches on it rather than on the platform.
 
 **Desktop** uses `@tauri-apps/plugin-updater`: it fetches the `latest.json` named by the
-`updater.endpoints` entry in `tauri.conf.json`, verifies its signature against the `pubkey` there,
-and installs the new build itself.
+`updater.endpoints` entry in `tauri.release.conf.json`, verifies its signature against the `pubkey`
+in `tauri.conf.json`, and installs the new build itself.
+
+Which builds look for updates:
+[separate-official-builds](../decisions/2027-01-01-separate-official-builds.md).
 
 **Mobile has no in-app updater**: the plugin supports neither Android nor iOS, and the system, not
 the app, installs an APK or IPA ([evidence](release-evidence.md#no-updater-on-mobile)). The mobile
@@ -193,7 +197,7 @@ lexically), which is why it is a tested module of its own. The check is unauthen
 shares GitHub's per-IP rate limit; a 403 is reported as a network-kind error.
 
 Keep the `RELEASE_REPO` constant in `updater.ts` and the `updater.endpoints` URL in
-`tauri.conf.json` in step, or the platforms will offer different versions to their users.
+`tauri.release.conf.json` in step, or the platforms will offer different versions to their users.
 
 **A draft release is invisible to the updater.** Both paths resolve `/releases/latest`, which GitHub
 defines as the latest **published, non-pre-release** release. Until the draft is published by hand,

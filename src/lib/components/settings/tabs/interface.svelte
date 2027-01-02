@@ -87,6 +87,8 @@
 
   let isCheckingUpdates = $state(false)
   let updateMessage = $state<string | null>(null)
+  /** Why this build can't update itself, which turns the update controls off. */
+  let updatesUnsupported = $state<string | null>(null)
   let customDictionaryWords = $state<string[]>([])
   let customDictionaryInput = $state('')
   let loadingCustomDictionary = $state(false)
@@ -94,6 +96,7 @@
 
   onMount(() => {
     void loadCustomDictionary()
+    void updaterService.unsupportedReason().then((reason) => (updatesUnsupported = reason))
   })
 
   async function loadCustomDictionary() {
@@ -725,7 +728,7 @@
         variant="outline"
         size="sm"
         onclick={handleCheckForUpdates}
-        disabled={isCheckingUpdates}
+        disabled={isCheckingUpdates || updatesUnsupported !== null}
       >
         {#if isCheckingUpdates}
           <Loader2 class="mr-2 h-4 w-4 animate-spin" />
@@ -739,6 +742,9 @@
         <span class="text-muted-foreground text-sm">{updateMessage}</span>
       {/if}
     </div>
+    {#if updatesUnsupported}
+      <p class="text-muted-foreground text-sm">{updatesUnsupported}</p>
+    {/if}
 
     <!-- Check on Startup Toggle -->
     <div class="flex items-center justify-between">
@@ -749,7 +755,8 @@
         </p>
       </div>
       <Switch
-        checked={settings.updateSettings.autoCheck}
+        checked={settings.updateSettings.autoCheck && updatesUnsupported === null}
+        disabled={updatesUnsupported !== null}
         onCheckedChange={(v) => settings.setAutoCheck(v)}
       />
     </div>
