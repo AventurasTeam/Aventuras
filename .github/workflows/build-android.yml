@@ -86,12 +86,28 @@ jobs:
         with:
           publish: ${{ inputs.publish }}
 
+      # The Android project has the dev name and ID, so a homemade build can't open real stories.
+      # Each grep fails the build if its sed had nothing to replace.
+      - name: Set the app's name and ID
+        working-directory: src-tauri/gen/android/app
+        env:
+          NAME: ${{ (inputs.publish || github.ref == 'refs/heads/master') && 'Aventuras' || 'Aventuras CI' }}
+          ID_SUFFIX: ${{ (inputs.publish || github.ref == 'refs/heads/master') && 'null' || '".ci"' }}
+        run: |
+          sed -i "s/>Aventuras Dev</>$NAME</" src/main/res/values/strings.xml
+          grep -qF "\"app_name\">$NAME<" src/main/res/values/strings.xml
+          grep -qF "\"main_activity_title\">$NAME<" src/main/res/values/strings.xml
+          release='/getByName("release")/,/}/'
+          sed -i "$release s/applicationIdSuffix = .*/applicationIdSuffix = $ID_SUFFIX/" build.gradle.kts
+          sed -n "$release p" build.gradle.kts | grep -qF "applicationIdSuffix = $ID_SUFFIX"
+
       # --apk: the AAB is never used, and building it doubles most of the per-target work.
       # --target: 32-bit x86 serves only old emulators; arm64/armv7/x86_64 cover real devices,
       # ChromeOS and current emulators.
       # NDK_HOME is what the Tauri CLI reads; the image exports only ANDROID_NDK_HOME.
+      # tauri.android.conf.json goes last, because the identifier has to match the Kotlin folder.
       - name: Build Android APK
-        run: NDK_HOME="$ANDROID_NDK_HOME" npx tauri android build --apk --target aarch64 armv7 x86_64 ${{ steps.version.outputs.config-args }}
+        run: NDK_HOME="$ANDROID_NDK_HOME" npx tauri android build --apk --target aarch64 armv7 x86_64 ${{ steps.version.outputs.config-args }} --config src-tauri/tauri.android.conf.json
 
       - name: Verify incognito-keyboard injection
         run: node scripts/check_wry_injection.js

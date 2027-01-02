@@ -1,5 +1,14 @@
 {
+  "productName": "Aventuras",
+  "identifier": "com.karelian.aventura",
   "build": {
     "features": []
+  },
+  "plugins": {
+    "updater": {
+      "endpoints": [
+        "https://github.com/AventurasTeam/Aventuras/releases/latest/download/latest.json"
+      ]
+    }
   }
 }

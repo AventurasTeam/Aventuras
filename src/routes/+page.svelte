@@ -76,6 +76,7 @@
   // The manual button in Settings reports failures.
   async function checkForUpdatesOnStartup() {
     try {
+      if (await updaterService.unsupportedReason()) return
       const updateInfo = await updaterService.checkForUpdates()
       await settings.setLastChecked(Date.now())
       // A dialog, not a log line: a console message reaches nobody outside a dev build.

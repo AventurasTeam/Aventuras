@@ -10,7 +10,8 @@ The database, the native layer that moves bytes around it, and the settings blob
   (`~/.config/<bundle-id>` on Linux), not the app data dir. Rust code that opens the same file
   directly — `db_path()` in `db.rs`, and the `lib.rs` setup hook that hands the path to the
   migration checksum patch — must use `app_config_dir()` for the same reason, or it silently
-  operates on a database that does not exist.
+  operates on a database that does not exist. Which builds share a database:
+  [separate-official-builds](../decisions/2027-01-01-separate-official-builds.md).
 - **Migrations**: Sequentially numbered SQL files in `src-tauri/migrations/` (e.g.
   `001_initial.sql`, `002_chapters_checkpoints.sql`, ...). The plugin applies all pending ones in
   order when the frontend first opens the database (`Database.load` in `database.ts`; nothing is

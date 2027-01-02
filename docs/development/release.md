@@ -137,9 +137,19 @@ real-time monitoring is already off on the runner image
 
 `build-android.yml` builds `--apk` only and targets `aarch64`, `armv7` and `x86_64`
 ([why](release-evidence.md#android-builds)). All three build workflows pass
-`--config src-tauri/tauri.release.conf.json`, which sets `build.features` to `[]` for that build:
-`tauri.conf.json`'s own `features: ["devtools"]` is only meant for `tauri dev` (the plugin is
-registered under `debug_assertions` in `src-tauri/src/lib.rs`).
+`--config src-tauri/tauri.release.conf.json`, which changes three things. CI builds of any branch
+but `master` pass `tauri.ci.conf.json` instead:
+
+- **The app's name and identifier**, because `tauri.conf.json` has the dev ones
+  ([separate-official-builds](../decisions/2027-01-01-separate-official-builds.md)). Android gets
+  the real identifier from `tauri.android.conf.json` instead, and Gradle adds `.dev` to it. For
+  debug builds that's `debugApplicationIdSuffix`, which the CLI writes into `build.gradle.kts` on
+  every run, so change it in the config file and commit both. For release builds `build.gradle.kts`
+  has it directly, and `build-android.yml` replaces it, along with the dev name in `strings.xml`.
+- **`build.features`**, which it sets to `[]`. `tauri.conf.json`'s own `features: ["devtools"]` is
+  only meant for `tauri dev` (the plugin is registered under `debug_assertions` in
+  `src-tauri/src/lib.rs`).
+- **The updater's endpoint**, which only the release config has ([The Updater](#the-updater)).
 
 The `.rpm` payload is compressed with `xz` level 6 (`bundle.linux.rpm.compression` in
 `tauri.conf.json`) instead of Tauri's default `gzip` level 6: it is smaller and, on this runner,
@@ -158,10 +168,17 @@ the rule lives in one place. `tauri-action` re-resolves the same `--config` list
 workflow artifacts and set its `appVersion` output, so the desktop and Android legs, the bundle
 filenames, and `getVersion()` inside the running app all agree on one string.
 
+The action also picks the config: `tauri.ci.conf.json` for a CI build of any branch but `master`,
+and `tauri.release.conf.json` for everything else
+([separate-official-builds](../decisions/2027-01-01-separate-official-builds.md)).
+`build-android.yml` passes `tauri.android.conf.json` after it, because Android's identifier can't
+change, and sets the application ID itself.
+
 Keep both prefixes: the `X.Y.Z` base and the `sha` before the commit hash. Tauri and
-`isNewerVersion` both need valid semver ([why](release-evidence.md#build-version)). Since a CI
-build's version is then a semver pre-release of the last release, its own update check correctly
-reports the real release as newer.
+`isNewerVersion` both need valid semver ([why](release-evidence.md#build-version)). A CI build's
+version is then a semver pre-release of the last release, so the update check in `updater.ts`
+ignores the `-sha<short-sha>` suffix. A `master` build is only offered a release that came after it,
+and builds of other branches don't check.
 
 A real release (`release.yml`/`pre-release.yml`, `publish: true`) never takes this path — its
 version is the one `scripts/release.js` bumped, and it must stay exactly what the pushed tag names.
@@ -173,8 +190,11 @@ version is the one `scripts/release.js` bumped, and it must stay exactly what th
 (`src/lib/components/updater/UpdateDialog.svelte`) branches on it rather than on the platform.
 
 **Desktop** uses `@tauri-apps/plugin-updater`: it fetches the `latest.json` named by the
-`updater.endpoints` entry in `tauri.conf.json`, verifies its signature against the `pubkey` there,
-and installs the new build itself.
+`updater.endpoints` entry in `tauri.release.conf.json`, verifies its signature against the `pubkey`
+in `tauri.conf.json`, and installs the new build itself.
+
+Which builds look for updates:
+[separate-official-builds](../decisions/2027-01-01-separate-official-builds.md).
 
 **Mobile has no in-app updater**: the plugin supports neither Android nor iOS, and the system, not
 the app, installs an APK or IPA ([evidence](release-evidence.md#no-updater-on-mobile)). The mobile
@@ -185,7 +205,7 @@ lexically), which is why it is a tested module of its own. The check is unauthen
 shares GitHub's per-IP rate limit; a 403 is reported as a network-kind error.
 
 Keep the `RELEASE_REPO` constant in `updater.ts` and the `updater.endpoints` URL in
-`tauri.conf.json` in step, or the platforms will offer different versions to their users.
+`tauri.release.conf.json` in step, or the platforms will offer different versions to their users.
 
 **A draft release is invisible to the updater.** Both paths resolve `/releases/latest`, which GitHub
 defines as the latest **published, non-pre-release** release. Until the draft is published by hand,
@@ -296,7 +316,11 @@ anyone but the release app from moving or deleting its tag.
 ### Building Desktop
 
 ```bash
+# Uses the same data folder as `npx tauri dev`
 npx tauri build
+
+# Uses the release's data folder, as the published builds do
+npx tauri build --config src-tauri/tauri.release.conf.json
 ```
 
 On Windows, Defender's real-time scanning can grab a freshly written archive in `src-tauri\target`
@@ -390,6 +414,10 @@ The unsigned release APK will be at:
 ```text
 src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release-unsigned.apk
 ```
+
+With `--release`, `tauri android dev` and `tauri android run` install Aventuras Dev but can't open
+it, so open it from its icon. The CLI only knows about the `.dev` suffix on debug builds, so it
+tries to launch the real app instead.
 
 **Injecting Kotlin into the generated WebView.** wry generates
 `src-tauri/gen/android/app/src/main/java/com/karelian/aventura/generated/RustWebView.kt` fresh on

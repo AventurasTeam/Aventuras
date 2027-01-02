@@ -25,7 +25,7 @@
 
 import { check, type Update } from '@tauri-apps/plugin-updater'
 import { relaunch } from '@tauri-apps/plugin-process'
-import { getVersion, getBundleType, type BundleType } from '@tauri-apps/api/app'
+import { getVersion, getBundleType, getName, type BundleType } from '@tauri-apps/api/app'
 import { openUrl } from '@tauri-apps/plugin-opener'
 import { isAndroid, isIos } from '#lib/utils/platform.ts'
 import { isNewerVersion } from '#lib/utils/version.ts'
@@ -33,12 +33,21 @@ import { httpFetch } from '#lib/services/http/index.ts'
 
 /**
  * The repository the release workflow publishes to. Must stay in step with the `updater`
- * endpoint in `src-tauri/tauri.conf.json`, or the two platforms will offer different
+ * endpoint in `src-tauri/tauri.release.conf.json`, or the two platforms will offer different
  * versions of the app to their users.
  */
 const RELEASE_REPO = 'AventurasTeam/Aventuras'
 const LATEST_RELEASE_API = `https://api.github.com/repos/${RELEASE_REPO}/releases/latest`
 const RELEASES_PAGE = `https://github.com/${RELEASE_REPO}/releases/latest`
+
+/**
+ * The `productName` in `src-tauri/tauri.release.conf.json`. Not the identifier, which is the same in
+ * every Android build. ADR(separate-official-builds)
+ */
+const RELEASE_NAME = 'Aventuras'
+
+const NOT_A_RELEASE =
+  "This copy isn't a release, so it can't update itself. Releases are a separate app and keep their stories in a different folder."
 
 /** How long the Android check waits before giving up, so a dead network cannot hang startup. */
 const GITHUB_TIMEOUT_MS = 15_000
@@ -79,7 +88,7 @@ export interface UpdateProgress {
 
 /** Why a check or install failed, in the terms the UI needs to phrase it. */
 export type UpdateErrorKind =
-  | 'unsupported' // this platform/install format cannot self-update
+  | 'unsupported' // this platform, install format or build cannot self-update
   | 'no-release' // the endpoint has no published release (e.g. the draft was never published)
   | 'network' // could not reach the endpoint
   | 'unknown'
@@ -132,6 +141,14 @@ function classifyError(error: unknown): UpdateError {
   return new UpdateError('unknown', message || 'The update check failed.', error)
 }
 
+/**
+ * Whether `release` is newer than the release this build came after. A CI build is newer than the
+ * release its version starts with, but its `-sha` suffix makes semver rank it as older.
+ */
+function isNewRelease(release: string, currentVersion: string): boolean {
+  return isNewerVersion(release, currentVersion.replace(/-sha[0-9a-f]{7}$/, ''))
+}
+
 class UpdaterService {
   private updateAvailable: Update | null = null
   private downloading = false
@@ -148,6 +165,11 @@ class UpdaterService {
    */
   private inFlight: Promise<UpdateInfo> | null = null
 
+  /** Why this copy can't look for updates, or null when it can. */
+  async unsupportedReason(): Promise<string | null> {
+    return (await getName()) === RELEASE_NAME ? null : NOT_A_RELEASE
+  }
+
   /**
    * Checks for an available update on whichever path this platform has.
    *
@@ -163,6 +185,8 @@ class UpdaterService {
 
   private async runCheck(): Promise<UpdateInfo> {
     try {
+      const unsupported = await this.unsupportedReason()
+      if (unsupported) throw new UpdateError('unsupported', unsupported)
       const info = isAndroid() || isIos() ? await this.checkViaGitHub() : await this.checkViaTauri()
       this.lastInfo = info
       return info
@@ -195,7 +219,7 @@ class UpdaterService {
   private async checkViaTauri(): Promise<UpdateInfo> {
     const update = await check()
 
-    if (!update) {
+    if (!update || !isNewRelease(update.version, update.currentVersion)) {
       this.updateAvailable = null
       return { available: false, canInstallInApp: true }
     }
@@ -206,12 +230,12 @@ class UpdaterService {
 
     // Two desktop cases hand off to the browser instead of installing in place.
     //
-    // `null` means the app was never bundled -- a `tauri dev` build. Installing there is
-    // actively destructive: on Linux the plugin's `extract_path` *is* the running
-    // executable, so `install_appimage` moves the freshly built dev binary into a
-    // `TempDir`, writes the release AppImage over it, and then drops the `TempDir`,
-    // deleting the backup. The developer is left with a 100 MB AppImage where their build
-    // was, and the plugin reports success.
+    // `null` means the app was never bundled -- `tauri dev` run with the release config, since
+    // any other dev build is refused before this. Installing there is actively destructive: on
+    // Linux the plugin's `extract_path` *is* the running executable, so `install_appimage`
+    // moves the freshly built dev binary into a `TempDir`, writes the release AppImage over
+    // it, and then drops the `TempDir`, deleting the backup. The developer is left with a
+    // 100 MB AppImage where their build was, and the plugin reports success.
     //
     // A `.deb` is a decision rather than a hazard: `install_deb` shells out to `dpkg -i`
     // through `pkexec`, falling back to zenity/kdialog and finally to a terminal `sudo`
@@ -320,7 +344,7 @@ class UpdaterService {
     if (!tag) {
       throw new UpdateError('no-release', 'The latest release has no version tag.')
     }
-    if (!isNewerVersion(tag, currentVersion)) {
+    if (!isNewRelease(tag, currentVersion)) {
       return { available: false, currentVersion, canInstallInApp: false }
     }
 
@@ -358,10 +382,10 @@ class UpdaterService {
    *
    * That last condition is enforced here rather than only in the dialog. Android happens to
    * be covered already -- `checkViaGitHub` leaves `updateAvailable` null -- but a `.deb`
-   * install and an unpackaged dev build both reach this with a real `Update` staged, and
-   * for the dev build installing is destructive (see `checkViaTauri`). Leaving that to the
-   * caller makes a UI branch the only thing standing between a second caller and a deleted
-   * binary.
+   * install and an unbundled build run with the release config both reach this with a real
+   * `Update` staged, and for the unbundled one installing is destructive (see
+   * `checkViaTauri`). Leaving that to the caller makes a UI branch the only thing standing
+   * between a second caller and a deleted binary.
    */
   async downloadAndInstall(onProgress?: (progress: UpdateProgress) => void): Promise<boolean> {
     if (!this.updateAvailable || this.downloading || !this.lastInfo?.canInstallInApp) {

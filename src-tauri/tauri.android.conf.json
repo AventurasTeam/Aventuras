@@ -1,0 +1,9 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "identifier": "com.karelian.aventura",
+  "bundle": {
+    "android": {
+      "debugApplicationIdSuffix": ".dev"
+    }
+  }
+}

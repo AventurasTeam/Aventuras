@@ -149,6 +149,7 @@ export default [
       '.npm-cache/',
       'src-tauri/',
       '.delta/',
+      '.claude/',
     ],
   },
   {

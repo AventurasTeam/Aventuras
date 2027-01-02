@@ -83,7 +83,7 @@ in [docs/README.md](../README.md); local ones are reached from the code they gov
   [release.md](release.md#creating-a-new-release)
 - Write the release notes before publishing the draft; publishing is what ships the release.
   [release.md](release.md#the-updater)
-- Keep `RELEASE_REPO` in `updater.ts` and `updater.endpoints` in `tauri.conf.json` in step.
+- Keep `RELEASE_REPO` in `updater.ts` and `updater.endpoints` in `tauri.release.conf.json` in step.
   [release.md](release.md#the-updater)
 - Change the Rust version only in `rust-toolchain.toml`.
   [one-rust-version](../decisions/2026-12-30-one-rust-version.md)

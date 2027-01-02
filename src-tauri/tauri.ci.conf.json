@@ -1,0 +1,7 @@
+{
+  "productName": "Aventuras CI",
+  "identifier": "com.karelian.aventura.ci",
+  "build": {
+    "features": []
+  }
+}
