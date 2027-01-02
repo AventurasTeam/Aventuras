@@ -21,22 +21,17 @@ function random(seed: number): () => number {
 /**
  * The surface reduced to heights: a commit reads the reader before it changes them, a scroll event
  * comes a frame after its move, and growth or a loss of height moves scrollTop as a browser does.
- * `stand` is the plain answer, worked out from the heights and not from readings: how far off the
- * bottom the reader is, or was when they last moved if that is less, the turn's own rows left out.
+ * `stand` is the plain answer, kept without waiting for an event: how far off the bottom the reader
+ * was when they last moved, or less if the bottom has come nearer by the next change.
  */
 function openReader() {
   const a = createScrollArbiter()
   let rows = 5_000
   let card: number | null = null
   let client = 600
-  /** The lines a narrower window has wrapped the rows into. */
-  let wrapped = 0
   let observedClient = client
   let top = 0
-  /** The rows the turn has added at the tail, its card aside. */
-  let own = 0
-  let ownAtMove = 0
-  let atMove = 0
+  let stand = 0
   let eventDue = false
   let stableFrames = 0
   let lastHeight = -1
@@ -52,22 +47,13 @@ function openReader() {
     eventDue = true
     return true
   }
-  const countAfresh = () => {
-    atMove = distance()
-    ownAtMove = own
-  }
-  const reading = () => ({
-    scrollTop: top,
-    distanceFromBottomPx: distance(),
-    ownRows: own > 0 || card != null,
-  })
   const layout = () => {
-    if (moveTo(top)) countAfresh()
+    if (moveTo(top)) stand = distance()
   }
   const write = (next: number, owner: ScrollWriteOwner) => {
     if (!moveTo(next)) return
     a.recordProgrammaticWrite(top, owner)
-    if (owner !== 'anchor') countAfresh()
+    if (owner !== 'anchor') stand = distance()
   }
 
   const assertBottom = () => {
@@ -88,14 +74,10 @@ function openReader() {
     a.autoscrollApplied(0)
   }
 
-  const addOwn = (px: number) => {
-    rows += px
-    own += px
-  }
-
   const commit = (change: () => void = () => {}) => {
     layout()
-    a.onBeforeCommit(reading())
+    stand = Math.min(stand, distance())
+    a.onBeforeCommit({ scrollTop: top, distanceFromBottomPx: distance() })
     change()
     layout()
   }
@@ -119,7 +101,10 @@ function openReader() {
     layout()
     if (eventDue) {
       eventDue = false
-      const { armScrollQuiesce } = a.onScroll(reading())
+      const { armScrollQuiesce } = a.onScroll({
+        scrollTop: top,
+        distanceFromBottomPx: distance(),
+      })
       if (armScrollQuiesce) quietFrames = 0
     }
     if (quietFrames === REST_FRAMES) {
@@ -155,12 +140,7 @@ function openReader() {
     /** As of now: a loss of height not laid out yet moves the reader first. */
     get stand() {
       layout()
-      return Math.min(atMove, distance() - (own - ownAtMove))
-    },
-    /** How far off they were when they last moved, or as the last reply ended below them. */
-    get lastMove() {
-      layout()
-      return atMove
+      return stand
     },
     get top() {
       return top
@@ -172,44 +152,30 @@ function openReader() {
       a.onWheel({ timeStamp: frames * FRAME_MS, deltaY: deltaPx })
       a.onBottomPinStopped()
       layout()
-      if (moveTo(top + deltaPx)) countAfresh()
+      if (moveTo(top + deltaPx)) stand = distance()
     },
-    /**
-     * A narrower window, or a wider one: the rows wrap into so many lines more than at first. Never
-     * in the frame of an undo or a resize.
-     */
-    wrapInto: (px: number) => {
-      frame()
-      rows += px - wrapped
-      wrapped = px
-    },
-    /** Something above the tail opens: a reply's reasoning. */
-    open: (px: number) => commit(() => (rows += px)),
-    appendOwnRow: (px: number) => commit(() => addOwn(px)),
+    appendRow: (px: number) => commit(() => (rows += px)),
     /** Rows loaded above in the same commit: the anchor rule holds the reader's row in place. */
-    appendOwnRowAndPrepend: (px: number, abovePx: number) =>
+    appendRowAndPrepend: (px: number, abovePx: number) =>
       commit(() => {
-        addOwn(px)
-        rows += abovePx
+        rows += px + abovePx
         write(top + abovePx, 'anchor')
       }),
     removeTail: (px: number) => commit(() => (rows -= px)),
     extendToTail: (px: number) => {
       commit(() => (rows += px))
       a.onHasNewerChange(false)
-      countAfresh()
+      stand = distance()
       commit()
     },
     stream: (px: number) => streamCommit(() => (card = (card ?? 0) + px)),
     endStream: () => {
       // The committed reply is taller than its card: its footer comes with it.
       streamCommit(() => {
-        atMove = distance()
-        ownAtMove = 0
         rows += (card ?? 0) + 28
         card = null
-        own = 0
       })
+      stand = distance()
       // The run's end opens the turn controls again.
       commit()
     },
@@ -240,22 +206,6 @@ describe('a stream starts by where the reader stood', () => {
         if (chance() < 0.15) r.extendToTail(3_000)
         if (chance() < 0.15) r.removeTail(pick([120, 900]))
         idle(2)
-        if (chance() < 0.15) r.open(pick([60, 300]))
-        // Opened and closed again, the rail wraps the rows there and back.
-        for (let n = Math.floor(chance() * 3); n > 0; n -= 1) {
-          r.wrapInto(pick([0, 40, 6_000]))
-          idle(2)
-          if (chance() < 0.5) r.open(0)
-        }
-        idle(2)
-        // The strip closes as a reply lands and opens again with its chips, a commit between.
-        if (chance() < 0.3) {
-          r.resize(258)
-          idle(3)
-          r.open(0)
-          r.resize(-258)
-          idle(3)
-        }
 
         // The strip and the composer change height around a Send.
         r.resize(pick([0, 0, 20, 100]))
@@ -263,19 +213,14 @@ describe('a stream starts by where the reader stood', () => {
         r.resize(pick([0, -8, 62, -62]))
         idle(3)
         const ownRow = pick([142, 170, 900])
-        if (chance() < 0.2) r.appendOwnRowAndPrepend(ownRow, 700)
-        else r.appendOwnRow(ownRow)
+        if (chance() < 0.2) r.appendRowAndPrepend(ownRow, 700)
+        else r.appendRow(ownRow)
         idle(3)
         if (chance() < 0.15) r.wheel(pick([-40, -300, 500]))
         idle(1)
 
         const expected = r.stand <= ENGAGE_PX ? 'engaged' : 'disengaged'
-        const lastMove = r.lastMove
         r.stream(pick([80, 82, 110]))
-        // Whatever came between since: who was at the bottom then is never left behind.
-        expect(r.a.lastDistance, `${where}: no more than at the last move`).toBeLessThanOrEqual(
-          lastMove,
-        )
         expect(r.a.autoscrollState, `${where}: the stream's start`).toBe(expected)
         seen[expected] += 1
 

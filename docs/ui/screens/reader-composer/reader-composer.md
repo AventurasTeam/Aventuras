@@ -1631,17 +1631,9 @@ tolerance):
 - Not at bottom → disengaged. Streaming entry grows below the fold;
   user keeps their position.
 
-How far off the bottom a reader stands is the smaller of two: how far
-they were when they last moved, and how far they are as the reply
-begins, the turn's own rows (the user's action, the streaming card) left
-out. So what comes below a reader at the bottom through no move of
-theirs never leaves them behind: the keyboard, the suggestion strip, the
-lines a narrower window or a larger text wraps the rows into. And a
-bottom that came near a reader above for a moment, and went away again,
-doesn't take them along. A reply that ran on below a reader who had
-stopped following it counts. So should what a reader opens below
-themselves, as a reply's reasoning, and doesn't yet: the next reply
-takes them along.
+The turn's own rows don't count: a reader at the bottom when the
+user's action and the streaming card arrive below them is at the
+bottom.
 
 The ~80px tolerance is generous because the suggestion-panel +
 composer chrome sits below the entries.
