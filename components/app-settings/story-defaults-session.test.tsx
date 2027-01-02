@@ -707,4 +707,77 @@ describe('the default palettes in the save session', () => {
       'Creative suggestion categories',
     ])
   })
+
+  it('delete and reset in Creative while it is shown, leaving an Adventure edit alone', () => {
+    const tab = mountComposer()
+    rename('adv_strike', 'Hit')
+    showMode('creative')
+
+    act(() => editor().onRequestDelete?.('cre_turn'))
+    fireEvent.click(screen.getByTestId('confirm-delete-category'))
+    expect(labels()).toEqual(['Beat'])
+
+    act(() => menu().entries[0]?.onPress())
+    expect(screen.getByText('Reset Creative categories to the bundled defaults?')).toBeTruthy()
+    fireEvent.click(screen.getByTestId('confirm-reset-categories'))
+
+    expect(labels()).toEqual(['Action', 'Dialogue', 'Revelation', 'Twist'])
+    expect(screen.queryByTestId('confirm-reset-categories')).toBeNull()
+    showMode('adventure')
+    expect(labels()).toEqual(['Hit', 'Talk'])
+    expect(tab.dirty()).toEqual([
+      'Adventure suggestion categories',
+      'Creative suggestion categories',
+    ])
+  })
+
+  it('keep a label put back while its Save is out, and write it back on the next one', async () => {
+    const tab = mountComposer()
+    rename('adv_strike', 'Hit')
+    const release = holdNextCommit()
+    let saving: Promise<SaveOutcome> | undefined
+    await act(async () => {
+      saving = tab.session().save()
+    })
+    rename('adv_strike', 'Strike')
+    expect(tab.dirty()).toEqual([])
+
+    let outcome: SaveOutcome | undefined
+    await act(async () => {
+      release()
+      outcome = await saving
+    })
+
+    expect(outcome).toEqual({ status: 'committed', stillDirty: true, storeStale: false })
+    expect(labels()).toEqual(['Strike', 'Talk'])
+    expect(tab.dirty()).toEqual(['Adventure suggestion categories'])
+
+    expect(await tab.save()).toEqual(CLEAN_SAVE)
+    expect(rowPalettes()).toEqual(PALETTES)
+    expect(tab.dirty()).toEqual([])
+  })
+
+  it('go back to the stored palette on Discard, writing nothing', () => {
+    const before = seeded.row()
+    const tab = mountComposer()
+    rename('adv_strike', 'Hit')
+    expect(tab.dirty()).toEqual(['Adventure suggestion categories'])
+
+    act(() => tab.session().discard())
+
+    expect(labels()).toEqual(['Strike', 'Talk'])
+    expect(tab.dirty()).toEqual([])
+    expect(commitSpy).not.toHaveBeenCalled()
+    expect(seeded.row()).toEqual(before)
+  })
+
+  it('say what new creative stories get once Creative is emptied', () => {
+    mountComposer()
+    showMode('creative')
+    act(() => editor().onChange([]))
+
+    expect(
+      screen.getByText('No categories set: new creative stories start with the built-in ones.'),
+    ).toBeTruthy()
+  })
 })
