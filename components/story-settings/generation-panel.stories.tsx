@@ -315,7 +315,45 @@ export const RefusesASwitchThatNeedsALead: Story = {
     await userEvent.click(modeOption('creative'))
     await sessionClean()
     expect(screen.queryByText(COPY.leadNeeded)).not.toBeInTheDocument()
+
+    await userEvent.click(narrationOption('1st'))
+    expect(await screen.findByText(COPY.leadNeeded)).toBeInTheDocument()
+    const barAgain = await saveBar()
+    await waitFor(() => expect(saveButton(barAgain)).toBeDisabled())
+    expect(within(barAgain).getByLabelText(LEAD_REQUIRED_ON_TAB)).toBeInTheDocument()
+
+    await userEvent.click(narrationOption('3rd'))
+    await sessionClean()
+    expect(screen.queryByText(COPY.leadNeeded)).not.toBeInTheDocument()
     expect(args.onCommit).not.toHaveBeenCalled()
+  },
+}
+
+export const AStoryThatNeededALeadIsNeverRefusedForOne: Story = {
+  args: {
+    definition: { ...DEFINITION, mode: 'adventure', narration: 'second' },
+    characters: withNoLead,
+    leadlessBranches: fn(async () => 2),
+  },
+  play: async ({ args }) => {
+    await leadRead()
+    await userEvent.click(narrationOption('1st'))
+    expect(screen.getByText(COPY.leadNeeded)).toBeInTheDocument()
+    const bar = await saveBar()
+    expect(saveButton(bar)).toBeEnabled()
+
+    await userEvent.click(saveButton(bar))
+    const dialog = await screen.findByRole('alertdialog')
+    expect(dialog).toHaveTextContent("Changes the AI's prose voice from the next turn forward.")
+    expect(dialog).not.toHaveTextContent('no lead')
+    expect(args.leadlessBranches).not.toHaveBeenCalled()
+
+    await userEvent.click(screen.getByTestId('confirm-save-anyway'))
+    await waitFor(() =>
+      expect(args.onCommit).toHaveBeenCalledWith({ definition: { narration: 'first' } }),
+    )
+    await sessionClean()
+    expect(narrationOption('1st')).toBeChecked()
   },
 }
 
@@ -378,6 +416,21 @@ export const ConfirmNamesTheModeAndTheOtherBranches: Story = {
     await sessionClean()
     expect(modeOption('adventure')).toBeChecked()
     expect(args.onCommit).toHaveBeenCalledTimes(1)
+  },
+}
+
+export const ConfirmNamesASingleOtherBranch: Story = {
+  args: { leadlessBranches: fn(async () => 1) },
+  play: async () => {
+    await leadRead()
+    await userEvent.click(modeOption('adventure'))
+    await userEvent.click(saveButton(await saveBar()))
+    const dialog = await screen.findByRole('alertdialog')
+    await waitFor(() =>
+      expect(dialog).toHaveTextContent(
+        '1 other branch has no lead. It needs one before its next turn.',
+      ),
+    )
   },
 }
 
@@ -493,6 +546,16 @@ export const HidesNoLeadOverAStoredStoryThatNeedsOne: Story = {
 
     await userEvent.click(modeOption('creative'))
     await userEvent.click(narrationOption('3rd'))
+    await userEvent.click(leadButton())
+    expect(await screen.findByRole('option', { name: /Mira/ })).toBeInTheDocument()
+    expect(screen.queryByRole('option', { name: COPY.leadNone })).not.toBeInTheDocument()
+  },
+}
+
+export const HidesNoLeadOverAStoredFirstPersonStory: Story = {
+  args: { definition: { ...DEFINITION, mode: 'creative', narration: 'first' } },
+  play: async () => {
+    await leadRead()
     await userEvent.click(leadButton())
     expect(await screen.findByRole('option', { name: /Mira/ })).toBeInTheDocument()
     expect(screen.queryByRole('option', { name: COPY.leadNone })).not.toBeInTheDocument()
@@ -645,6 +708,10 @@ export const ADraftStoryOverNoDefinition: Story = {
     const notice = await screen.findByTestId('generation-draft-notice')
     expectInOrder([notice, screen.getByTestId('definition-state')])
     expect(await leadNamed('Mira')).toBeDisabled()
+    expect(screen.getByRole('switch', { name: COPY.suggestions })).not.toHaveAttribute(
+      'aria-disabled',
+      'true',
+    )
   },
 }
 
@@ -689,26 +756,43 @@ export const ARunHoldsEveryField: Story = {
   },
 }
 
-export const ClosesItsOverlaysWithTheTab: Story = {
+export const ARunHoldsWhatAnUnreadableDefinitionKeeps: Story = {
+  args: { blocked: true, unreadable: { status: 'corrupt', mode: 'adventure' } },
   play: async () => {
-    await leadRead()
-    await userEvent.click(leadButton())
-    await screen.findByRole('option', { name: /Mira/ })
-    tabShown.set(false)
-    await listGone()
-    tabShown.set(true)
-    await leadRead()
-    expect(screen.queryAllByRole('option')).toHaveLength(0)
-
-    await userEvent.click(screen.getByTestId('suggestion-category-delete-cat-combat'))
-    await screen.findByRole('alertdialog')
-    tabShown.set(false)
-    await dialogGone()
-    tabShown.set(true)
-    await leadRead()
-    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
-    expect(screen.getByTestId('suggestion-category-label-cat-combat')).toBeInTheDocument()
+    const lead = await leadNamed('Mira')
+    const suggestions = screen.getByRole('switch', { name: COPY.suggestions })
+    expect(lead).toBeDisabled()
+    expect(suggestions).toHaveAttribute('aria-disabled', 'true')
+    for (const held of [lead, suggestions])
+      expect(held.closest('[title]')).toHaveAttribute('title', IN_FLIGHT)
   },
+}
+
+async function expectOverlaysToCloseWithTheTab(): Promise<void> {
+  await leadRead()
+  await userEvent.click(leadButton())
+  await screen.findByRole('option', { name: /Mira/ })
+  tabShown.set(false)
+  await listGone()
+  tabShown.set(true)
+  await leadRead()
+  expect(screen.queryAllByRole('option')).toHaveLength(0)
+
+  await userEvent.click(screen.getByTestId('suggestion-category-delete-cat-combat'))
+  await screen.findByRole('alertdialog')
+  tabShown.set(false)
+  await dialogGone()
+  tabShown.set(true)
+  await leadRead()
+  expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+  expect(screen.getByTestId('suggestion-category-label-cat-combat')).toBeInTheDocument()
+}
+
+export const ClosesItsOverlaysWithTheTab: Story = { play: expectOverlaysToCloseWithTheTab }
+
+export const ClosesItsOverlaysOverAnUnreadableDefinition: Story = {
+  args: { unreadable: { status: 'missing' } },
+  play: expectOverlaysToCloseWithTheTab,
 }
 
 export const RereadsTheLeadAsTheScreenRegainsFocus: Story = {
