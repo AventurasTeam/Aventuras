@@ -4880,8 +4880,8 @@ export const SliceTrimThenShrinkStaysAtTheBottom: Story = {
     const height = box.offsetHeight
     box.style.flex = 'none'
     box.style.height = `${height - BANNER_HEIGHT_PX}px`
-    await scrollSettled(scroller)
-    expect(distanceFromBottom(scroller)).toBeLessThanOrEqual(1)
+    // The reader's answer to the shrink can come a frame after the scroll has settled.
+    await waitFor(() => expect(distanceFromBottom(scroller)).toBeLessThanOrEqual(1))
   },
 }
 
