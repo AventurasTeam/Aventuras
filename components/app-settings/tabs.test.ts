@@ -70,14 +70,14 @@ describe('App Settings tab registry', () => {
     expect(isAppSettingsRailTabId('composer')).toBe(false)
   })
 
-  it('makes Providers and Profiles form tabs and every other tab instant', () => {
+  it('makes Providers, Profiles and Memory form tabs and every other tab instant', () => {
     expect(APP_SETTINGS_TABS.filter((tab) => tab.kind === 'form').map((tab) => tab.id)).toEqual([
       'providers',
       'profiles',
+      'memory',
     ])
     expect(APP_SETTINGS_TABS.filter((tab) => tab.kind === 'instant').map((tab) => tab.id)).toEqual([
       'embedding-models',
-      'memory',
       'appearance',
       'language',
       'data',
@@ -145,7 +145,7 @@ describe('App Settings tab registry', () => {
       | 'diagnostics'
     >()
     expectTypeOf<AppSettingsTabId>().toEqualTypeOf<AppSettingsRailTabId | 'composer'>()
-    expectTypeOf<AppSettingsFormTabId>().toEqualTypeOf<'providers' | 'profiles'>()
+    expectTypeOf<AppSettingsFormTabId>().toEqualTypeOf<'providers' | 'profiles' | 'memory'>()
     expectTypeOf<AppSettingsSecondaryLineTabId>().toEqualTypeOf<'appearance' | 'language'>()
     expectTypeOf<AppSettingsGroupId>().toEqualTypeOf<'generation' | 'storyDefaults' | 'app'>()
     expectTypeOf<AppSettingsTabLabelKey>().toEqualTypeOf<

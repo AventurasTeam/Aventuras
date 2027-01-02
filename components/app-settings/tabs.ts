@@ -33,7 +33,7 @@ const TABS = [
   {
     id: 'memory',
     group: 'storyDefaults',
-    kind: 'instant',
+    kind: 'form',
     labelKey: 'settings:tabs.memory',
     secondaryLine: false,
   },

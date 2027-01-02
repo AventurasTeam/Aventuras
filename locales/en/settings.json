@@ -630,6 +630,7 @@
     "openAppSettings": "Open App Settings"
   },
   "storyDefaults": {
+    "intro": "Defaults for new stories. Existing stories keep their own settings.",
     "budgets": {
       "ofWindow": "Budgets: {{total, number}} tokens of {{window, number}} default narrative window (before scene, history & prompt overhead)"
     },

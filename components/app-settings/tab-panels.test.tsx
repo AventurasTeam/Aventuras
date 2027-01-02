@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import type { ProfilesPanel } from './profiles-panel'
 import type { ProvidersPanelProps } from './providers-panel'
+import type { StoryDefaultsMemoryPanelProps } from './story-defaults-memory-panel'
 import {
   APP_SETTINGS_PANELS,
   renderAppSettingsPanel,
@@ -21,6 +22,13 @@ vi.mock('./profiles-panel', () => ({
   ProfilesPanel: ({ linkRequest, active, requestTab }: Parameters<typeof ProfilesPanel>[0]) => (
     <button type="button" data-testid="panel" onClick={() => requestTab('providers')}>
       {`profiles ${linkRequest.seq} ${active ? 'shown' : 'hidden'}`}
+    </button>
+  ),
+}))
+vi.mock('./story-defaults-memory-panel', () => ({
+  StoryDefaultsMemoryPanel: ({ requestTab }: StoryDefaultsMemoryPanelProps) => (
+    <button type="button" data-testid="panel" onClick={() => requestTab('embedding-models')}>
+      story defaults memory
     </button>
   ),
 }))
@@ -42,19 +50,12 @@ vi.mock('./panels/diagnostics-tab-panel', () => ({
 vi.mock('@/components/compounds/embedding-models-panel', () => ({
   EmbeddingModelsPanel: () => <p data-testid="panel">embedding models</p>,
 }))
-vi.mock('@/components/compounds/embedder-default-card', () => ({
-  EmbedderDefaultCard: ({ onManage }: { onManage?: () => void }) => (
-    <button type="button" data-testid="panel" onClick={onManage}>
-      embedder default
-    </button>
-  ),
-}))
 
 const BODY: Record<AppSettingsRailTabId, string> = {
   providers: 'providers 3 shown',
   profiles: 'profiles 3 hidden',
   'embedding-models': 'embedding models',
-  memory: 'embedder default',
+  memory: 'story defaults memory',
   appearance: 'appearance',
   language: 'language',
   data: 'data',

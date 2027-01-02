@@ -932,7 +932,9 @@ describe('classifyAppSettingsCommitError', () => {
 
 describe('App Settings session hooks', () => {
   it('take form tabs only, so an instant tab can never register a section', () => {
-    expectTypeOf<AppSettingsSectionRegistration['tab']>().toEqualTypeOf<'providers' | 'profiles'>()
+    expectTypeOf<AppSettingsSectionRegistration['tab']>().toEqualTypeOf<
+      'providers' | 'profiles' | 'memory'
+    >()
   })
 
   it('make every section pass its draft, since every section’s ops diff the live store', () => {
