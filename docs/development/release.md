@@ -137,7 +137,8 @@ real-time monitoring is already off on the runner image
 
 `build-android.yml` builds `--apk` only and targets `aarch64`, `armv7` and `x86_64`
 ([why](release-evidence.md#android-builds)). All three build workflows pass
-`--config src-tauri/tauri.release.conf.json`, which changes three things:
+`--config src-tauri/tauri.release.conf.json`, which changes three things. CI builds of any branch
+but `master` pass `tauri.ci.conf.json` instead:
 
 - **The app's name and identifier**, because `tauri.conf.json` has the dev ones
   ([separate-official-builds](../decisions/2027-01-01-separate-official-builds.md)). Android gets
@@ -167,10 +168,16 @@ the rule lives in one place. `tauri-action` re-resolves the same `--config` list
 workflow artifacts and set its `appVersion` output, so the desktop and Android legs, the bundle
 filenames, and `getVersion()` inside the running app all agree on one string.
 
+The action also picks the config: `tauri.ci.conf.json` for a CI build of any branch but `master`,
+and `tauri.release.conf.json` for everything else
+([separate-official-builds](../decisions/2027-01-01-separate-official-builds.md)).
+`build-android.yml` passes `tauri.android.conf.json` after it, because Android's identifier can't
+change, and sets the application ID itself.
+
 Keep both prefixes: the `X.Y.Z` base and the `sha` before the commit hash. Tauri and
 `isNewerVersion` both need valid semver ([why](release-evidence.md#build-version)). Since a CI
-build's version is then a semver pre-release of the last release, its own update check correctly
-reports the real release as newer.
+build's version is then a semver pre-release of the last release, a `master` build's own update
+check reports the real release as newer. Builds of other branches don't check.
 
 A real release (`release.yml`/`pre-release.yml`, `publish: true`) never takes this path — its
 version is the one `scripts/release.js` bumped, and it must stay exactly what the pushed tag names.

@@ -62,6 +62,7 @@ describe('looking for updates', () => {
   it.each([
     ['homemade desktop', DESKTOP_UA, ['tauri.conf.json']],
     ['homemade Android', ANDROID_UA, ['tauri.conf.json', 'tauri.android.conf.json']],
+    ['branch CI', DESKTOP_UA, ['tauri.conf.json', 'tauri.ci.conf.json']],
   ])('is refused in a %s build, without asking the server', async (_build, userAgent, configs) => {
     vi.stubGlobal('navigator', { userAgent })
     vi.mocked(getName).mockResolvedValue(nameWith(...configs))

@@ -5,7 +5,8 @@ description: >
   names. A non-publishing (CI) run appends the short commit SHA, so build-validation output is
   not mistaken for the last release. The suffix is appended rather than substituted because
   both Tauri's config deserializer and isNewerVersion in src/lib/utils/version.ts require the
-  `X.Y.Z` prefix. See docs/development/release.md#build-version.
+  `X.Y.Z` prefix. A CI run on any branch but master also gets tauri.ci.conf.json instead of the
+  release config. See docs/development/release.md#build-version.
 
 inputs:
   publish:
@@ -38,6 +39,9 @@ runs:
           version="$base_version"
         else
           version="${base_version}-sha${GITHUB_SHA:0:7}"
+          if [ "$GITHUB_REF" != 'refs/heads/master' ]; then
+            config_args='--config src-tauri/tauri.ci.conf.json'
+          fi
           printf '{"version":"%s"}' "$version" > ci-version.conf.json
           config_args="$config_args --config ci-version.conf.json"
         fi

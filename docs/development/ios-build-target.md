@@ -64,9 +64,10 @@ A third, discovered only in CI: **the CLI's signing defaults don't reach `xcodeb
   [`pre-release.yml`](../../.github/workflows/pre-release.yml) and
   [`ci.yml`](../../.github/workflows/ci.yml). iOS is best-effort: every iOS step runs
   `continue-on-error`, so an iOS-only failure never blocks a release or marks `master` red.
-- **Devtools feature** — `tauri.release.conf.json` empties `build.features` for CI/release builds,
-  and `tauri.ios.conf.json` (§4) does the same for every `tauri ios` command, dropping the
-  desktop-only `tauri-plugin-devtools`.
+- **Devtools feature** — `tauri.release.conf.json` empties `build.features` for releases and CI
+  builds of `master`, `tauri.ci.conf.json` does it for CI builds of other branches, and
+  `tauri.ios.conf.json` (§4) does the same for every `tauri ios` command, dropping the desktop-only
+  `tauri-plugin-devtools`.
 - **Pre-verification on Linux** — every CLI flag used was verified by inspecting the actual
   `@tauri-apps/cli-darwin-arm64@2.11.4` binary (downloaded via `npm pack` and examined with
   `grep`/`python` over its embedded strings) rather than guessed from docs. This caught several
