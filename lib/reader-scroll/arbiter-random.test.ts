@@ -22,23 +22,21 @@ function random(seed: number): () => number {
  * The surface reduced to heights: a commit reads the reader before it changes them, a scroll event
  * comes a frame after its move, and growth or a loss of height moves scrollTop as a browser does.
  * `stand` is the plain answer, worked out from the heights and not from readings: how far off the
- * bottom the reader is, less what came between since they last moved: the turn's own rows, a re-wrap
- * and a smaller view.
+ * bottom the reader is, or was when they last moved if that is less, the turn's own rows left out.
  */
 function openReader() {
   const a = createScrollArbiter()
   let rows = 5_000
   let card: number | null = null
   let client = 600
-  /** The lines a narrower window has wrapped the rows into, and as many as the reader last moved in. */
+  /** The lines a narrower window has wrapped the rows into. */
   let wrapped = 0
-  let wrappedAtMove = 0
   let observedClient = client
   let top = 0
   /** The rows the turn has added at the tail, its card aside. */
   let own = 0
-  let notCounted = 0
-  let clientAtMove = client
+  let ownAtMove = 0
+  let atMove = 0
   let eventDue = false
   let stableFrames = 0
   let lastHeight = -1
@@ -55,15 +53,12 @@ function openReader() {
     return true
   }
   const countAfresh = () => {
-    notCounted = 0
-    clientAtMove = client
-    wrappedAtMove = wrapped
+    atMove = distance()
+    ownAtMove = own
   }
   const reading = () => ({
     scrollTop: top,
     distanceFromBottomPx: distance(),
-    wrap: `${wrapped}`,
-    height: client,
     ownRows: own > 0 || card != null,
   })
   const layout = () => {
@@ -96,7 +91,6 @@ function openReader() {
   const addOwn = (px: number) => {
     rows += px
     own += px
-    notCounted += px
   }
 
   const commit = (change: () => void = () => {}) => {
@@ -104,7 +98,6 @@ function openReader() {
     a.onBeforeCommit(reading())
     change()
     layout()
-    a.onContentMeasured(height(), `${wrapped}`)
   }
   const streamCommit = (change: () => void) => {
     commit(change)
@@ -143,7 +136,6 @@ function openReader() {
     }
     assertBottom()
     layout()
-    a.onContentMeasured(height(), `${wrapped}`)
     const before = observedClient
     observedClient = client
     if (client >= before) return
@@ -163,8 +155,12 @@ function openReader() {
     /** As of now: a loss of height not laid out yet moves the reader first. */
     get stand() {
       layout()
-      const rewrap = Math.max(0, wrapped - wrappedAtMove)
-      return distance() - notCounted - rewrap - Math.max(0, clientAtMove - client)
+      return Math.min(atMove, distance() - (own - ownAtMove))
+    },
+    /** How far off they were when they last moved, or as the last reply ended below them. */
+    get lastMove() {
+      layout()
+      return atMove
     },
     get top() {
       return top
@@ -208,11 +204,12 @@ function openReader() {
     endStream: () => {
       // The committed reply is taller than its card: its footer comes with it.
       streamCommit(() => {
+        atMove = distance()
+        ownAtMove = 0
         rows += (card ?? 0) + 28
         card = null
         own = 0
       })
-      notCounted = 0
       // The run's end opens the turn controls again.
       commit()
     },
@@ -273,7 +270,12 @@ describe('a stream starts by where the reader stood', () => {
         idle(1)
 
         const expected = r.stand <= ENGAGE_PX ? 'engaged' : 'disengaged'
+        const lastMove = r.lastMove
         r.stream(pick([80, 82, 110]))
+        // Whatever came between since: who was at the bottom then is never left behind.
+        expect(r.a.lastDistance, `${where}: no more than at the last move`).toBeLessThanOrEqual(
+          lastMove,
+        )
         expect(r.a.autoscrollState, `${where}: the stream's start`).toBe(expected)
         seen[expected] += 1
 

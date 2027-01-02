@@ -395,19 +395,10 @@ function ChapterBreakRule({ number, timeLabel }: ChapterBreak) {
   )
 }
 
-/** What the rows wrap by: the reader's width, its text size and the density. */
-const wrapOf = (el: HTMLElement): string => {
-  const { documentElement, body } = document
-  const fontScale = documentElement.style.getPropertyValue('--reader-font-scale')
-  return `${el.offsetWidth} ${fontScale} ${body.dataset.density ?? ''}`
-}
-
 /** Where the reader stands in `el`, which draws `shown`. */
 const readingOf = (el: HTMLElement, { rows, streaming }: ReaderSurfaceProps) => ({
   scrollTop: el.scrollTop,
   distanceFromBottomPx: computeScrollMetrics(el).distanceFromBottomPx,
-  height: el.clientHeight,
-  wrap: wrapOf(el),
   ownRows: streaming != null || rows.at(-1)?.kind === 'user_action',
 })
 
@@ -1137,7 +1128,6 @@ export function ReaderSurface({
     const el = scrollRef.current
     const laidOut = el != null && el.getClientRects().length > 0
     liveContentHeightRef.current = laidOut ? el.scrollHeight : null
-    if (laidOut) arbiterRef.current.onContentMeasured(el.scrollHeight, wrapOf(el))
     lastCommitRowIdsRef.current = new Set(shownRef.current.rows.map((row) => row.id))
     lastCommitBreakIdsRef.current = new Set(Object.keys(shownRef.current.chapterBreaks))
     if (laidOut && !arbiterRef.current.ownsViewport) syncJumpButton()
@@ -1299,7 +1289,6 @@ export function ReaderSurface({
       }
       if (contentResized) {
         liveContentHeightRef.current = el.scrollHeight
-        arbiterRef.current.onContentMeasured(el.scrollHeight, wrapOf(el))
       }
       if (viewportResized) {
         syncReaderBand()
