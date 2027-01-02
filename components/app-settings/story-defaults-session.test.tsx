@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import type { ComponentProps, ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -29,7 +29,6 @@ import type { SettingsLinkParams } from './settings-links'
 import type { StoryDefaultsBudgetsSummary } from './story-defaults-budgets-summary'
 import { StoryDefaultsComposerPanel } from './story-defaults-composer-panel'
 import { StoryDefaultsMemoryPanel } from './story-defaults-memory-panel'
-import type { AppSettingsRailTabId } from './tabs'
 import { useAppSettingsTabs, type AppSettingsTabs } from './use-app-settings-tabs'
 
 // Wrapped, not replaced: the commit runs for real over the test db, and a test can hold one.
@@ -200,13 +199,12 @@ function holdNextCommit(): () => void {
   return () => gate.resolve()
 }
 
-/** `panel` on its tab, under the route's own session and tab hook. */
-function mountTab(tab: AppSettingsRailTabId, panel: (tabs: AppSettingsTabs) => ReactNode) {
+/** `panel` on the link's tab, under the route's own session and tab hook. */
+function mountTab(params: SettingsLinkParams, panel: (tabs: AppSettingsTabs) => ReactNode) {
   const held: { session: AppSettingsSaveSessionApi | null; tabs: AppSettingsTabs | null } = {
     session: null,
     tabs: null,
   }
-  const params: SettingsLinkParams = { tab }
   const clearParams = () => {}
   function Surface() {
     const session = useAppSettingsSaveSession()
@@ -238,9 +236,9 @@ function mountTab(tab: AppSettingsRailTabId, panel: (tabs: AppSettingsTabs) => R
   }
 }
 
-function mountMemory() {
+function mountMemory(link: SettingsLinkParams = { tab: 'memory' }) {
   return {
-    ...mountTab('memory', ({ requestTab, activeTab, linkRequest }) => (
+    ...mountTab(link, ({ requestTab, activeTab, linkRequest }) => (
       <StoryDefaultsMemoryPanel
         linkRequest={linkRequest}
         active={activeTab === 'memory'}
@@ -254,7 +252,7 @@ function mountMemory() {
 
 function mountComposer() {
   return {
-    ...mountTab('composer', () => <StoryDefaultsComposerPanel />),
+    ...mountTab({ tab: 'composer' }, () => <StoryDefaultsComposerPanel />),
     change: (over: Partial<ComposerPrefs>) =>
       act(() => composer().onChange({ ...composer().value, ...over })),
   }
@@ -527,6 +525,17 @@ describe('the embedder card on the Memory tab', () => {
     expect(tab.activeTab()).toBe('memory')
     expect(section().draft.protectedBuffer).toBe(3)
     expect(tab.dirty()).toEqual(['protected buffer'])
+  })
+
+  // A double tap's second touch, queued while the screen rendered.
+  it('takes the focus of a link over a touch that comes before the first frame', async () => {
+    mountMemory({ tab: 'memory', highlight: 'embedder' })
+
+    const target = screen.getByTestId('story-defaults-memory')
+    fireEvent.touchStart(target, { changedTouches: [{ identifier: 0, target }] })
+
+    const head = screen.getByRole('group', { name: 'Embedder default' })
+    await waitFor(() => expect(document.activeElement).toBe(head))
   })
 
   it('leads to Embedding models on Manage while the tab is clean', () => {

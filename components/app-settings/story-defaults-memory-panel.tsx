@@ -88,7 +88,12 @@ export function StoryDefaultsMemoryPanel({
     disabled: false,
   }
   return (
-    <View testID="story-defaults-memory" className="gap-6" onTouchStart={letGo}>
+    <View
+      testID="story-defaults-memory"
+      className="gap-6"
+      // RN Web forwards it too, but the landing hears web's input by itself.
+      onTouchStart={Platform.OS === 'web' ? undefined : letGo}
+    >
       <View className="gap-6" onLayout={onLayoutAbove}>
         <Text size="sm" variant="muted">
           {t('settings:storyDefaults.introMemory')}
