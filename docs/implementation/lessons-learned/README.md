@@ -143,6 +143,10 @@ slice plans when relevant.
   — Yoga sizes the parent by the child's `height`, so what follows
   overlaps it; the tap floor on a control with a set height is
   `h-touch`, not `min-h-touch`.
+- [Yoga drops the `flex-basis` of a row's only flexible child](./yoga-drops-a-lone-flexible-childs-basis.md)
+  — one child that grows and shrinks beside rigid ones gets a basis of
+  0, so a row meant to wrap by it wraps on web alone; let a second child
+  shrink, or use `shrink-0` with a maximum width.
 - [expo-dom's boot script can run after the document's bundle on Android](./expo-dom-boot-script-races-the-bundle.md)
   — react-native-webview injects the host OS and first props from
   `onPageStarted`, so a fast bundle finds them missing and the document

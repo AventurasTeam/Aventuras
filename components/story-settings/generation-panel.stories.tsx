@@ -1014,36 +1014,37 @@ export const ClosesThePresetsAndTheirConfirmWithTheTab: Story = {
 
 const boxOf = (element: HTMLElement) => element.getBoundingClientRect()
 
-export const ThePresetButtonSitsBesideTheLabel: Story = {
+/** The label from the column's start and the button at its end, over prose as wide as the column. */
+async function expectLabelAndButtonOnOneLine(field: 'genre' | 'tone'): Promise<void> {
+  await waitFor(() => {
+    const label = boxOf(screen.getByTestId(`definition-${field}-label`))
+    const button = boxOf(screen.getByRole('button', { name: COPY.browse[field] }))
+    const prose = boxOf(screen.getByTestId(`definition-${field}-body`))
+    expect(label.top).toBeLessThan(button.bottom)
+    expect(button.top).toBeLessThan(label.bottom)
+    expect(label.left).toBeCloseTo(prose.left, 0)
+    expect(button.right).toBeCloseTo(prose.right, 0)
+    const gap = button.left - label.right
+    expect(gap).toBeGreaterThan(0)
+    // Grown up to the button, not stopped at a width of its own.
+    expect(gap).toBeLessThanOrEqual(8)
+  })
+}
+
+export const ThePresetButtonEndsTheLabelsLine: Story = {
   play: async () => {
     await waitForTier('desktop')
-    await waitFor(() => {
-      const label = boxOf(screen.getByTestId('definition-genre-label'))
-      const button = boxOf(screen.getByRole('button', { name: COPY.browse.genre }))
-      expect(label.left).toBeGreaterThanOrEqual(button.right)
-      expect(label.top).toBeLessThan(button.bottom)
-      // Grown from its basis to the column's end, where the prose under it ends.
-      const prose = boxOf(screen.getByTestId('definition-genre-body'))
-      expect(label.right).toBeCloseTo(prose.right, 0)
-    })
+    await expectLabelAndButtonOnOneLine('genre')
+    await expectLabelAndButtonOnOneLine('tone')
   },
 }
 
-export const ThePresetButtonStacksOverTheLabelOnAPhone: Story = {
+export const ThePresetButtonEndsTheLabelsLineOnAPhone: Story = {
   globals: { viewport: { value: 'phone390' } },
   play: async () => {
     await waitForTier('phone')
-    for (const field of ['genre', 'tone'] as const) {
-      await waitFor(() => {
-        const label = boxOf(screen.getByTestId(`definition-${field}-label`))
-        const button = boxOf(screen.getByRole('button', { name: COPY.browse[field] }))
-        expect(label.top).toBeGreaterThanOrEqual(button.bottom)
-        // Shrunk from its basis to the column, as wide as the prose under it.
-        const prose = boxOf(screen.getByTestId(`definition-${field}-body`))
-        expect(label.width).toBeCloseTo(prose.width, 0)
-        expect(label.right).toBeLessThanOrEqual(window.innerWidth)
-      })
-    }
+    await expectLabelAndButtonOnOneLine('genre')
+    await expectLabelAndButtonOnOneLine('tone')
   },
 }
 

@@ -152,7 +152,7 @@ export function unsetBranchLead(branchId: string, ctx: DbCtx): Promise<UnsetLead
   return withBranchLeadLock(branchId, async () => {
     const story = await storyOf(branchId, ctx)
     if (story.status === 'draft') return refuse(branchId, null, LEAD_REJECTION.draftStory)
-    // A story with no stored definition can't say it needs none, so the lead stays.
+    // A story with no readable definition can't say it needs none, so the lead stays.
     const { definition } = story
     if (definition == null || needsLead(definition.mode, definition.narration))
       return refuse(branchId, null, LEAD_REJECTION.needsLead)
