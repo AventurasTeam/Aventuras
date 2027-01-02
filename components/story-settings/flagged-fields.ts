@@ -2,7 +2,6 @@ import { t } from '@/lib/i18n'
 
 import type { FlaggedField } from './save-session-state'
 
-/** A definitional field's change. */
 export type FlaggedChange = { key: 'narration' | 'composerWrapPov' }
 
 /** story-settings.md → Flagged fields. */
