@@ -37,7 +37,9 @@
       },
       "narration": "Changes the AI's prose voice from the next turn forward. Existing entries are unchanged.",
       "composerWrapPov": "Affects how new user input in Do / Say / Think modes is rendered, and the person suggestions are written in. Existing entries stay as-saved."
-    }
+    },
+    "otherBranchesNoLead_one": "{{count, number}} other branch has no lead. It needs one before its next turn.",
+    "otherBranchesNoLead_other": "{{count, number}} other branches have no lead. Each needs one before its next turn."
   },
   "missingStory": "This story could not be loaded.",
   "advanced": {
@@ -161,6 +163,25 @@
     "leadFailed": "Couldn't read this branch's characters.",
     "leadRetry": "Try again",
     "leadNeeded": "This story needs a lead on this branch.",
+    "draftNotice": "Drafts finish in the wizard; mode, narration, lead and story content can't change here.",
+    "flaggedNotice": "Saving a change to mode, narration or wrap point of view asks first, since the story is under way.",
+    "definitionMissing": "This story has no definition stored, so its mode, narration and content can't be edited here.",
+    "definitionCorrupt": "This story's definition can't be read, so its mode, narration and content can't be edited here.",
+    "axes": "How the story is told",
+    "mode": "Mode",
+    "modeOption": {
+      "adventure": "Adventure",
+      "creative": "Creative"
+    },
+    "narration": "Narration",
+    "narrationOption": {
+      "first": "1st",
+      "second": "2nd",
+      "third": "3rd"
+    },
+    "content": "Story content",
+    "contentNotice": "Edits to genre, tone and setting propagate from the next turn forward. They replace the current text — undo doesn't reach story settings.",
+    "setting": "Setting",
     "authoringAids": "Authoring aids",
     "suggestions": "Suggestions",
     "suggestionsHint": "Offer tappable next-turn suggestions after each AI reply.",

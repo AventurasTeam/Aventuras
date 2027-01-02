@@ -18,8 +18,8 @@ import { ScreenShell } from '@/components/shells/screen-shell'
 import { SettingsShell } from '@/components/shells/settings-shell'
 import { AboutPanel } from '@/components/story-settings/about-panel'
 import { AdvancedPanel } from '@/components/story-settings/advanced-panel'
-import { AuthoringAidsPanel } from '@/components/story-settings/authoring-aids-panel'
 import { ClassifierStatusBlock } from '@/components/story-settings/classifier-status-block'
+import { GenerationPanel } from '@/components/story-settings/generation-panel'
 import { storyPillPhase, useStoryGenerationGate } from '@/components/story-settings/generation-run'
 import { toastLandedWrite } from '@/components/story-settings/landed-write-toast'
 import { MemoryHeadroomLine } from '@/components/story-settings/memory-headroom'
@@ -138,12 +138,18 @@ export default function StorySettingsRoute() {
       onSaveFailed={onSaveFailed}
       confirmFlagged={hasTurns}
     >
-      <StorySettingsSurface storyId={storyId} />
+      <StorySettingsSurface storyId={storyId} hasTurns={hasTurns} />
     </StorySettingsSaveSessionProvider>
   )
 }
 
-function StorySettingsSurface({ storyId }: { storyId: string | undefined }) {
+function StorySettingsSurface({
+  storyId,
+  hasTurns,
+}: {
+  storyId: string | undefined
+  hasTurns: boolean
+}) {
   const router = useRouter()
   const navigation = useNavigation<NavigationProp<ParamListBase>>()
   const surfaceNavigate = useSurfaceNavigate()
@@ -268,17 +274,15 @@ function StorySettingsSurface({ storyId }: { storyId: string | undefined }) {
               disabledReason={disabledReason}
             />
           )
-        if (id === 'generation')
+        if (id === 'generation' && storyId != null)
           return (
-            <AuthoringAidsPanel
+            <GenerationPanel
+              storyId={storyId}
+              branchId={currentBranchId}
               settings={data.settings}
-              mode={
-                data.definition.status === 'ok'
-                  ? data.definition.definition.mode
-                  : data.definition.status === 'missing'
-                    ? 'missing'
-                    : (data.definition.mode ?? 'unrecognized')
-              }
+              definition={data.definition}
+              storyStatus={data.story.status}
+              hasTurns={hasTurns}
               active={generationShown}
               disabled={editBlocked}
               disabledReason={disabledReason}
