@@ -412,6 +412,19 @@ info`; edit the title before the "newer model" prompt comes up; press
   works there wasn't looked into. **Settled by** finding that out and
   correcting the lesson and both comments.
 
+- **On native a settings landing can scroll once after the user has moved
+  on.** Press a link that lands on a provider's model, a profile's card or
+  the default embedder's card, and touch the pane as it opens: the touch
+  ends the landing, and the pane may still jump to the target. On native
+  `PaneScroller`'s `scrollIntoView` (`components/shells/settings-shell.tsx`)
+  measures the pane and then the target, each asynchronously, and asks
+  nobody before it scrolls, so a touch in those few milliseconds comes too
+  late. All three landings share it; web scrolls at once. On the slot's
+  emulator a drag right after the embedder's landing wasn't pulled back.
+  Found in review at Slice 7c.9 (2027-01-02). **Settled by** an abort
+  signal handed to `scrollIntoView` and checked in both callbacks, with a
+  native test that delays the measuring.
+
 - **A content edit moves a cut-off turn to "fell back" in the piggyback
   record.** The edit removes `metadata.cutOff`
   (`lib/actions/story-entries/operational.ts`), and the record reads a
