@@ -148,6 +148,7 @@ describe('useLeadlessBranchCount', () => {
 
     await mounted.show({ enabled: true })
     expect(mounted.count()).toBe(2)
+    expect(reads).toHaveLength(2)
   })
 
   // The screen's focus event comes before its panel mounts, so nothing marks the cached count stale.
@@ -184,17 +185,10 @@ describe('useLeadlessBranchCount', () => {
   })
 
   // A sibling branch can be deleted or given a lead while another screen covers this one.
-  it.each<[string, boolean]>([
-    ['at once while it is enabled', true],
-    ['when it is next enabled, after being off', false],
-  ])('reads again on a return to the screen, %s', async (_name, enabled) => {
+  it('reads again on a return to the screen', async () => {
     const mounted = mountCount()
     await land(0, 2)
-    await mounted.show({ enabled })
     await mounted.focus()
-    expect(reads).toHaveLength(enabled ? 2 : 1)
-
-    await mounted.show({ enabled: true })
     expect(reads).toHaveLength(2)
     await land(1, 0)
     expect(mounted.count()).toBe(0)

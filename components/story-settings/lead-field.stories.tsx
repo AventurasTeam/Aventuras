@@ -54,6 +54,9 @@ function Harness({
   )
 }
 
+/** The line asking for a lead, with or without someone to pick: for a check that none shows. */
+const ANY_LEAD_LINE = /^This story needs a lead/
+
 const COPY = {
   hint: t('storySettings:generation.leadHint'),
   none: t('storySettings:generation.leadNone'),
@@ -167,7 +170,7 @@ export const NoLeadClears: Story = {
 
     await expectLanded([null], COPY.none)
     // This draft needs no lead, so an empty field is no problem to report.
-    expect(screen.queryByText(COPY.needed)).not.toBeInTheDocument()
+    expect(screen.queryByText(ANY_LEAD_LINE)).not.toBeInTheDocument()
     expect(screen.queryByTestId('save-bar')).not.toBeInTheDocument()
   },
 }
@@ -243,7 +246,7 @@ export const ALineAsksForTheLeadTheDraftNeeds: Story = {
     await userEvent.click((await openList(2))[0]!)
 
     await expectLanded(['char_kael'], 'Kael')
-    expect(screen.queryByText(COPY.needed)).not.toBeInTheDocument()
+    expect(screen.queryByText(ANY_LEAD_LINE)).not.toBeInTheDocument()
   },
 }
 
@@ -284,7 +287,7 @@ export const PendingReadsAsLoading: Story = {
   play: async () => {
     expect(field()).toBeDisabled()
     expect(field()).toHaveTextContent(COPY.loading)
-    expect(screen.queryByText(COPY.needed)).not.toBeInTheDocument()
+    expect(screen.queryByText(ANY_LEAD_LINE)).not.toBeInTheDocument()
   },
 }
 
@@ -295,7 +298,7 @@ export const AFailedReadOffersAnotherTry: Story = {
   play: async () => {
     expect(screen.getByText(COPY.failed)).toBeInTheDocument()
     expect(screen.queryByTestId('story-lead')).not.toBeInTheDocument()
-    expect(screen.queryByText(COPY.needed)).not.toBeInTheDocument()
+    expect(screen.queryByText(ANY_LEAD_LINE)).not.toBeInTheDocument()
 
     await userEvent.click(screen.getByRole('button', { name: COPY.retry }))
     expect(retryRead).toHaveBeenCalledTimes(1)
