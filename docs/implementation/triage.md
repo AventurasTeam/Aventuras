@@ -246,15 +246,6 @@ info`; edit the title before the "newer model" prompt comes up; press
   create a session; the core's own tests still run without them. Left as
   options because 7c.1 ruled out core changes. **Settled by** making both
   the core's one behaviour.
-- **A local embed that never settles keeps its model in use.**
-  `withLocalModelHold` (`lib/embedder/local/removal-mark.ts`) holds a
-  model until the call itself settles, even when its caller has stopped
-  waiting, so after a hung embed `Remove…` is refused for that model until
-  the app restarts. Read in the code, not seen: no such hang is known.
-  Found at Slice 7c.6's final review (2027-01-01); the slice bounds the
-  wait and leaves the hold as it was. **Settled by** a hold that a stuck
-  call can't keep, or by accepting it.
-
 - **A suggestion category's row doesn't fit a narrow desktop window.** At
   390 px on web the label field is squeezed to 26 px, and the colour
   swatches run past the card's right edge, under the delete icon.

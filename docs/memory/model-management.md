@@ -628,8 +628,10 @@ could delete a model under a turn that is embedding with it. `Remove`
 is refused, with a message naming why, while any story using the model
 has a run, a drain or a swap in flight, or while any call on the model
 is running, `Test embedder` and an execution-provider change among
-them. The message names what is
-running:
+them. A call that never settles holds its model, and the run that made
+it, until the app restarts: its session can't be released under it, and
+every later call on the model waits for the same one. The message names
+what is running:
 
 - A story: `<model> is in use: "<story title>" is <generating | updating memory | re-indexing>. Remove it when that finishes.`
   Several stories list up to three titles in recency order, then
