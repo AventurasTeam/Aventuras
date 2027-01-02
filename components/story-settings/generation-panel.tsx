@@ -1,8 +1,20 @@
-import { useMemo, type ReactElement, type ReactNode } from 'react'
+import { useEffect, useMemo, useState, type ReactElement, type ReactNode } from 'react'
 import { View } from 'react-native'
 
 import { FormRow } from '@/components/compounds/form-row'
+import { PresetBrowser } from '@/components/compounds/preset-browser'
+import {
+  AlertDialog,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog'
+import { Button } from '@/components/ui/button'
 import { Heading } from '@/components/ui/heading'
+import { Input } from '@/components/ui/input'
 import { Select } from '@/components/ui/select'
 import { Text } from '@/components/ui/text'
 import { Textarea } from '@/components/ui/textarea'
@@ -13,6 +25,7 @@ import {
 } from '@/hooks/use-branch-lead'
 import { STORY_MODES, type StoryDefinition, type StoryInfo, type StorySettings } from '@/lib/db'
 import { t } from '@/lib/i18n'
+import { GENRE_PRESETS, presetValue, TONE_PRESETS, type WizardPreset } from '@/lib/wizard'
 import { needsLead, startsNeedingLead } from '@/lib/world'
 
 import { AuthoringAidsPanel } from './authoring-aids-panel'
@@ -22,6 +35,7 @@ import {
   definitionFlaggedChanges,
   definitionPatch,
   leadSaveRefusal,
+  pickReplacesTyping,
   savesSameDefinition,
   toDefinitionDraft,
   type DefinitionDraft,
@@ -225,6 +239,8 @@ function DefinitionSections({
         />
       </Group>
       <StoryContent
+        stored={stored}
+        active={active}
         draft={draft}
         edit={edit}
         isDraftStory={isDraftStory}
@@ -242,35 +258,212 @@ function DefinitionSections({
   )
 }
 
+type Labeled = DefinitionDraft['genre']
+type LabeledKey = 'genre' | 'tone'
+type PresetPick = { field: LabeledKey; preset: WizardPreset }
+
+const PRESETS: Record<LabeledKey, readonly WizardPreset[]> = {
+  genre: GENRE_PRESETS,
+  tone: TONE_PRESETS,
+}
+const BROWSE_KEY = {
+  genre: 'wizard:world.browseGenrePresets',
+  tone: 'wizard:world.browseTonePresets',
+} as const satisfies Record<LabeledKey, string>
+
+function labeledEdit(field: LabeledKey, value: Labeled): Partial<DefinitionDraft> {
+  return field === 'genre' ? { genre: value } : { tone: value }
+}
+
 type StoryContentProps = {
+  stored: DefinitionDraft
   draft: DefinitionDraft
   edit: (change: (draft: DefinitionDraft) => Partial<DefinitionDraft>) => void
   isDraftStory: boolean
+  active: boolean
   disabled: boolean
   disabledReason: string | undefined
 }
 
-function StoryContent({ draft, edit, isDraftStory, disabled, disabledReason }: StoryContentProps) {
+function StoryContent({
+  stored,
+  draft,
+  edit,
+  isDraftStory,
+  active,
+  disabled,
+  disabledReason,
+}: StoryContentProps) {
+  const [pendingPick, setPendingPick] = useState<PresetPick | null>(null)
+  // Every tab's panel stays mounted, so the confirm would stand over another tab and edit this one.
+  useEffect(() => {
+    if (!active) setPendingPick(null)
+  }, [active])
+
+  const applyPick = ({ field, preset }: PresetPick) =>
+    edit(() => labeledEdit(field, presetValue(preset)))
+  const requestPick = (pick: PresetPick) => {
+    if (pickReplacesTyping(draft[pick.field], stored[pick.field], PRESETS[pick.field]))
+      setPendingPick(pick)
+    else applyPick(pick)
+  }
+
+  const labeledFields = (field: LabeledKey) => (
+    <LabeledFields
+      field={field}
+      value={draft[field]}
+      onChange={(change) => edit((prev) => labeledEdit(field, { ...prev[field], ...change }))}
+      onPick={(preset) => requestPick({ field, preset })}
+      active={active}
+      disabled={disabled}
+      disabledReason={disabledReason}
+    />
+  )
+
   return (
-    <Group heading={t('storySettings:generation.content')}>
-      {isDraftStory ? null : (
-        <WarnBox
-          testID="generation-content-notice"
-          message={t('storySettings:generation.contentNotice')}
-        />
-      )}
-      <FormRow label={t('storySettings:generation.setting')}>
+    // One element: the dialog root's View would take a gap of its own between the tab's groups.
+    <View>
+      <Group heading={t('storySettings:generation.content')}>
+        {isDraftStory ? null : (
+          <WarnBox
+            testID="generation-content-notice"
+            message={t('storySettings:generation.contentNotice')}
+          />
+        )}
+        {labeledFields('genre')}
+        {labeledFields('tone')}
+        <FormRow label={t('storySettings:generation.setting')}>
+          <Textarea
+            testID="definition-setting"
+            aria-label={t('storySettings:generation.setting')}
+            value={draft.setting}
+            onChangeText={(setting) => edit(() => ({ setting }))}
+            editable={!disabled}
+            accessibilityHint={disabledReason}
+            rows={6}
+          />
+        </FormRow>
+      </Group>
+      <ReplaceConfirm
+        pick={pendingPick}
+        disabled={disabled}
+        disabledReason={disabledReason}
+        onCancel={() => setPendingPick(null)}
+        onConfirm={() => {
+          if (pendingPick !== null) applyPick(pendingPick)
+          setPendingPick(null)
+        }}
+      />
+    </View>
+  )
+}
+
+function LabeledFields({
+  field,
+  value,
+  onChange,
+  onPick,
+  active,
+  disabled,
+  disabledReason,
+}: {
+  field: LabeledKey
+  value: Labeled
+  onChange: (change: Partial<Labeled>) => void
+  onPick: (preset: WizardPreset) => void
+  active: boolean
+  disabled: boolean
+  disabledReason: string | undefined
+}) {
+  const label = t(`storySettings:generation.${field}`)
+  return (
+    <FormRow label={label}>
+      <View className="gap-2">
+        <View className="flex-row flex-wrap items-center gap-2">
+          <PresetBrowser
+            presets={PRESETS[field]}
+            ariaLabel={t(BROWSE_KEY[field])}
+            onPick={onPick}
+            disabled={disabled || !active}
+            disabledReason={disabledReason}
+          />
+          {/* The basis wraps the row below about 440 px; the label then shrinks to the column. */}
+          <View className="min-w-0 shrink grow basis-[396px]">
+            <Input
+              testID={`definition-${field}-label`}
+              aria-label={label}
+              value={value.label}
+              onChangeText={(next) => onChange({ label: next })}
+              editable={!disabled}
+              accessibilityHint={disabledReason}
+            />
+          </View>
+        </View>
         <Textarea
-          testID="definition-setting"
-          aria-label={t('storySettings:generation.setting')}
-          value={draft.setting}
-          onChangeText={(setting) => edit(() => ({ setting }))}
+          testID={`definition-${field}-body`}
+          aria-label={t(`storySettings:generation.${field}Body`)}
+          value={value.promptBody}
+          onChangeText={(promptBody) => onChange({ promptBody })}
           editable={!disabled}
           accessibilityHint={disabledReason}
           rows={6}
         />
-      </FormRow>
-    </Group>
+      </View>
+    </FormRow>
+  )
+}
+
+// One sentence a field, as the wizard's confirm has it: the noun inflects with the verb.
+function replaceTitle({ field, preset }: PresetPick): string {
+  const name = preset.displayName
+  return field === 'genre'
+    ? t('wizard:world.replaceConfirm.titleGenre', { name })
+    : t('wizard:world.replaceConfirm.titleTone', { name })
+}
+
+function ReplaceConfirm({
+  pick,
+  disabled,
+  disabledReason,
+  onCancel,
+  onConfirm,
+}: {
+  pick: PresetPick | null
+  disabled: boolean
+  disabledReason: string | undefined
+  onCancel: () => void
+  onConfirm: () => void
+}) {
+  return (
+    <AlertDialog
+      open={pick !== null}
+      onOpenChange={(next) => {
+        if (!next) onCancel()
+      }}
+    >
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>{pick === null ? '' : replaceTitle(pick)}</AlertDialogTitle>
+          <AlertDialogDescription>{t('wizard:world.replaceConfirm.body')}</AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel asChild>
+            <Button variant="secondary">
+              <Text>{t('wizard:world.replaceConfirm.cancel')}</Text>
+            </Button>
+          </AlertDialogCancel>
+          {/* Plain button: an AlertDialogAction would also request close, firing onCancel. */}
+          <Button
+            testID="confirm-replace-preset"
+            disabled={disabled}
+            disabledReason={disabledReason}
+            onPress={onConfirm}
+          >
+            <Text>{t('wizard:world.replaceConfirm.confirm')}</Text>
+          </Button>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   )
 }
 

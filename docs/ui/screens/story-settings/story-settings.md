@@ -385,12 +385,21 @@ Spanish. Use a multilingual model, such as EmbeddingGemma.`, with the
 
 ### Story content
 
-Each field renders a preset picker (Select-primitive variant) at the
-top with the prose-body editor below. Selecting a preset copies its
-`displayName` into `label` and its `promptBody` into the editor —
-selection is fire-and-forget (no preset id stored on the story);
-post-selection edits are user-owned. Skipping the preset picker is
-allowed — user can author label + prose from scratch.
+Genre and tone each render the wizard's
+[preset browser](../wizard/wizard.md#genre--tone--preset--prose-hybrid)
+beside the label input, with the prose-body editor below. Picking a
+preset copies its `displayName` into `label` and its `promptBody` into
+the editor: fire-and-forget, with no preset id stored on the story, so
+the control shows none as picked. Post-selection edits are user-owned.
+Skipping the presets is allowed — user can author label + prose from
+scratch.
+
+A pick asks before it replaces text the user typed and hasn't saved,
+with the wizard's `Replace genre with "…"?` confirm: one comes up when
+the field differs from what is stored, isn't blank and isn't a preset's
+own text. Discard brings back the stored text, never what was typed
+since. Over saved text, or from one preset to the next, a pick applies
+at once.
 
 - **genre** — `{ label, promptBody }`. Library-card overline reads
   `definition.genre.label`.
@@ -1390,9 +1399,9 @@ anywhere` to break long monospace strings cleanly when 2-col
 - **Definitional-change confirmations** stay Modal at every tier
   per the layout binding table.
 - **Genre / tone preset+prose hybrid rows wrap on narrow tiers.**
-  The preset dropdown and label input sit side-by-side in the
-  input column when room allows; below ~440 px combined they wrap
-  to stack (preset on top, label below). The prose textarea
+  The preset browser's button and the label input sit side-by-side in
+  the input column when room allows; below ~440 px combined they wrap
+  to stack (button on top, label below). The prose textarea
   underneath always takes full input-column width.
 - **Accent color picker** wraps on narrow tiers as part of the
   [ColorPicker primitive](../../patterns/color-picker.md)'s own

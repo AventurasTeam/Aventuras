@@ -8,7 +8,7 @@ import { character } from '@/components/entity/lead-story-fixtures'
 import { Button } from '@/components/ui/button'
 import { Text } from '@/components/ui/text'
 import { stubNavigation } from '@/hooks/stub-navigation'
-import { TierMark } from '@/hooks/tier-probe'
+import { TierMark, waitForTier } from '@/hooks/tier-probe'
 import { BranchLeadReadProvider, type BranchLeadReads } from '@/hooks/use-branch-lead'
 import type { StorySettingsSessionPatch } from '@/lib/actions'
 import { STORY_SETTINGS_DEFAULTS, type StoryDefinition, type StorySettings } from '@/lib/db'
@@ -66,6 +66,8 @@ const FRAME_STYLE = { maxWidth: 720, width: '100%' } as const
 
 /** Whether the tab shows; a cell, since a click can't reach a button under an open overlay. */
 const tabShown = externalCell(true)
+/** A run that starts under an open overlay; a cell, for the same reason. */
+const runStarted = externalCell(false)
 
 /** Stands in for the surface's back arrow, which asks the session before it leaves. */
 function LeaveButton({ onLeave }: { onLeave: () => void }) {
@@ -106,6 +108,8 @@ function Harness({
   const stored = useSyncExternalStore(cell.subscribe, cell.get)
   const [reads] = useState<BranchLeadReads>(() => ({ characters, leadlessBranches }))
   const active = useSyncExternalStore(tabShown.subscribe, tabShown.get)
+  const started = useSyncExternalStore(runStarted.subscribe, runStarted.get)
+  const held = blocked || started
   const commit = useCallback(
     async (patch: StorySettingsSessionPatch) => {
       await onCommit(patch)
@@ -125,7 +129,7 @@ function Harness({
       definition: { ...before.definition, setting: 'The harbour is drained.' },
     })
   }
-  const disabledReason = blocked ? IN_FLIGHT : undefined
+  const disabledReason = held ? IN_FLIGHT : undefined
   return (
     <BranchLeadReadProvider value={reads}>
       <View className="gap-4 rounded-md bg-bg-base p-4" style={FRAME_STYLE}>
@@ -139,11 +143,11 @@ function Harness({
             storyStatus={storyStatus}
             hasTurns={hasTurns}
             active={active}
-            disabled={blocked}
+            disabled={held}
             disabledReason={disabledReason}
           />
-          <StorySettingsSaveBar enabled blocked={blocked} disabledReason={disabledReason} />
-          <StorySettingsDialogs blocked={blocked} disabledReason={disabledReason} />
+          <StorySettingsSaveBar enabled blocked={held} disabledReason={disabledReason} />
+          <StorySettingsDialogs blocked={held} disabledReason={disabledReason} />
           <LeaveButton onLeave={onLeave} />
           <Button variant="secondary" size="sm" onPress={saveElsewhere}>
             <Text>Save setting elsewhere</Text>
@@ -167,6 +171,10 @@ const COPY = {
   suggestions: t('storySettings:generation.suggestions'),
   aidsMenu: t('storySettings:generation.menu'),
   reset: t('storySettings:generation.reset'),
+  browse: {
+    genre: t('wizard:world.browseGenrePresets'),
+    tone: t('wizard:world.browseTonePresets'),
+  },
 }
 // Written out: what the user reads is what these plays are about.
 const LEAD_REQUIRED_ON_TAB =
@@ -192,6 +200,7 @@ const meta: Meta<typeof Harness> = {
     appSettingsStore.__reset()
     generationStore.__reset()
     tabShown.set(true)
+    runStarted.set(false)
   },
 }
 
@@ -224,6 +233,22 @@ const dialogGone = () =>
   waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument())
 const listGone = () => waitFor(() => expect(screen.queryAllByRole('option')).toHaveLength(0))
 
+const CONTENT_FIELDS = [
+  'definition-genre-label',
+  'definition-genre-body',
+  'definition-tone-label',
+  'definition-tone-body',
+]
+
+async function pickPreset(field: 'genre' | 'tone', name: string): Promise<void> {
+  await userEvent.click(screen.getByRole('button', { name: COPY.browse[field] }))
+  await userEvent.click(await screen.findByRole('option', { name: new RegExp(`^${name}`) }))
+}
+
+function proseOf(field: 'genre' | 'tone'): string {
+  return (screen.getByTestId(`definition-${field}-body`) as HTMLTextAreaElement).value
+}
+
 function expectInOrder(nodes: readonly Element[]): void {
   for (let i = 1; i < nodes.length; i++) {
     const position = nodes[i - 1].compareDocumentPosition(nodes[i])
@@ -235,6 +260,8 @@ function expectNoDefinitionFields(): void {
   expect(screen.queryByRole('radiogroup', { name: COPY.mode })).not.toBeInTheDocument()
   expect(screen.queryByRole('radiogroup', { name: COPY.narration })).not.toBeInTheDocument()
   expect(screen.queryByTestId('definition-setting')).not.toBeInTheDocument()
+  expect(screen.queryByTestId('definition-genre-label')).not.toBeInTheDocument()
+  expect(screen.queryByTestId('definition-tone-body')).not.toBeInTheDocument()
   expect(screen.queryByTestId('generation-content-notice')).not.toBeInTheDocument()
 }
 
@@ -254,6 +281,10 @@ export const ShowsBothNoticesOnAStoryWithTurns: Story = {
       leadButton(),
       screen.getByRole('radiogroup', { name: COPY.narration }),
       content,
+      screen.getByTestId('definition-genre-label'),
+      screen.getByTestId('definition-genre-body'),
+      screen.getByTestId('definition-tone-label'),
+      screen.getByTestId('definition-tone-body'),
       screen.getByTestId('definition-setting'),
       screen.getByTestId('authoring-aids-panel'),
     ])
@@ -594,6 +625,9 @@ export const ADraftStoryLocksItsDefinitionAndLead: Story = {
       expect(option.closest('[title]')).toBeNull()
     }
     expect(screen.getByTestId('definition-setting')).toHaveAttribute('readonly')
+    for (const id of CONTENT_FIELDS) expect(screen.getByTestId(id)).toHaveAttribute('readonly')
+    for (const name of [COPY.browse.genre, COPY.browse.tone])
+      expect(screen.getByRole('button', { name })).toBeDisabled()
     expect(await leadNamed('Mira')).toBeDisabled()
     expect(screen.queryByTestId('generation-content-notice')).not.toBeInTheDocument()
 
@@ -638,6 +672,14 @@ export const ARunHoldsEveryField: Story = {
       expect(option.closest('[title]')).toHaveAttribute('title', IN_FLIGHT)
     }
     expect(screen.getByTestId('definition-setting')).toHaveAttribute('readonly')
+    for (const id of CONTENT_FIELDS) expect(screen.getByTestId(id)).toHaveAttribute('readonly')
+    // An icon button a reason holds is named by it, and Authoring aids has some of its own.
+    const aids = screen.getByTestId('authoring-aids-panel')
+    const presetButtons = screen
+      .getAllByRole('button', { name: IN_FLIGHT })
+      .filter((button) => !aids.contains(button))
+    expect(presetButtons).toHaveLength(2)
+    for (const button of presetButtons) expect(button).toBeDisabled()
     expect(screen.getByRole('switch', { name: COPY.suggestions })).toHaveAttribute(
       'aria-disabled',
       'true',
@@ -686,5 +728,204 @@ export const RereadsTheLeadAsTheScreenRegainsFocus: Story = {
     expect(args.characters).toHaveBeenCalledWith('b1')
     navigation.emit('focus')
     await waitFor(() => expect(args.characters).toHaveBeenCalledTimes(2))
+  },
+}
+
+export const APresetAsksOnlyOverTypedText: Story = {
+  play: async ({ args }) => {
+    const label = await screen.findByTestId('definition-genre-label')
+    expect(label).toHaveValue('Noir')
+
+    // Over saved text, whose Discard brings it back.
+    await pickPreset('genre', 'Space opera')
+    await waitFor(() => expect(label).toHaveValue('Space opera'))
+    expect(proseOf('genre')).toMatch(/^This is space opera\./)
+
+    // Over another preset's own text.
+    await pickPreset('genre', 'Epic fantasy')
+    await waitFor(() => expect(label).toHaveValue('Epic fantasy'))
+    expect(proseOf('genre')).toMatch(/^This is epic fantasy\./)
+
+    // Over typed text, which nothing could bring back.
+    await userEvent.type(label, ' of mine')
+    await pickPreset('genre', 'Cozy fantasy')
+    const asked = await screen.findByRole('alertdialog')
+    expect(asked).toHaveTextContent('Replace genre with "Cozy fantasy"?')
+    await userEvent.click(within(asked).getByRole('button', { name: 'Cancel' }))
+    await dialogGone()
+    expect(label).toHaveValue('Epic fantasy of mine')
+    expect(proseOf('genre')).toMatch(/^This is epic fantasy\./)
+
+    await pickPreset('genre', 'Cozy fantasy')
+    await screen.findByRole('alertdialog')
+    await userEvent.click(screen.getByTestId('confirm-replace-preset'))
+    await dialogGone()
+    expect(label).toHaveValue('Cozy fantasy')
+    expect(proseOf('genre')).toMatch(/^This is cozy fantasy\./)
+
+    // Over a blank field.
+    await userEvent.clear(label)
+    await userEvent.clear(screen.getByTestId('definition-genre-body'))
+    await pickPreset('genre', 'Noir')
+    await waitFor(() => expect(label).toHaveValue('Noir'))
+    expect(proseOf('genre')).toMatch(/^This is noir\./)
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+    expect(args.onCommit).not.toHaveBeenCalled()
+  },
+}
+
+export const ATonePresetSavesToneAlone: Story = {
+  play: async ({ args }) => {
+    const label = await screen.findByTestId('definition-tone-label')
+    await pickPreset('tone', 'Warm and hopeful')
+    await waitFor(() => expect(label).toHaveValue('Warm and hopeful'))
+    // Over an unsaved preset of tone's own catalog.
+    await pickPreset('tone', 'Wry and irreverent')
+    await waitFor(() => expect(label).toHaveValue('Wry and irreverent'))
+    expect(screen.getByTestId('definition-genre-label')).toHaveValue('Noir')
+    expect(proseOf('genre')).toBe('Rain, debt, and bad options.')
+
+    const bar = await saveBar()
+    expect(bar).toHaveTextContent('1 unsaved change — tone')
+    await userEvent.click(saveButton(bar))
+    await waitFor(() =>
+      expect(args.onCommit).toHaveBeenCalledWith({
+        definition: {
+          tone: {
+            label: 'Wry and irreverent',
+            promptBody: expect.stringMatching(/^Write with wry, irreverent humor/),
+          },
+        },
+      }),
+    )
+    await sessionClean()
+    // The story has turns, but content isn't flagged.
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+
+    await userEvent.type(screen.getByTestId('definition-tone-body'), ' Mine.')
+    await pickPreset('tone', 'Warm and hopeful')
+    expect(await screen.findByRole('alertdialog')).toHaveTextContent(
+      'Replace tone with "Warm and hopeful"?',
+    )
+  },
+}
+
+export const ARunStartedUnderTheConfirmHoldsReplace: Story = {
+  play: async () => {
+    const label = await screen.findByTestId('definition-genre-label')
+    await userEvent.type(label, ' of mine')
+    await pickPreset('genre', 'Cozy fantasy')
+    const asked = await screen.findByRole('alertdialog')
+    const replace = screen.getByTestId('confirm-replace-preset')
+    expect(replace).toBeEnabled()
+
+    runStarted.set(true)
+    await waitFor(() => expect(replace).toBeDisabled())
+    expect(replace.closest('[title]')).toHaveAttribute('title', IN_FLIGHT)
+    await userEvent.click(within(asked).getByRole('button', { name: 'Cancel' }))
+    await dialogGone()
+    expect(label).toHaveValue('Noir of mine')
+  },
+}
+
+let landSave = () => {}
+
+export const KeepsWhatIsTypedWhileASaveIsOut: Story = {
+  args: {
+    onCommit: fn(
+      () =>
+        new Promise<void>((resolve) => {
+          landSave = resolve
+        }),
+    ),
+  },
+  play: async ({ args }) => {
+    const label = await screen.findByTestId('definition-genre-label')
+    await userEvent.type(label, ' blues')
+    const bar = await saveBar()
+    await userEvent.click(saveButton(bar))
+    await waitFor(() => expect(args.onCommit).toHaveBeenCalledTimes(1))
+    await userEvent.type(label, ', again')
+    expect(saveButton(bar)).toBeDisabled()
+
+    landSave()
+    await waitFor(() => expect(saveButton(bar)).toBeEnabled())
+    expect(label).toHaveValue('Noir blues, again')
+    expect(bar).toHaveTextContent('1 unsaved change — genre')
+
+    await userEvent.click(saveButton(bar))
+    await waitFor(() => expect(args.onCommit).toHaveBeenCalledTimes(2))
+    expect(args.onCommit).toHaveBeenNthCalledWith(1, {
+      definition: { genre: { label: 'Noir blues', promptBody: 'Rain, debt, and bad options.' } },
+    })
+    expect(args.onCommit).toHaveBeenNthCalledWith(2, {
+      definition: {
+        genre: { label: 'Noir blues, again', promptBody: 'Rain, debt, and bad options.' },
+      },
+    })
+    landSave()
+    await sessionClean()
+    expect(label).toHaveValue('Noir blues, again')
+  },
+}
+
+export const ClosesThePresetsAndTheirConfirmWithTheTab: Story = {
+  play: async () => {
+    const label = await screen.findByTestId('definition-genre-label')
+    for (const field of ['genre', 'tone'] as const) {
+      await userEvent.click(screen.getByRole('button', { name: COPY.browse[field] }))
+      await screen.findAllByRole('option')
+      tabShown.set(false)
+      await listGone()
+      tabShown.set(true)
+      await waitFor(() =>
+        expect(screen.getByRole('button', { name: COPY.browse[field] })).toBeEnabled(),
+      )
+      expect(screen.queryAllByRole('option')).toHaveLength(0)
+    }
+
+    await userEvent.type(label, ' of mine')
+    await pickPreset('genre', 'Cozy fantasy')
+    await screen.findByRole('alertdialog')
+    tabShown.set(false)
+    await dialogGone()
+    tabShown.set(true)
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: COPY.browse.genre })).toBeEnabled(),
+    )
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+    expect(label).toHaveValue('Noir of mine')
+  },
+}
+
+const boxOf = (element: HTMLElement) => element.getBoundingClientRect()
+
+export const ThePresetButtonSitsBesideTheLabel: Story = {
+  play: async () => {
+    await waitForTier('desktop')
+    await waitFor(() => {
+      const label = boxOf(screen.getByTestId('definition-genre-label'))
+      const button = boxOf(screen.getByRole('button', { name: COPY.browse.genre }))
+      expect(label.left).toBeGreaterThanOrEqual(button.right)
+      expect(label.top).toBeLessThan(button.bottom)
+    })
+  },
+}
+
+export const ThePresetButtonStacksOverTheLabelOnAPhone: Story = {
+  globals: { viewport: { value: 'phone390' } },
+  play: async () => {
+    await waitForTier('phone')
+    for (const field of ['genre', 'tone'] as const) {
+      await waitFor(() => {
+        const label = boxOf(screen.getByTestId(`definition-${field}-label`))
+        const button = boxOf(screen.getByRole('button', { name: COPY.browse[field] }))
+        expect(label.top).toBeGreaterThanOrEqual(button.bottom)
+        // Shrunk from its basis to the column, as wide as the prose under it.
+        const prose = boxOf(screen.getByTestId(`definition-${field}-body`))
+        expect(label.width).toBeCloseTo(prose.width, 0)
+        expect(label.right).toBeLessThanOrEqual(window.innerWidth)
+      })
+    }
   },
 }
