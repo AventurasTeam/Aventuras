@@ -213,6 +213,7 @@ function DefinitionSections({
           label={t('storySettings:generation.mode')}
           values={STORY_MODES}
           labelOf={(mode) => t(`storySettings:generation.modeOption.${mode}`)}
+          descriptionOf={(mode) => t(`wizard:frame.mode.${mode}.description`)}
           value={draft.mode}
           onChange={(mode) => edit(() => ({ mode }))}
           disabled={fieldsDisabled}
@@ -232,6 +233,7 @@ function DefinitionSections({
           label={t('storySettings:generation.narration')}
           values={NARRATIONS}
           labelOf={(narration) => t(`storySettings:generation.narrationOption.${narration}`)}
+          descriptionOf={(narration) => t(`wizard:frame.narration.${narration}.description`)}
           value={draft.narration}
           onChange={(narration) => edit(() => ({ narration }))}
           disabled={fieldsDisabled}
@@ -480,6 +482,7 @@ function SegmentField<T extends string>({
   label,
   values,
   labelOf,
+  descriptionOf,
   value,
   onChange,
   disabled,
@@ -488,6 +491,7 @@ function SegmentField<T extends string>({
   label: string
   values: readonly T[]
   labelOf: (value: T) => string
+  descriptionOf: (value: T) => string
   value: T
   onChange: (value: T) => void
   disabled: boolean
@@ -498,7 +502,11 @@ function SegmentField<T extends string>({
       <Select
         mode="segment"
         label={label}
-        options={values.map((option) => ({ value: option, label: labelOf(option) }))}
+        options={values.map((option) => ({
+          value: option,
+          label: labelOf(option),
+          description: descriptionOf(option),
+        }))}
         value={value}
         onValueChange={(next) => {
           const picked = values.find((option) => option === next)

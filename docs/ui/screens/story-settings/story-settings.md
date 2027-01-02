@@ -332,6 +332,11 @@ Houses four groupings, each with its own sub-section:
 
 ### Orthogonal axes
 
+Mode and narration are segments whose cells have two lines: the option,
+and under it the words
+[Wizard Step 1](../wizard/wizard.md#step-1--frame) gives the same value.
+The two screens share that copy, so a change to it changes both.
+
 - **mode** — `Adventure | Creative` segment.
 - **lead** — character picker for the lead on this branch. It writes
   when picked, outside the save: setting or unsetting is the same

@@ -110,6 +110,8 @@
   .segment > .seg { padding: 6px 14px; font-size: 12px; color: var(--ink-muted); cursor: pointer; background: var(--bg-region); }
   .segment > .seg.active { background: var(--ink); color: #fff; }
   .segment > .seg + .seg { border-left: 1px solid var(--line); }
+  .segment.two-line > .seg { text-align: center; }
+  .segment > .seg .seg-sub { display: block; margin-top: 2px; font-size: 10px; opacity: 0.75; }
   .favorite-star { font-size: 18px; color: var(--ink-faint); cursor: pointer; flex-shrink: 0; line-height: 1; margin-top: 2px; }
   .favorite-star.on { color: #d8b04a; }
   .radio-row { display: flex; flex-direction: column; gap: 10px; padding-top: 6px; }
@@ -490,12 +492,10 @@
         </div>
 
         <div class="field-row">
-          <div class="field-label">mode
-            <span class="hint">adventure = you play a character<br>creative = you direct the story</span>
-          </div>
-          <div class="segment" title="2 options &middot; segment per the Select primitive rule">
-            <span class="seg active">Adventure</span>
-            <span class="seg">Creative</span>
+          <div class="field-label">mode</div>
+          <div class="segment two-line" title="2 options &middot; segment per the Select primitive rule">
+            <span class="seg active">Adventure<span class="seg-sub">You play a character. AI runs the world.</span></span>
+            <span class="seg">Creative<span class="seg-sub">You write the prose. AI helps draft.</span></span>
           </div>
         </div>
 
@@ -510,13 +510,11 @@
         </div>
 
         <div class="field-row">
-          <div class="field-label">narration
-            <span class="hint">person the AI writes in; shapes composer mode wrapping</span>
-          </div>
-          <div class="segment" title="3 options &middot; segment per the Select primitive rule">
-            <span class="seg active">1st</span>
-            <span class="seg">2nd</span>
-            <span class="seg">3rd</span>
+          <div class="field-label">narration</div>
+          <div class="segment two-line" title="3 options &middot; segment per the Select primitive rule">
+            <span class="seg active">1st<span class="seg-sub">&ldquo;I drew&hellip;&rdquo;</span></span>
+            <span class="seg">2nd<span class="seg-sub">&ldquo;You drew&hellip;&rdquo;</span></span>
+            <span class="seg">3rd<span class="seg-sub">&ldquo;Aria drew&hellip;&rdquo;</span></span>
           </div>
         </div>
 

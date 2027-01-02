@@ -201,12 +201,13 @@ export const storySettings = {
   // Tier 3: the tab's scope. Every tab's panel stays mounted, so its visibility says which shows.
   generationPanel: (page: Page): Locator => page.getByTestId('generation-panel'),
 
-  // Each in its own group: wrap point of view's options start with `1st` and `3rd` too.
+  // Each in its own group: wrap point of view's options start with `1st` and `3rd` too. A cell's
+  // name is its label and then the wizard's line for the same value.
   modeOption: (page: Page, mode: 'adventure' | 'creative'): Locator =>
     page
       .getByRole('radiogroup', { name: knownCopy('storySettings:generation.mode'), exact: true })
       .getByRole('radio', {
-        name: knownCopy(`storySettings:generation.modeOption.${mode}`),
+        name: `${knownCopy(`storySettings:generation.modeOption.${mode}`)} ${knownCopy(`wizard:frame.mode.${mode}.description`)}`,
         exact: true,
       }),
   narrationOption: (page: Page, narration: 'first' | 'second' | 'third'): Locator =>
@@ -216,7 +217,7 @@ export const storySettings = {
         exact: true,
       })
       .getByRole('radio', {
-        name: knownCopy(`storySettings:generation.narrationOption.${narration}`),
+        name: `${knownCopy(`storySettings:generation.narrationOption.${narration}`)} ${knownCopy(`wizard:frame.narration.${narration}.description`)}`,
         exact: true,
       }),
 

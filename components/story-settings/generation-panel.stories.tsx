@@ -212,9 +212,19 @@ function segment(group: string, option: string): HTMLElement {
     name: option,
   })
 }
-const modeOption = (value: 'adventure' | 'creative') =>
-  segment(COPY.mode, value === 'adventure' ? 'Adventure' : 'Creative')
-const narrationOption = (value: '1st' | '2nd' | '3rd') => segment(COPY.narration, value)
+const MODE_LINES = {
+  adventure: ['Adventure', 'You play a character. AI runs the world.'],
+  creative: ['Creative', 'You write the prose. AI helps draft.'],
+} as const
+const NARRATION_LINES = {
+  '1st': ['1st', '"I drew…"'],
+  '2nd': ['2nd', '"You drew…"'],
+  '3rd': ['3rd', '"Aria drew…"'],
+} as const
+const modeOption = (value: keyof typeof MODE_LINES) =>
+  segment(COPY.mode, MODE_LINES[value].join(' '))
+const narrationOption = (value: keyof typeof NARRATION_LINES) =>
+  segment(COPY.narration, NARRATION_LINES[value].join(' '))
 const wrapFirst = () => segment(COPY.wrapPov, t('storySettings:generation.wrapPov.first'))
 
 const leadButton = () => screen.getByRole('button', { name: new RegExp(`^${COPY.lead}`) })
@@ -289,6 +299,21 @@ export const ShowsBothNoticesOnAStoryWithTurns: Story = {
       screen.getByTestId('authoring-aids-panel'),
     ])
     expect(screen.queryByTestId('generation-draft-notice')).not.toBeInTheDocument()
+  },
+}
+
+export const ExplainsEachModeAndNarration: Story = {
+  play: async () => {
+    const cells = [
+      ...(['adventure', 'creative'] as const).map((v) => [modeOption(v), MODE_LINES[v]] as const),
+      ...(['1st', '2nd', '3rd'] as const).map(
+        (v) => [narrationOption(v), NARRATION_LINES[v]] as const,
+      ),
+    ]
+    for (const [cell, [label, line]] of cells) {
+      expect(within(cell).getByText(label)).toBeVisible()
+      expect(within(cell).getByText(line)).toBeVisible()
+    }
   },
 }
 
@@ -1019,5 +1044,75 @@ export const ThePresetButtonStacksOverTheLabelOnAPhone: Story = {
         expect(label.right).toBeLessThanOrEqual(window.innerWidth)
       })
     }
+  },
+}
+
+/** Every axis cell holds both its lines whole, and a row's cells are level. */
+function expectAxisCellsToHoldTheirText(): void {
+  const rows = [
+    [COPY.mode, Object.values(MODE_LINES)],
+    [COPY.narration, Object.values(NARRATION_LINES)],
+  ] as const
+  for (const [name, lines] of rows) {
+    const group = screen.getByRole('radiogroup', { name })
+    const cells = within(group).getAllByRole('radio')
+    expect(cells).toHaveLength(lines.length)
+    expect(new Set(cells.map((cell) => boxOf(cell).height)).size).toBe(1)
+    expect(boxOf(group).right).toBeLessThanOrEqual(window.innerWidth)
+    // The group hides its overflow, so a cell past its edge is cut off.
+    expect(boxOf(cells[cells.length - 1]!).right).toBeLessThanOrEqual(boxOf(group).right)
+    for (const [i, pair] of lines.entries()) {
+      const cell = cells[i]!
+      expect(cell.scrollWidth).toBeLessThanOrEqual(cell.clientWidth)
+      const outer = boxOf(cell)
+      for (const line of pair) {
+        const text = within(cell).getByText(line)
+        expect(text.scrollWidth).toBeLessThanOrEqual(text.clientWidth)
+        const inner = boxOf(text)
+        expect(inner.left).toBeGreaterThanOrEqual(outer.left)
+        expect(inner.right).toBeLessThanOrEqual(outer.right)
+        expect(inner.top).toBeGreaterThanOrEqual(outer.top)
+        expect(inner.bottom).toBeLessThanOrEqual(outer.bottom)
+      }
+    }
+  }
+}
+
+const PHONE_360 = { viewport: { value: 'phone360' } }
+
+export const TheAxesFitA360PxPhone: Story = {
+  globals: PHONE_360,
+  play: async () => {
+    await waitForTier('phone')
+    await waitFor(expectAxisCellsToHoldTheirText)
+  },
+}
+
+// Stands in for Android's font size setting, which enlarges text and its line and nothing else:
+// RN Web draws no text larger, whatever `fontScale` reads.
+function enlargeText(scale: number): void {
+  const drawn = Array.from(document.body.querySelectorAll<HTMLElement>('*'))
+    .filter((node) =>
+      Array.from(node.childNodes).some((child) => child.nodeType === Node.TEXT_NODE),
+    )
+    .map((node) => {
+      const { fontSize, lineHeight } = getComputedStyle(node)
+      return { node, fontSize: parseFloat(fontSize), lineHeight: parseFloat(lineHeight) }
+    })
+  for (const { node, fontSize, lineHeight } of drawn) {
+    node.style.fontSize = `${fontSize * scale}px`
+    if (!Number.isNaN(lineHeight)) node.style.lineHeight = `${lineHeight * scale}px`
+  }
+}
+
+export const TheAxesFitAPhoneAtLargeFont: Story = {
+  globals: PHONE_360,
+  play: async () => {
+    await waitForTier('phone')
+    await leadRead()
+    enlargeText(1.3)
+    const line = within(modeOption('adventure')).getByText(MODE_LINES.adventure[1])
+    expect(getComputedStyle(line).fontSize).toBe('15.6px')
+    await waitFor(expectAxisCellsToHoldTheirText)
   },
 }
