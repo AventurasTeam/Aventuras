@@ -1,6 +1,6 @@
 import type { Locator, Page } from '@playwright/test'
 
-import { t } from '../harness/i18n'
+import { knownCopy, t } from '../harness/i18n'
 
 // ScreenShell's chrome (components/shells/screen-shell.tsx) and the app Actions menu it opens:
 // shared by the screens on the shell, App Settings and the hub too, so no surface file owns them.
@@ -32,6 +32,17 @@ export const chrome = {
     page.getByRole('option', { name: t('chrome.goTo.openChapterTimeline'), exact: true }),
   goToStorySettingsRow: (page: Page): Locator =>
     page.getByRole('option', { name: t('chrome.goTo.openStorySettings'), exact: true }),
+
+  // `STORY TOOLS`' lead row, absent until the story's branch is read and on one with no character.
+  setLeadRow: (page: Page): Locator =>
+    page.getByRole('option', { name: knownCopy('chrome.storyTools.setLead'), exact: true }),
+
+  // The picker it opens, mounted at the app's root (components/entity/lead-picker-host.tsx).
+  leadPicker: (page: Page): Locator =>
+    page.getByRole('dialog', { name: knownCopy('world:lead.pickerTitle'), exact: true }),
+  // Not exact: a row's name also carries its kind icon's label.
+  leadPickerOption: (page: Page, name: string): Locator =>
+    chrome.leadPicker(page).getByRole('option', { name }),
 
   // `APP`'s App Settings row, absent on App Settings itself.
   openAppSettingsRow: (page: Page): Locator =>
