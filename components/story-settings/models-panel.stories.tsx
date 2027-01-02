@@ -1341,6 +1341,7 @@ const RECORDING_PANE: SettingsPaneScroll = {
     scrolled.push(node)
     node.scrollIntoView({ block: 'center', behavior: 'instant' })
   },
+  onUserAct: () => {},
 }
 
 const resetLandings = () => {

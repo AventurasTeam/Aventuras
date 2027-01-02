@@ -14,13 +14,15 @@ const KEEP = { id: 'chap_3', sequenceNumber: 3, tokenCount: 840 }
 function setup() {
   const lore: { model: string | null } = { model: 'gemma-4-26b' }
   const start = vi.fn<Start>(async () => {})
-  const { result, rerender } = renderHook(
+  const { result, rerender, unmount } = renderHook(
     ({ active }: { active: boolean }) =>
       useChapterRegenerateConfirm({ active, modelOf: () => lore.model, start }),
     { initialProps: { active: true } },
   )
-  return { result, rerender, start, lore }
+  return { result, rerender, unmount, start, lore }
 }
+
+type Setup = ReturnType<typeof setup>
 
 beforeEach(() => {
   chapterOverlaysStore.__reset()
@@ -110,6 +112,20 @@ describe('useChapterRegenerateConfirm: opening and closing', () => {
 
     act(() => chapterOverlaysStore.closeReviewWindow())
     expect(result.current.target).toBeNull()
+  })
+
+  it.each([
+    ['a dismiss', ({ result }: Setup) => act(() => result.current.dismiss())],
+    ['a confirm', ({ result }: Setup) => act(() => result.current.confirm())],
+    ['an unmount', ({ unmount }: Setup) => unmount()],
+  ])('leaves nothing held in the overlays store after %s', (_name, end) => {
+    const host = setup()
+    act(() => host.result.current.open(TRAIL))
+    expect(chapterOverlaysStore.getState().cardConfirm).not.toBeNull()
+
+    end(host)
+
+    expect(chapterOverlaysStore.getState().cardConfirm).toBeNull()
   })
 })
 

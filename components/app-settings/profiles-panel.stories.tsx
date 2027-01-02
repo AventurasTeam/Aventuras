@@ -4,6 +4,7 @@ import { ScrollView, View } from 'react-native'
 import { expect, fireEvent, fn, screen, userEvent, waitFor, within } from 'storybook/test'
 
 import {
+  hearWebUser,
   SettingsPaneScrollContext,
   type SettingsPaneScroll,
 } from '@/components/shells/settings-pane-scroll'
@@ -137,6 +138,7 @@ const RECORDING_PANE: SettingsPaneScroll = {
     scrolled.push(node)
     node.scrollIntoView({ block: 'center', behavior: 'instant' })
   },
+  onUserAct: hearWebUser,
 }
 
 type LinkButton = { label: string; link: SettingsLink }
@@ -1188,6 +1190,34 @@ export const NewProfileWritesOnce: Story = {
     // Revealed as a landing is: the pane scrolled to the card, its picker shown and unset.
     await expectScrolledTo(`profile-anchor-${NEW_ID}`)
     expect(within(card).getByRole('button', { name: 'No model selected' })).toBeVisible()
+  },
+}
+
+/** The user scrolls on while the new card has still to show: it opens, and the pane stays put. */
+export const ScrollingOnEndsAReveal: Story = {
+  beforeEach: [resetWrites, seed()],
+  render: () => <PanelHost writers={{ createProfile: async () => NEW_ID }} />,
+  play: async () => {
+    await waitForTier('desktop', WAIT)
+    await userEvent.click(await screen.findByRole('button', { name: 'New profile' }, WAIT))
+    const dialog = await screen.findByRole('dialog', { name: 'New agent profile' }, WAIT)
+    await userEvent.type(within(dialog).getByRole('textbox', { name: 'Name' }), 'Scout')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Create' }))
+    await waitFor(
+      () => expect(screen.queryByRole('dialog', { name: 'New agent profile' })).toBeNull(),
+      WAIT,
+    )
+    await twoFrames()
+
+    fireEvent.wheel(document.body)
+    await restoreWith((current) => ({
+      ...current,
+      profiles: [...current.profiles, { id: NEW_ID, kind: 'agent', name: 'Scout' }],
+    }))
+
+    await expectOpen(await screen.findByTestId(`profile-card-${NEW_ID}`, {}, WAIT))
+    await twoFrames()
+    expect(scrolled).toEqual([])
   },
 }
 

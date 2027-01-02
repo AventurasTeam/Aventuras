@@ -244,7 +244,7 @@ function CardHarness({
             {...props}
             provider={provider}
             draft={draft}
-            onDraftChange={setDraft}
+            onDraftChange={(change) => setDraft((current) => ({ ...current, ...change }))}
             batchLimitDraft={batchLimitDraft}
             onBatchLimitDraftChange={setBatchLimitDraft}
             focusNameRequest={focusNameRequest}

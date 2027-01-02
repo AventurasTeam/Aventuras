@@ -1,6 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef } from 'react'
 
-import { chapterOverlaysStore, type StoreChapter } from '@/lib/stores'
+import type { StoreChapter } from '@/lib/stores'
+
+import { useCardConfirm } from './use-card-confirm'
 
 export type ChapterRegenerateConfirmTarget = {
   chapterId: string
@@ -27,42 +29,35 @@ export function useChapterRegenerateConfirm({
   dismiss: () => void
   confirm: () => void
 } {
-  const [target, setTargetState] = useState<ChapterRegenerateConfirmTarget | null>(null)
-  // Written with the state: a second press before the next render must find nothing to start.
-  const held = useRef<ChapterRegenerateConfirmTarget | null>(null)
-  const setTarget = useCallback((next: ChapterRegenerateConfirmTarget | null) => {
-    held.current = next
-    setTargetState(next)
-  }, [])
-  const reviewOpen = chapterOverlaysStore.useOverlays((s) => s.review != null)
+  const { target, press, show, close } = useCardConfirm<ChapterRegenerateConfirmTarget>({ active })
   const latest = useRef({ modelOf, start })
   useEffect(() => {
     latest.current = { modelOf, start }
   })
 
   const open = useCallback(
-    (row: Pick<StoreChapter, 'id' | 'sequenceNumber' | 'tokenCount'>) =>
-      setTarget({
-        chapterId: row.id,
-        chapterNumber: row.sequenceNumber,
-        tokens: row.tokenCount,
-        model: latest.current.modelOf(),
-      }),
-    [setTarget],
+    (row: Pick<StoreChapter, 'id' | 'sequenceNumber' | 'tokenCount'>) => {
+      const claim = press()
+      if (claim == null) return
+      show({
+        claim,
+        target: {
+          chapterId: row.id,
+          chapterNumber: row.sequenceNumber,
+          tokens: row.tokenCount,
+          model: latest.current.modelOf(),
+        },
+      })
+    },
+    [press, show],
   )
-  const dismiss = useCallback(() => setTarget(null), [setTarget])
+  const dismiss = useCallback(() => void close(), [close])
   const confirm = useCallback(() => {
-    if (held.current == null) return
-    const { chapterId, chapterNumber } = held.current
-    setTarget(null)
+    // A second press before the next render finds the confirm closed, and nothing to start.
+    if (target == null || !close()) return
+    const { chapterId, chapterNumber } = target
     void latest.current.start({ chapterId, chapterNumber })
-  }, [setTarget])
-
-  // Under a pushed screen or the review window it would stay held and reappear on return. On
-  // `target` too: a guard's Save can open it after focus went.
-  useEffect(() => {
-    if (target != null && (!active || reviewOpen)) dismiss()
-  }, [target, active, reviewOpen, dismiss])
+  }, [target, close])
 
   return { target, open, dismiss, confirm }
 }

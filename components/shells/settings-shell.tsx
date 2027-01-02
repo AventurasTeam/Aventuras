@@ -1,13 +1,6 @@
 import { ChevronRight } from 'lucide-react-native'
-import { useMemo, useRef, type ReactElement, type ReactNode } from 'react'
-import {
-  Platform,
-  Pressable,
-  ScrollView,
-  View,
-  type NativeScrollEvent,
-  type NativeSyntheticEvent,
-} from 'react-native'
+import type { ReactElement, ReactNode } from 'react'
+import { Platform, Pressable, ScrollView, View } from 'react-native'
 
 import { MasterDetailLayout } from '@/components/shells/master-detail-layout'
 import { Icon } from '@/components/ui/icon'
@@ -16,11 +9,7 @@ import { Text } from '@/components/ui/text'
 import { useTier } from '@/hooks/use-tier'
 import { cn } from '@/lib/utils'
 
-import {
-  centredPaneOffset,
-  SettingsPaneScrollContext,
-  type SettingsPaneScroll,
-} from './settings-pane-scroll'
+import { SettingsPaneScrollContext, useSettingsPane } from './settings-pane-scroll'
 
 const SETTINGS_RAIL_WIDTH = 240
 
@@ -124,35 +113,8 @@ export function SettingsShell<TId extends string, TPanelData>({
 
 /** A tab's scroller, with the handle a panel's landing scrolls a row into view through. */
 function PaneScroller({ children }: { children: ReactNode }) {
-  const scrollRef = useRef<ScrollView>(null)
-  const offset = useRef(0)
-  const paneScroll = useMemo<SettingsPaneScroll>(
-    () => ({
-      scrollIntoView: (view) => {
-        if (Platform.OS === 'web') {
-          ;(view as unknown as Element).scrollIntoView({ block: 'center', behavior: 'instant' })
-          return
-        }
-        // Window coordinates hold every scroller's offset, a nested list's included.
-        const pane = scrollRef.current?.getNativeScrollRef()
-        if (pane == null) return
-        pane.measureInWindow((_paneX, paneY, _paneWidth, paneHeight) => {
-          view.measureInWindow((_x, y, _width, height) => {
-            const target = centredPaneOffset(
-              offset.current,
-              { y: paneY, height: paneHeight },
-              { y, height },
-            )
-            scrollRef.current?.scrollTo({ y: target, animated: false })
-          })
-        })
-      },
-    }),
-    [],
-  )
-  const trackOffset = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
-    offset.current = event.nativeEvent.contentOffset.y
-  }
+  // Taken apart: the compiler reads a property of an object that holds a ref as a ref read.
+  const { paneScroll, scrollRef, onScroll, onTouchStart } = useSettingsPane()
   return (
     <SettingsPaneScrollContext.Provider value={paneScroll}>
       <ScrollView
@@ -160,7 +122,8 @@ function PaneScroller({ children }: { children: ReactNode }) {
         className="flex-1"
         contentContainerClassName="gap-4 p-4"
         keyboardShouldPersistTaps="handled"
-        onScroll={Platform.OS === 'web' ? undefined : trackOffset}
+        onScroll={onScroll}
+        onTouchStart={onTouchStart}
         scrollEventThrottle={16}
       >
         {children}

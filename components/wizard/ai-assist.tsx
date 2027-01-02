@@ -159,8 +159,8 @@ export function AiAssist<T, P = unknown>(props: AiAssistProps<T, P>) {
   const isPhone = tier === 'phone'
   // Inside the phone Sheet a plain ScrollView's touches lose to its pan gesture, so
   // rows past the fold are unreachable; the Sheet's scroll component registers with
-  // that gesture system. NativeWind drops className on gorhom's, so every class stays
-  // on the wrapping View.
+  // that gesture system. On web NativeWind drops className on gorhom's, so every class
+  // stays on the wrapping View.
   const Scroller = ContextScrollView
 
   const [assist, setAssist] = useState<AssistState<T>>({ kind: 'idle' })

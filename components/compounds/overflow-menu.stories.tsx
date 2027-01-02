@@ -1,11 +1,14 @@
 import type { Meta, StoryObj } from '@storybook/react-native-web-vite'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { View } from 'react-native'
 import { expect, fireEvent, fn, screen, userEvent, waitFor } from 'storybook/test'
 
+import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
+import { Text } from '@/components/ui/text'
 
 import { OverflowMenu, type OverflowMenuEntry } from './overflow-menu'
+import { UnsavedChangesDialog } from './unsaved-changes-dialog'
 
 const ENTRIES: OverflowMenuEntry[] = [
   {
@@ -233,7 +236,6 @@ export const ReopeningCancelsPendingEntryPhone: Story = {
   },
 }
 
-/** The Popover has no stacking to wait out: the same entry runs at once there. */
 /** Phone: a second press before the closing Sheet's inert re-render still runs the entry once. */
 export const SecondPressOnClosingSheetRunsOncePhone: Story = {
   globals: { viewport: { value: 'mobile1' } },
@@ -251,6 +253,7 @@ export const SecondPressOnClosingSheetRunsOncePhone: Story = {
   },
 }
 
+/** The Popover has no stacking to wait out: the same entry runs at once there. */
 export const OpensSheetRunsAtOnceDesktop: Story = {
   args: { entries: OPENS_SHEET_ENTRIES.map((entry) => ({ ...entry, onPress: fn() })) },
   play: async ({ args }) => {
@@ -299,6 +302,113 @@ export const DialogFromThePhoneSheetReturnsToItsTrigger: Story = {
       expect(screen.queryByRole('dialog', { name: 'Delete this row?' })).toBeNull(),
     )
     await waitFor(() => expect(trigger).toHaveFocus())
+  },
+}
+
+/**
+ * A dirty row's `Delete…`: the first dialog's `Save` closes it and opens the confirm at once. The
+ * plain `Dialog` names where its focus goes, and mounts only while open, as the confirms do.
+ */
+function MenuOpensDialogBeforeConfirm({ first }: { first: 'unsaved-changes' | 'dialog' }) {
+  const [step, setStep] = useState<'first' | 'confirm' | null>(null)
+  const nextRow = useRef<View>(null)
+  const close = () => setStep(null)
+  return (
+    <>
+      <OverflowMenu
+        label="More actions"
+        entries={[
+          {
+            key: 'delete',
+            label: 'Delete…',
+            destructive: true,
+            onPress: () => setStep('first'),
+          },
+        ]}
+      />
+      {first === 'unsaved-changes' ? (
+        <UnsavedChangesDialog
+          open={step === 'first'}
+          onSave={() => setStep('confirm')}
+          onDiscard={() => setStep('confirm')}
+          onCancel={close}
+        />
+      ) : (
+        <>
+          <Button ref={nextRow}>
+            <Text>Next row</Text>
+          </Button>
+          {step === 'first' ? (
+            <Dialog open onOpenChange={close}>
+              <DialogContent returnFocusTo={nextRow}>
+                <DialogTitle>Save first?</DialogTitle>
+                <Button onPress={() => setStep('confirm')}>
+                  <Text>Save</Text>
+                </Button>
+              </DialogContent>
+            </Dialog>
+          ) : null}
+        </>
+      )}
+      <Dialog open={step === 'confirm'} onOpenChange={close}>
+        <DialogContent>
+          <DialogTitle>Delete this row?</DialogTitle>
+        </DialogContent>
+      </Dialog>
+    </>
+  )
+}
+
+async function cancelTheConfirmAfterSaving() {
+  const trigger = screen.getByRole('button', { name: 'More actions' })
+  await userEvent.click(trigger)
+  const entry = await waitFor(() => screen.getByRole('menuitem', { name: 'Delete…' }))
+  await waitFor(() => expect(entry).toBeVisible())
+  await userEvent.click(entry)
+  const save = await screen.findByRole('button', { name: 'Save' })
+  // Out of the DOM, not only hidden by the dialog: on phone the menu's Sheet has ended its exit.
+  await waitFor(() => expect(entry).not.toBeInTheDocument(), { timeout: 5000 })
+  // A person reads the dialog for longer than the menu's own hand-off lasts.
+  const now = Date.now
+  Date.now = () => now() + 5000
+  try {
+    await userEvent.click(save)
+  } finally {
+    Date.now = now
+  }
+  const confirm = await screen.findByRole('dialog', { name: 'Delete this row?' })
+  await waitFor(() => expect(confirm.contains(document.activeElement)).toBe(true))
+  await userEvent.keyboard('{Escape}')
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Delete this row?' })).toBeNull())
+  return trigger
+}
+
+/** overlays.md → Close focus: the dialog between them hands off the `⋯` it would have returned to. */
+export const ConfirmAfterTheLeaveDialogReturnsToTheTriggerPhone: Story = {
+  globals: { viewport: { value: 'mobile1' } },
+  render: () => <MenuOpensDialogBeforeConfirm first="unsaved-changes" />,
+  play: async () => {
+    await waitFor(() => expect(screen.queryByTitle('More actions')).toBeNull())
+    const trigger = await cancelTheConfirmAfterSaving()
+    await waitFor(() => expect(trigger).toHaveFocus())
+  },
+}
+
+/** The same from the desktop Popover. */
+export const ConfirmAfterTheLeaveDialogReturnsToTheTriggerDesktop: Story = {
+  render: () => <MenuOpensDialogBeforeConfirm first="unsaved-changes" />,
+  play: async () => {
+    const trigger = await cancelTheConfirmAfterSaving()
+    await waitFor(() => expect(trigger).toHaveFocus())
+  },
+}
+
+/** What the dialog between them named comes first, as it would have for that dialog. */
+export const ConfirmAfterADialogReturnsToWhatItNamed: Story = {
+  render: () => <MenuOpensDialogBeforeConfirm first="dialog" />,
+  play: async () => {
+    await cancelTheConfirmAfterSaving()
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Next row' })).toHaveFocus())
   },
 }
 

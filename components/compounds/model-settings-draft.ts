@@ -11,6 +11,9 @@ export type ModelSettingsDraft = {
   customJsonText: string
 }
 
+/** A field of the draft; `customJson` is its text. */
+export type ModelSettingsDraftField = 'model' | keyof ModelSettings
+
 type BoundedField = 'temperature' | 'maxOutput' | 'timeout'
 
 export type DraftInvalidReason =

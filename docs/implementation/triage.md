@@ -61,48 +61,15 @@ slice-planning gate forces its resolution before that slice is planned.
   app at Slice 7c.7's review (2027-01-01). **Settled by** the banner naming
   the story when it isn't the screen's, and the gate naming the run.
 
-- **A new toast lands under the older ones.** On the Chapter Timeline edit
-  a closed chapter's title, then press `Regenerate summary`, `Save` and
-  `Regenerate`: the run's toast lands under `Chapter saved`.
-  [`toast.md → Queue`](../ui/patterns/toast.md#queue) has the newest on
-  top; `Toaster` (`components/ui/toast.tsx`) draws the queue oldest first.
-  Seen at Slice 7c.7's smoke (2027-01-01). **Settled by** drawing it the
-  other way round.
-
-- **Two confirms can open on the Chapter Timeline at once.** On the latest
-  chapter's card press `Delete…` and, before its confirm shows,
-  `Regenerate summary` or `Re-run close…`; or `Re-run close…` and then
-  `Regenerate summary`. `Delete…` and `Re-run close…` read a preview before
-  they open, and nothing drops that read. It takes two presses inside one
-  database read, and nothing is written without a confirm. Once the delete
-  is confirmed, the regenerate confirm stays open for the deleted chapter,
-  and `Regenerate` there starts a run that fails (`chapter … not found`)
-  and writes nothing. Both reproduced at Slice 7c.7's reviews
-  (2027-01-01); the pair without the regeneration is older. **Settled by**
-  one owner of the card's confirm.
-
-- **On a phone, focus is lost after a dirty card's confirm is cancelled.**
-  At phone width edit a closed chapter's title, then press `⋯`,
-  `Regenerate summary`, `Save` and `Cancel`: focus is on the page, not on
-  the `⋯` button, where
-  [`overlays.md → Close focus`](../ui/patterns/overlays.md#close-focus)
-  wants it. From a clean card it does return there. Read once in the
-  desktop app at 390 px at Slice 7c.7's smoke (2027-01-01); `Delete…` goes
-  the same way by reading. **Settled by** handing the leave dialog's opener
-  on to what opens after it.
-
-- **Four controls in the reader disable without a reason.** A Send drops a
-  system entry before its run starts, so the four don't show under one
-  run. Send a turn: the suggestion strip's ⟳ is disabled with no tooltip,
-  and so is the `Retry` in the strip of a refresh that failed before it.
-  With a system entry on screen that has a fix button, start a run that
-  keeps the entry, such as a summary regeneration or a suggestion refresh:
-  its `Dismiss` and its fix button are disabled with no tooltip either.
+- **The suggestion strip's refresh controls disable without a reason.**
+  Send a turn: the strip's ⟳ is disabled with no tooltip, and so is the
+  `Retry` in the strip of a refresh that failed before it.
   [`principles.md → Affordance loci`](../ui/principles.md#affordance-loci)
   gives every control the gate covers the run's. `Send`, the entry actions
-  and a system entry's `Retry` have it. `Dismiss` was read from the page
-  under a summary regeneration at Slice 7c.7's smoke, the rest in the code
-  (2027-01-01). **Settled by** passing them the reason the others take.
+  and a system entry's controls have it. Found at Slice 7c.7's smoke, by
+  reading (2027-01-01). **Settled by** a `disabledReason` on the strip
+  (`components/reader/suggestion-strip.tsx`), which the route hands
+  `headReversalReason`.
 
 - **Ending a run from a banner or a pill is written out three times:**
   interrupt what is `interruptible`, else wait for the run's end with a
@@ -111,14 +78,6 @@ slice-planning gate forces its resolution before that slice is planned.
   `components/story-settings/generation-run.ts`. Found at Slice 7c.7's
   reviews (2027-01-01). **Settled by** one `cancelRun(run)` beside the two
   functions it picks from, in `lib/stores/generation/generation.ts`.
-
-- **The tests of two confirm hooks can't see a stale callback.** Drop the
-  effect that refreshes `latest` from
-  `components/chapters/use-chapter-delete-confirm.ts` or
-  `use-close-rerun-confirm.ts`: every test of theirs still passes. Found at
-  Slice 7c.7's reviews (2027-01-01). **Settled by** a case for each that
-  passes changed callbacks through a rerender, as
-  `use-chapter-regenerate-confirm.test.tsx` has one.
 
 - **The embedding upgrade prompt's `Upgrade` stacks two dialogs over an
   unsaved Story Settings tab.** Steps, with an installed app default
@@ -147,26 +106,19 @@ info`; edit the title before the "newer model" prompt comes up; press
   the route's `isFocused` half of `advancedShown`). **Settled by** both
   walks, the first best with the entry above.
 - **After a Story Settings save whose re-read failed, the leave dialog can
-  hold a leave with nothing unsaved.** Steps, on Memory: save one knob;
-  while the save is out, change another and put it back, then press a tab;
-  the stories' re-read fails. The tab shows the saved values and reads
-  clean, yet the switch waits, Save is disabled and the dialog says "This
-  screen is out of date, so the last change can't be saved from here."
-  (`common:unsavedChanges.screenStale`). Nothing is lost, and Discard goes
-  on. The session core keeps such a leave because App Settings' screen
-  can't tell
+  hold a leave with nothing unsaved.** Steps, on Generation: save the
+  suggestion count; while the save is out, type a space at the end of a
+  text it doesn't write, then press a tab; the stories' re-read fails. The
+  tab shows the saved values and reads clean, yet the switch waits, Save is
+  disabled and the dialog says "This screen is out of date, so the last
+  change can't be saved from here." (`common:unsavedChanges.screenStale`).
+  Nothing is lost, and Discard goes on. The session core keeps such a leave
+  because App Settings' screen can't tell
   ([`save-sessions.md → Navigate-away guard`](../ui/patterns/save-sessions.md#navigate-away-guard--global-intercept));
   Story Settings' can, About included since Slice 7c.1. Found at 7c.1's review
   (2027-01-01). **Settled by** the core waiting for the sections to publish
   again, as after a good save, on a surface whose save hands over what it
   wrote.
-- **The draft-only comparison of a Models row isn't pinned.**
-  `ROW_RULES.same` (`components/story-settings/models-panel.tsx`) compares
-  an edit's draft and leaves its baseline out. Comparing the whole row
-  leaves both "Follows The Story Again" plays green, since `savesSame`
-  drops the edit instead; only those two were run. Found at 7c.1's reviews
-  (2027-01-01). **Settled by** a case that tells the two apart, or the
-  simpler comparison.
 - **The `save_blocked` log's payload isn't tested for a draft refused
   before the commit.** It logs the section's id
   (`components/settings/save-session-core.tsx`), and with the payload empty
@@ -244,19 +196,6 @@ info`; edit the title before the "newer model" prompt comes up; press
   create a session; the core's own tests still run without them. Left as
   options because 7c.1 ruled out core changes. **Settled by** making both
   the core's one behaviour.
-- **A suggestion category's row doesn't fit a narrow desktop window.** At
-  390 px on web the label field is squeezed to 26 px, and the colour
-  swatches run past the card's right edge, under the delete icon.
-  `SuggestionCategoriesEditor`
-  (`components/compounds/suggestion-categories-editor.tsx`) picks its row
-  by platform (`Platform.OS !== 'web'`), not by width, so a desktop
-  window at phone width, which the app allows down to 360 px, gets the
-  wide row; a phone gets its own. Story Settings · Generation has shown it
-  since it first mounted the editor, and App Settings · Composer mounts it
-  too.
-  Seen in Storybook at Slice 7c.9's planning (2027-01-01). **Settled by**
-  choosing the row by the container's width.
-
 - **Small things beside Slice 7c.9's code.** `suggestionCount` in
   `lib/db/stories/story-config-schema.ts` has no `.int()`, so 2.5 parses.
   `fullChapterHint` in `locales/en/story-settings.json` prints its token
@@ -279,21 +218,6 @@ info`; edit the title before the "newer model" prompt comes up; press
   **Settled by** `.int()`, `{{tokens, number}}`, a level 3 heading,
   `Number.isSafeInteger`, a true comment, a save bar that keeps the list
   readable at that width, and a longer limit for the lint test.
-
-- **A space typed after a category's name can undo a saved rename, after a
-  Save whose re-read failed.** In App Settings · Composer rename Action to
-  Hit and Save; the write lands, its re-read fails, and the toast asks for
-  a restart. Instead, type a space after the Action still shown, which
-  counts as no edit, go to Memory, change a knob and Save. That re-read
-  works, and the space now reads as an unsaved edit of a hidden tab: the
-  next Save writes Action over Hit, and a dev build stops with "dirty at
-  once". `useHeldEditsCore` (`components/settings/use-held-edits.ts`)
-  drops an edit that saves the same once the stored value under it moves,
-  but not while a Save is out, and by then it has taken the moved value for
-  the one it knew. The rule came with Story Settings' panels (#1074), which
-  share the hook. Found by a random run at Slice 7c.9's review
-  (2027-01-02). **Settled by** the hook telling an edit made before the
-  Save from a value put back while it is out, which it must keep.
 
 - **Deleting a suggestion category by keyboard drops the focus.** On web,
   press Enter on a row's trash button and again on `Delete`: the button
@@ -321,24 +245,6 @@ info`; edit the title before the "newer model" prompt comes up; press
   `HeadroomWarning` (`components/story-settings/memory-headroom.tsx`).
   Found at Slice 7c.9 (2027-01-02). **Settled by** one patch check, a
   confirm both panels share, and an exported `HeadroomWarning`.
-
-- **A settings landing can scroll after the user has moved on.** Two
-  causes, neither seen in use. (1) On native `PaneScroller`'s
-  `scrollIntoView` (`components/shells/settings-shell.tsx`) measures the
-  pane and then the target, each asynchronously, and asks nobody before it
-  scrolls. A touch ends the default embedder's landing, and one in those
-  few milliseconds still gets the jump. On the slot's emulator a drag right
-  after that landing wasn't pulled back. (2) The Providers and Profiles
-  landings (`runLanding` in `components/app-settings/providers-panel.tsx`,
-  `landOnCard` in `profiles-panel.tsx`) listen for no input at all: only a
-  newer link or leaving the tab stops them. They wait for the card first,
-  so a scroll meanwhile is pulled back to the target, on web too. Story
-  Settings · Models' slot link and the Assignments row scroll through the
-  same handle. Found in review at Slice 7c.9 (2027-01-02), by reading.
-  **Settled by** one way for a landing to hear that the user moved on, as
-  `use-embedder-landing.ts` has, and its abort signal handed to
-  `scrollIntoView` and checked in both callbacks, with a native test that
-  delays the measuring.
 
 - **A content edit moves a cut-off turn to "fell back" in the piggyback
   record.** The edit removes `metadata.cutOff`

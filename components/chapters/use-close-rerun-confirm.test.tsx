@@ -213,6 +213,36 @@ describe('useCloseRerunConfirm: opening', () => {
   })
 })
 
+// The host builds these anew each render, over that render's state: a kept one reads an old one.
+describe('useCloseRerunConfirm: the latest render', () => {
+  it('reads the preview, and asks for a start in flight, through the callbacks of the latest render', async () => {
+    const reads: string[] = []
+    const { result, rerender } = renderHook(
+      ({ render, starting }: { render: string; starting: boolean }) =>
+        useCloseRerunConfirm({
+          branchId: 'br_1',
+          active: true,
+          pending: () => starting,
+          loadPreview: async () => {
+            reads.push(render)
+            return PREVIEW
+          },
+        }),
+      { initialProps: { render: 'first', starting: true } },
+    )
+
+    rerender({ render: 'second', starting: false })
+    await openOn(result)
+    rerender({ render: 'third', starting: false })
+    settleARun()
+    await waitFor(() => expect(reads).toEqual(['second', 'third']))
+
+    rerender({ render: 'fourth', starting: true })
+    settleARun()
+    expect(reads).toEqual(['second', 'third'])
+  })
+})
+
 describe('useCloseRerunConfirm: staying true', () => {
   it('re-reads the preview when a run settles under it', async () => {
     const { result, loadPreview } = setup()

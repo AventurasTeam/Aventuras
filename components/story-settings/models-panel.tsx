@@ -23,7 +23,6 @@ import { Text } from '@/components/ui/text'
 import { useTier } from '@/hooks/use-tier'
 import { modelConfigOf, STORY_OVERRIDE_TARGETS, type StoryOverrideTarget } from '@/lib/ai'
 import type { StoryAgentId, StorySettings } from '@/lib/db'
-import { deepEqual } from '@/lib/deep-equal'
 import { t } from '@/lib/i18n'
 import { appSettingsStore } from '@/lib/stores'
 import { cn } from '@/lib/utils'
@@ -76,8 +75,6 @@ function chainText(chain: ChainDescription): string {
 }
 
 const ROW_RULES: HeldEditsRules<OverrideRows> = {
-  // Not the baseline: an edit keeps the one it was made over, whoever stores its values.
-  same: (edit, stored) => deepEqual(edit?.draft, stored?.draft),
   // Custom JSON as typed can differ from the stored text and hold the same value.
   savesSame: (target, edits, stored) => savesSameRow(target, edits[target], stored[target]),
 }

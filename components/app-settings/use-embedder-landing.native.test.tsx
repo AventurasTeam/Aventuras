@@ -9,6 +9,7 @@ import { useEmbedderLanding } from './use-embedder-landing'
 const native = vi.hoisted(() => ({
   sendAccessibilityEvent: vi.fn(),
   scrollIntoView: vi.fn(),
+  acts: new Set<() => void>(),
 }))
 
 // This project resolves react-native to RN Web, so the native branch needs its platform pinned.
@@ -23,10 +24,18 @@ vi.mock('react-native', async (importOriginal) => {
     },
   }
 })
-const pane = vi.hoisted(() => ({ current: { scrollIntoView: (_view: unknown) => {} } }))
-vi.mock('@/components/shells/settings-pane-scroll', () => ({
-  useSettingsPaneScroll: () => pane.current,
+const pane = vi.hoisted(() => ({
+  scrollIntoView: native.scrollIntoView,
+  onUserAct: (act: () => void, signal: AbortSignal) => {
+    native.acts.add(act)
+    signal.addEventListener('abort', () => native.acts.delete(act))
+  },
 }))
+vi.mock('@/components/shells/settings-pane-scroll', () => ({
+  useSettingsPaneScroll: () => pane,
+}))
+
+const touch = () => act(() => [...native.acts].forEach((heard) => heard()))
 
 const HEAD = {} as View
 const NONE: SettingsLinkRequest = { seq: 0, link: { tab: null, request: null } }
@@ -37,7 +46,6 @@ const ASKED: SettingsLinkRequest = {
 
 beforeEach(() => {
   vi.useFakeTimers()
-  pane.current.scrollIntoView = native.scrollIntoView
 })
 afterEach(() => {
   cleanup()
@@ -74,7 +82,7 @@ describe('the embedder landing on native', () => {
     )
   })
 
-  it('follows growth until a touch is reported', () => {
+  it('follows growth until the pane is touched', () => {
     const landing = landed()
     const grow = () => {
       act(() => landing.current.onLayoutAbove())
@@ -83,27 +91,19 @@ describe('the embedder landing on native', () => {
     grow()
     expect(native.scrollIntoView).toHaveBeenCalledTimes(2)
 
-    act(() => landing.current.letGo())
+    touch()
     grow()
 
     expect(native.scrollIntoView).toHaveBeenCalledTimes(2)
   })
 
-  it('lands nowhere after a touch reported before the first frame', () => {
-    const landing = arrived()
+  it('lands nowhere after a touch before the first frame', () => {
+    arrived()
 
-    act(() => landing.current.letGo())
+    touch()
     act(() => vi.advanceTimersByTime(100))
 
     expect(native.scrollIntoView).not.toHaveBeenCalled()
     expect(native.sendAccessibilityEvent).not.toHaveBeenCalled()
-  })
-
-  // A device has no `document`.
-  it('reaches for no web input', () => {
-    const listen = vi.spyOn(document, 'addEventListener')
-    landed()
-
-    expect(listen.mock.calls.map(([type]) => type)).not.toContain('wheel')
   })
 })

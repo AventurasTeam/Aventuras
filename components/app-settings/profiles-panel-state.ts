@@ -4,6 +4,7 @@ import {
   settingsPatch,
   type DraftInvalidReason,
   type ModelSettingsDraft,
+  type ModelSettingsDraftField,
 } from '@/components/compounds/model-settings-draft'
 import type { ModelRef } from '@/components/compounds/provider-model-picker'
 import type { AppSettingsOp, ProfilePatch } from '@/lib/actions'
@@ -20,7 +21,15 @@ import { deepEqual } from '@/lib/deep-equal'
 
 export type ProfileCardDraft = { name: string; description: string; form: ModelSettingsDraft }
 
-export type ProfileDraftField = 'name' | 'description' | 'model' | keyof ModelSettings
+export type ProfileDraftField = 'name' | 'description' | ModelSettingsDraftField
+
+type DraftedSettings = ModelSettingsDraft['settings']
+
+/** A card's draft a field each, every one present; `customJson` is its text. */
+export type ProfileDraftFields = Pick<ProfileCardDraft, 'name' | 'description'> &
+  Pick<ModelSettingsDraft, 'model'> & {
+    [K in keyof Required<DraftedSettings>]: DraftedSettings[K] | undefined
+  } & { customJson: string }
 
 export type ProfileDraftFault =
   | { kind: 'name-empty' }
@@ -58,6 +67,57 @@ export function profileCardDraftOf(profile: ModelProfile): ProfileCardDraft {
     description: profile.description ?? '',
     form: draftOf(profile.modelRef ?? null, modelSettingsOf(profile)),
   }
+}
+
+const UNSET_SETTINGS = {
+  temperature: undefined,
+  maxOutput: undefined,
+  reasoning: undefined,
+  timeout: undefined,
+  structuredOutput: undefined,
+  closeConversation: undefined,
+  closeTools: undefined,
+} as const satisfies Record<keyof DraftedSettings, undefined>
+
+function formFieldsOf({
+  model,
+  settings,
+  customJsonText,
+}: ModelSettingsDraft): Omit<ProfileDraftFields, 'name' | 'description'> {
+  return { model, ...UNSET_SETTINGS, ...settings, customJson: customJsonText }
+}
+
+export function profileFieldsOf({ name, description, form }: ProfileCardDraft): ProfileDraftFields {
+  return { name, description, ...formFieldsOf(form) }
+}
+
+/** The one field of the card's draft that the model form's change is to. */
+export function profileFormChange(
+  form: ModelSettingsDraft,
+  field: ModelSettingsDraftField,
+): Partial<ProfileDraftFields> {
+  return { [field]: formFieldsOf(form)[field] }
+}
+
+export function profileDraftFromFields({
+  name,
+  description,
+  model,
+  customJson,
+  ...settings
+}: ProfileDraftFields): ProfileCardDraft {
+  return {
+    name,
+    description,
+    form: { model, settings: modelSettingsOf(settings), customJsonText: customJson },
+  }
+}
+
+export function profileDraftOver(
+  profile: ModelProfile,
+  edits: Readonly<Partial<ProfileDraftFields>>,
+): ProfileCardDraft {
+  return profileDraftFromFields({ ...profileFieldsOf(profileCardDraftOf(profile)), ...edits })
 }
 
 function sameModel(draft: ModelRef | null, stored: ModelRef | undefined): boolean {
@@ -178,36 +238,26 @@ export function assignmentOps(
   })
 }
 
-/** The draft less the picks `drops` names; the same object when it names none. */
-function withoutPicks(
-  draft: AssignmentsDraft,
-  drops: (agent: LiveAgentId, profileId: string) => boolean,
-): AssignmentsDraft {
-  let dropped = false
-  const kept: Partial<Record<LiveAgentId, string>> = {}
-  for (const agent of LIVE_AGENT_IDS) {
-    const profileId = draft[agent]
-    if (profileId === undefined) continue
-    if (drops(agent, profileId)) dropped = true
-    else kept[agent] = profileId
-  }
-  return dropped ? kept : draft
+/** What the rows show with nothing picked: the live agents' stored profiles. */
+export function storedAssignmentRows(stored: Readonly<Record<string, string>>): AssignmentsDraft {
+  return Object.fromEntries(
+    LIVE_AGENT_IDS.flatMap((agent) => {
+      const profileId = storedAssignment(stored, agent)
+      return profileId === null ? [] : [[agent, profileId]]
+    }),
+  )
 }
 
-/** After a delete made on the tab: rows naming the profile leave the draft and read stored again. */
+/**
+ * After a delete made on the tab: rows naming the profile leave the draft and read stored again.
+ * The same object when no row names it.
+ */
 export function assignmentsAfterDelete(
   draft: AssignmentsDraft,
   deletedProfileId: string,
 ): AssignmentsDraft {
-  return withoutPicks(draft, (_agent, profileId) => profileId === deletedProfileId)
-}
-
-/** A row picked back to its stored profile leaves the draft, so it follows the store again. */
-export function unsavedAssignments(
-  draft: AssignmentsDraft,
-  stored: Readonly<Record<string, string>>,
-): AssignmentsDraft {
-  return withoutPicks(draft, (agent, profileId) => profileId === storedAssignment(stored, agent))
+  const kept = Object.entries(draft).filter(([, profileId]) => profileId !== deletedProfileId)
+  return kept.length === Object.keys(draft).length ? draft : Object.fromEntries(kept)
 }
 
 /** A row only the unsaved draft gives the profile: the draft pick goes, and the row reads `backTo`. */

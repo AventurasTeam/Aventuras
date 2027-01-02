@@ -1,4 +1,5 @@
 import type { DraftInvalidReason } from '@/components/compounds/model-settings-draft'
+import { editsToSave } from '@/components/settings/use-held-edits'
 import type { AppSettingsOp } from '@/lib/actions'
 import type { ModelProfile, ProviderInstance } from '@/lib/db'
 import { t } from '@/lib/i18n'
@@ -7,8 +8,8 @@ import { appSettingsStore } from '@/lib/stores'
 import {
   profileDraftDirtyFields,
   profileDraftFault,
+  profileDraftOver,
   profileDraftToPatch,
-  type ProfileCardDraft,
   type ProfileDraftFault,
   type ProfileDraftField,
 } from './profiles-panel-state'
@@ -68,7 +69,8 @@ export function ProfileDraftSection({
   const providers = appSettingsStore.useAppSettings((s) => s.providers)
   const base = stored ?? held.lastSeen
   const profileId = base.id
-  const fields = held === undefined ? [] : profileDraftDirtyFields(base, held.draft)
+  const fields =
+    held === undefined ? [] : profileDraftDirtyFields(base, profileDraftOver(base, held.edits))
   useAppSettingsSection({
     id: `profile:${profileId}:card`,
     tab: 'profiles',
@@ -78,9 +80,9 @@ export function ProfileDraftSection({
     getOps: () =>
       held === undefined
         ? []
-        : opsFor(profileId, liveProfile(profileId) ?? held.lastSeen, held.draft),
-    // The commit's reload empties a store diff, so the after-commit check reads the draft.
-    getDraftSnapshot: () => held?.draft,
+        : opsFor(profileId, liveProfile(profileId) ?? held.lastSeen, held.edits),
+    // The commit's reload empties a store diff, so the after-commit check reads the edits.
+    getDraftSnapshot: () => (held === undefined ? undefined : editsToSave(held)),
     invalidReason:
       held !== undefined && fields.length > 0
         ? invalidReasonOf(stored, held, { profiles: draftedProfiles, providers })
@@ -97,9 +99,9 @@ function liveProfile(profileId: string): ModelProfile | undefined {
 function opsFor(
   profileId: string,
   base: ModelProfile,
-  draft: ProfileCardDraft,
+  edits: HeldProfileDraft['edits'],
 ): readonly AppSettingsOp[] {
-  const patch = profileDraftToPatch(base, draft)
+  const patch = profileDraftToPatch(base, profileDraftOver(base, edits))
   return patch === null ? [] : [{ kind: 'patch-profile', profileId, patch }]
 }
 
@@ -109,7 +111,7 @@ function invalidReasonOf(
   ctx: { profiles: readonly ModelProfile[]; providers: readonly ProviderInstance[] },
 ): string | undefined {
   if (stored === undefined) return t('settings:profiles.dirty.gone', { name: held.lastSeen.name })
-  const fault = profileDraftFault(stored, held.draft, ctx)
+  const fault = profileDraftFault(stored, profileDraftOver(stored, held.edits), ctx)
   if (fault === null) return undefined
   // Prefixed: with two cards dirty, the bar's one reason must say which card it means.
   return t('settings:profiles.card.fault', { name: stored.name, reason: profileFaultReason(fault) })

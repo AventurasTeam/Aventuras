@@ -37,6 +37,8 @@ export type ChapterOverlaysState = {
   closeModal: CloseModalRequest | null
   closeResult: CloseResult | null
   rerunConfirm: RerunConfirmRequest | null
+  /** The press whose card confirm is up or still reading its preview; the Timeline hosts both. */
+  cardConfirm: symbol | null
 }
 
 type ReportHolder = Pick<StoreChapter, 'hasCloseReport'>
@@ -115,7 +117,16 @@ const INITIAL: ChapterOverlaysState = {
   closeModal: null,
   closeResult: null,
   rerunConfirm: null,
+  cardConfirm: null,
 }
+
+// chapter-timeline.md → Per-card actions: one is up at a time, so what opens takes the place of
+// these. A held re-run request isn't among them: it refuses what would open.
+const YIELDING = {
+  review: null,
+  closeModal: null,
+  cardConfirm: null,
+} satisfies Partial<ChapterOverlaysState>
 
 const store = createStore<ChapterOverlaysState>()(() => INITIAL)
 
@@ -142,15 +153,20 @@ export const chapterOverlaysStore = {
    */
   openReviewWindow: (input: { branchId: string; chapterId: string }): boolean => {
     if (store.getState().rerunConfirm != null) return false
-    store.setState({ review: reviewOf(input.branchId, input.chapterId) })
+    store.setState({ ...YIELDING, review: reviewOf(input.branchId, input.chapterId) })
     return true
   },
   closeReviewWindow: (): void => store.setState({ review: null }),
-  /** Runs the current surface's guard before holding the request, so no trigger skips it. */
+  /**
+   * Runs the current surface's guard before holding the request, so no trigger skips it. Opens
+   * nothing while a re-run request is held.
+   */
   openCloseModal: ({ branchId, endEntryId }: CloseModalRequest): void =>
-    guarded(() =>
-      store.setState({ closeModal: endEntryId == null ? { branchId } : { branchId, endEntryId } }),
-    ),
+    guarded(() => {
+      if (store.getState().rerunConfirm != null) return
+      const closeModal = endEntryId == null ? { branchId } : { branchId, endEntryId }
+      store.setState({ ...YIELDING, closeModal })
+    }),
   closeCloseModal: (): void => store.setState({ closeModal: null }),
   /**
    * From the review window it closes first, so the guard's dialog never sits over it, and the
@@ -170,7 +186,10 @@ export const chapterOverlaysStore = {
       store.setState({ review: null })
     }
     guarded(() =>
-      store.setState({ rerunConfirm: { branchId, chapterId, reopenReview: fromReview } }),
+      store.setState({
+        ...YIELDING,
+        rerunConfirm: { branchId, chapterId, reopenReview: fromReview },
+      }),
     )
   },
   /** `reopen` brings back the review window the request closed; a card's request has none. */
@@ -182,6 +201,22 @@ export const chapterOverlaysStore = {
         ? { rerunConfirm: null, review: reviewOf(request.branchId, request.chapterId) }
         : { rerunConfirm: null },
     )
+  },
+  /**
+   * Claims the screen for a card's delete or regenerate confirm, which may show only while
+   * `cardConfirm` is this claim. Null while a re-run request is held: the press opens nothing.
+   */
+  openCardConfirm: (): symbol | null => {
+    if (store.getState().rerunConfirm != null) return null
+    const claim = Symbol('card-confirm')
+    store.setState({ ...YIELDING, cardConfirm: claim })
+    return claim
+  },
+  /** Returns whether it held the claim: a late close leaves the confirm that replaced it. */
+  closeCardConfirm: (claim: symbol): boolean => {
+    if (store.getState().cardConfirm !== claim) return false
+    store.setState({ cardConfirm: null })
+    return true
   },
   /** The latest registration wins; its unregister clears the slot only while it still holds it. */
   registerSurface: (surface: OverlaySurface): (() => void) => {

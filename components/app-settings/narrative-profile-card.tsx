@@ -9,11 +9,16 @@ import { t } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 
 import { ProfileProblemLine } from './agent-profile-card'
-import type { ProfileCardDraft } from './profiles-panel-state'
+import {
+  profileFormChange,
+  type ProfileCardDraft,
+  type ProfileDraftFields,
+} from './profiles-panel-state'
 
 type NarrativeProfileCardProps = {
   draft: ProfileCardDraft
-  onDraftChange: (next: ProfileCardDraft) => void
+  /** The changed field alone. */
+  onDraftChange: (change: Partial<ProfileDraftFields>) => void
   /** The stored profile's first problem; the picker's own tag follows the draft. */
   problem: ProfileProblem | null
   onOpenProviders: () => void
@@ -49,7 +54,7 @@ export function NarrativeProfileCard({
       <ModelSettingsForm
         owner={NARRATIVE_OWNER}
         value={draft.form}
-        onChange={(form) => onDraftChange({ ...draft, form })}
+        onChange={(form, field) => onDraftChange(profileFormChange(form, field))}
         onSetWindow={onSetWindow}
         testID="narrative-profile-form"
       />

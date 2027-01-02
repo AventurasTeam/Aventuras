@@ -249,11 +249,13 @@ stays behind the guard's modal; without one it goes, whether the write
 landed or failed with nothing left to save. A create's Save is no
 exception: its row opens with what was typed since the Save still in the
 form, as edits over it. On a settings surface, a
-change that saves the same, a space typed after a name, is no edit. When a settings write lands but its
-store can't be re-read, any field changed meanwhile keeps the leave: App
-Settings can't tell the two apart then, while Story Settings, whose save
-hands the story's row what it wrote, shows one put back on its old value
-as an edit. Over one that reads clean the modal's
+change that saves the same, a space typed after a name, is no edit.
+Neither is a field the Save doesn't write, put back on its stored value:
+it follows the store. When a settings write lands but its store can't be
+re-read, a field the Save writes, changed meanwhile, keeps the leave, and
+so does any other left changed. App Settings can't show then whether one
+put back on its old value is an edit; Story Settings, whose save hands
+the story's row what it wrote, shows it as one. Over one that reads clean the modal's
 Save would write nothing: it disables and says the screen is out of date,
 as for an [invalid draft](#invalid-draft), and Discard and Cancel remain.
 Another leave asked for while the modal is up waits with the first.

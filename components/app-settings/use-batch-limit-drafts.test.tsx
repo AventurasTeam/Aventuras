@@ -213,12 +213,7 @@ describe('the batch limit in the Providers save session', () => {
 
   it("lists a card's own fields before its batch limit", () => {
     mount()
-    act(() =>
-      probe().cards.setDraft(stored('prov_local'), {
-        ...probe().cards.draftFor(stored('prov_local')),
-        displayName: 'Local 2',
-      }),
-    )
+    act(() => probe().cards.edit(stored('prov_local'), { displayName: 'Local 2' }))
     setLimit('prov_local', '8192')
     expect(probe().session.snapshot.dirtyFields).toEqual([LOCAL_NAME, LOCAL_LIMIT])
   })
@@ -227,8 +222,7 @@ describe('the batch limit in the Providers save session', () => {
     mount()
     setLimit('prov_local', '8192')
     act(() =>
-      probe().cards.setDraft(stored('prov_remote'), {
-        ...probe().cards.draftFor(stored('prov_remote')),
+      probe().cards.edit(stored('prov_remote'), {
         key: { mode: 'replaced', value: 'sk-remote-0002' },
       }),
     )
@@ -266,7 +260,7 @@ describe('the batch limit in the Providers save session', () => {
 
   it('drops a clean held limit once its provider leaves the store', async () => {
     mount()
-    setLimit('prov_local', '')
+    setLimit('prov_local', ' ')
     expect(probe().limits.held.has('prov_local')).toBe(true)
     await storeProviders([REMOTE])
     expect(probe().limits.held.has('prov_local')).toBe(false)
@@ -283,6 +277,33 @@ describe('the batch limit in the Providers save session', () => {
     expect(probe().session.snapshot.invalid?.reason).toBe(
       "Local 2 was removed, so its unsaved edits can't be saved. Discard them.",
     )
+  })
+
+  it.each([
+    ['typed back', ['40', '4096']],
+    ['re-spelled', ['04096']],
+  ])('follows the stored limit over one %s', async (_, typed) => {
+    await storeProviders([{ ...LOCAL, embedBatchTokenLimit: 4096 }, REMOTE])
+    mount()
+    for (const raw of typed) setLimit('prov_local', raw)
+
+    await storeProviders([{ ...LOCAL, embedBatchTokenLimit: 8192 }, REMOTE])
+
+    expect(probe().limits.draftFor(stored('prov_local'))).toBe('8192')
+    expect(probe().session.snapshot.dirtyFields).toEqual([])
+  })
+
+  it('takes the last of two keys before the field redraws', async () => {
+    await storeProviders([{ ...LOCAL, embedBatchTokenLimit: 100 }, REMOTE])
+    mount()
+    const { limits } = probe()
+    act(() => {
+      limits.setDraft(stored('prov_local'), '1000')
+      limits.setDraft(stored('prov_local'), '100')
+    })
+
+    expect(probe().limits.draftFor(stored('prov_local'))).toBe('100')
+    expect(probe().session.snapshot.dirtyFields).toEqual([])
   })
 
   it('drops a held limit that only re-spells the stored figure once its provider leaves', async () => {

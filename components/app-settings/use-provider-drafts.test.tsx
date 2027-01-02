@@ -2,7 +2,7 @@
 import { act, cleanup, render } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import type { AppSettingsOp } from '@/lib/actions'
+import { AppSettingsStaleStoreError, type AppSettingsOp } from '@/lib/actions'
 import { APP_SETTINGS_DEFAULTS, type ProviderInstance } from '@/lib/db'
 import { t } from '@/lib/i18n'
 import { appSettingsStore, hydrateAppSettings, resetAllStores } from '@/lib/stores'
@@ -94,9 +94,17 @@ function mount(onCommit = vi.fn(async (_ops: AppSettingsOp[]) => {})) {
 
 function edit(provider: ProviderInstance, change: Partial<ProviderCardDraft>): ProviderCardDraft {
   const next = { ...probe().drafts.draftFor(provider), ...change }
-  act(() => probe().drafts.setDraft(provider, next))
+  act(() => probe().drafts.edit(provider, change))
   return next
 }
+
+const save = () => act(() => probe().session.save())
+
+/** The commits' mock for `mount`: one lands unread, as when the re-read after the write fails. */
+const landsUnread = () =>
+  vi.fn(async (_ops: AppSettingsOp[]) => {
+    throw new AppSettingsStaleStoreError()
+  })
 
 beforeEach(async () => {
   latest = null
@@ -169,7 +177,7 @@ describe('useProviderDrafts with its sections', () => {
 
   it('drops a clean held draft once its provider leaves the store', async () => {
     mount()
-    act(() => probe().drafts.setDraft(LOCAL, draftFromProvider(LOCAL)))
+    edit(LOCAL, { displayName: 'Local llama.cpp ' })
     expect(probe().drafts.held.has(LOCAL.id)).toBe(true)
     await storeProviders([CLOUD])
     expect(probe().drafts.held.has(LOCAL.id)).toBe(false)
@@ -243,5 +251,133 @@ describe('useProviderDrafts with its sections', () => {
     expect(probe().session.snapshot.dirtyFields).toEqual([])
     expect(proceed).toHaveBeenCalledTimes(1)
     expect(probe().session.pendingLeave).toBe(false)
+  })
+})
+
+describe('a provider card over a store that moves', () => {
+  const RENAMED: ProviderInstance = { ...LOCAL, displayName: 'Local 2' }
+
+  it('saves the edited field alone, over a rename an earlier Save left unread', async () => {
+    const onCommit = mount(landsUnread())
+    edit(LOCAL, { displayName: 'Local 2' })
+    await save()
+    expect(probe().session.snapshot.dirtyFields).toEqual([])
+
+    edit(LOCAL, { endpoint: 'http://localhost:9/v1' })
+    // A model starred on the same tab: its write re-reads the store.
+    await storeProviders([{ ...RENAMED, favoriteModelIds: ['m'] }, CLOUD])
+
+    expect(probe().drafts.draftFor(RENAMED).displayName).toBe('Local 2')
+    expect(probe().session.snapshot.dirtyFields).toEqual([
+      providerFieldLabel('endpoint', 'Local 2'),
+    ])
+    onCommit.mockClear()
+    await save()
+    expect(onCommit).toHaveBeenCalledExactlyOnceWith([
+      {
+        kind: 'patch-provider',
+        providerId: LOCAL.id,
+        patch: { set: { endpoint: 'http://localhost:9/v1' } },
+      },
+    ])
+  })
+
+  it.each([
+    ['typed back', ['Local', 'Local llama.cpp']],
+    ['given a space at its end', ['Local llama.cpp ']],
+  ])('follows a rename over a name %s', async (_, typed) => {
+    mount()
+    for (const displayName of typed) edit(LOCAL, { displayName })
+
+    await storeProviders([RENAMED, CLOUD])
+
+    expect(probe().drafts.draftFor(RENAMED).displayName).toBe('Local 2')
+    expect(probe().drafts.held.size).toBe(0)
+    expect(probe().session.snapshot.dirtyFields).toEqual([])
+  })
+
+  it('holds a name put back under the Save that writes it, and not one that Save leaves alone', async () => {
+    const claude = { ...CLOUD, displayName: 'Claude', endpoint: 'https://proxy.test' }
+    const gate = Promise.withResolvers<void>()
+    mount(
+      vi.fn(async (_ops: AppSettingsOp[]) => {
+        await gate.promise
+        await hydrateAppSettings(async () => ({
+          ...APP_SETTINGS_DEFAULTS,
+          providers: [RENAMED, claude],
+        }))
+      }),
+    )
+    edit(LOCAL, { displayName: 'Local 2' })
+    edit(CLOUD, { endpoint: 'https://proxy.test' })
+    let saving: Promise<unknown> = Promise.resolve()
+    act(() => {
+      saving = probe().session.save()
+    })
+    edit(LOCAL, { displayName: 'Local llama.cpp' })
+    edit(CLOUD, { displayName: 'Cloud' })
+    edit(CLOUD, { displayName: 'Anthropic' })
+    await act(async () => {
+      gate.resolve()
+      await saving
+    })
+
+    expect(probe().drafts.draftFor(claude).displayName).toBe('Claude')
+    expect(probe().session.snapshot.dirtyFields).toEqual([
+      providerFieldLabel('displayName', 'Local 2'),
+    ])
+  })
+
+  it('keeps an edit typed under a Save, the same text as one that read clean before it', async () => {
+    const gate = Promise.withResolvers<void>()
+    mount(vi.fn(async (_ops: AppSettingsOp[]) => gate.promise))
+    edit(LOCAL, { displayName: 'Local llama.cpp ', endpoint: 'http://localhost:9/v1' })
+    let saving: Promise<unknown> = Promise.resolve()
+    act(() => {
+      saving = probe().session.save()
+    })
+    await storeProviders([RENAMED, CLOUD])
+    edit(RENAMED, { displayName: 'Local llama.cpp ' })
+    await act(async () => {
+      gate.resolve()
+      await saving
+    })
+
+    expect(probe().session.snapshot.dirtyFields).toContain(
+      providerFieldLabel('displayName', 'Local 2'),
+    )
+  })
+
+  it('holds two fields changed before the card redraws', () => {
+    mount()
+    const { drafts } = probe()
+    act(() => {
+      drafts.edit(LOCAL, { displayName: 'Local 2' })
+      drafts.edit(LOCAL, { endpoint: 'http://localhost:9/v1' })
+    })
+
+    expect(probe().session.snapshot.dirtyFields).toEqual([
+      providerFieldLabel('displayName', LOCAL.displayName),
+      providerFieldLabel('endpoint', LOCAL.displayName),
+    ])
+  })
+
+  // On Android two keys can land before the card redraws: a letter, and its backspace.
+  it('takes the last of two keys in one field before the card redraws', () => {
+    mount()
+    const twoKeys = (first: string, second: string) => {
+      const { drafts } = probe()
+      act(() => {
+        drafts.edit(LOCAL, { displayName: first })
+        drafts.edit(LOCAL, { displayName: second })
+      })
+      return probe().drafts.draftFor(LOCAL).displayName
+    }
+
+    expect(twoKeys('Local llama.cppp', 'Local llama.cpp')).toBe('Local llama.cpp')
+    expect(probe().session.snapshot.dirtyFields).toEqual([])
+
+    edit(LOCAL, { displayName: 'Local 2' })
+    expect(twoKeys('Local 22', 'Local 2')).toBe('Local 2')
   })
 })

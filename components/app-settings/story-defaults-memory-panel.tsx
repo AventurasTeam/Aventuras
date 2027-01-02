@@ -54,7 +54,7 @@ export function StoryDefaultsMemoryPanel({
   const { loreCreateCap } = limits.draft
   const problem = validateMemoryKnobs(draft)
   // Taken apart: the compiler reads a property of an object that holds a ref as a ref read.
-  const { headRef, asked, onLayoutAbove, letGo } = useEmbedderLanding({ linkRequest, active })
+  const { headRef, asked, onLayoutAbove } = useEmbedderLanding({ linkRequest, active })
 
   useAppSettingsSection({
     id: 'story-defaults-memory',
@@ -88,12 +88,7 @@ export function StoryDefaultsMemoryPanel({
     disabled: false,
   }
   return (
-    <View
-      testID="story-defaults-memory"
-      className="gap-6"
-      // RN Web forwards it too, but the landing hears web's input by itself.
-      onTouchStart={Platform.OS === 'web' ? undefined : letGo}
-    >
+    <View testID="story-defaults-memory" className="gap-6">
       <View className="gap-6" onLayout={onLayoutAbove}>
         <Text size="sm" variant="muted">
           {t('settings:storyDefaults.introMemory')}

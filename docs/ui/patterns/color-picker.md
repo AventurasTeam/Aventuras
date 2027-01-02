@@ -104,6 +104,9 @@ Triggered by the `+ custom` chip. Surface routing per the
 - **Phone (<640 px container).** Sheet (Short variant) with
   drag-to-dismiss enabled.
 
+Crossing 640 px, as a phone folds or a window narrows, closes the
+overlay. It opens from the chip alone.
+
 **Layout inside.**
 
 - Header: `Custom color` title, close icon.

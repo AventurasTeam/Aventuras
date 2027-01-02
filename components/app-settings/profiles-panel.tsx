@@ -3,6 +3,7 @@ import {
   Fragment,
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
   type Dispatch,
@@ -14,6 +15,7 @@ import { View } from 'react-native'
 
 import type { OverflowMenuEntry } from '@/components/compounds/overflow-menu-entry'
 import type { ModelRef } from '@/components/compounds/provider-model-picker'
+import type { HeldEdits } from '@/components/settings/use-held-edits'
 import {
   useSettingsPaneScroll,
   type SettingsPaneScroll,
@@ -53,6 +55,7 @@ import {
   assignmentsAfterDelete,
   deleteImpactOf,
   duplicateNameOf,
+  storedAssignmentRows,
   type AssignmentsDraft,
   type DeleteImpact,
 } from './profiles-panel-state'
@@ -62,6 +65,8 @@ import { useAppSettingsSaveSession } from './save-session'
 import { settingsWindowEditHref, type ProfilesLinkRequest } from './settings-links'
 import type { AppSettingsRailTabId } from './tabs'
 import type { SettingsLinkRequest } from './use-app-settings-tabs'
+import { useHeldEdits } from './use-held-edits'
+import { useLandingSignal } from './use-landing-signal'
 import { useMountRegistry } from './use-mount-registry'
 import { profilesAsDrafted, useProfileDrafts } from './use-profile-drafts'
 
@@ -116,32 +121,32 @@ function nextFrame(): Promise<void> {
 }
 
 type CardLandingDeps = {
-  isCurrent: () => boolean
+  signal: AbortSignal
   openCard: (profileId: string) => void
   anchor: (profileId: string) => Promise<View | null>
   paneScroll: SettingsPaneScroll | null
 }
 
-/** Opens the card and scrolls its head into view; a landing a newer one replaced stops. */
+/** Opens the card and scrolls its head into view, unless `signal` ends it first. */
 async function landOnCard(profileId: string, deps: CardLandingDeps): Promise<void> {
   deps.openCard(profileId)
   // The open renders first, so the pane measures the card where it now stands.
   await nextFrame()
-  if (!deps.isCurrent()) return
+  if (deps.signal.aborted) return
   const anchor = await deps.anchor(profileId)
-  if (anchor === null || !deps.isCurrent()) return
+  if (anchor === null || deps.signal.aborted) return
   deps.paneScroll?.scrollIntoView(anchor)
 }
 
 type RowLandingDeps = {
-  isCurrent: () => boolean
+  signal: AbortSignal
   row: (agent: LiveAgentId) => Promise<AssignmentRowHandle | null>
 }
 
 /** Scrolls the agent's Assignments row into view and focuses its picker. */
 async function landOnRow(agent: LiveAgentId, deps: RowLandingDeps): Promise<void> {
   const handle = await deps.row(agent)
-  if (handle === null || !deps.isCurrent()) return
+  if (handle === null || deps.signal.aborted) return
   handle.scrollIntoViewAndFocus()
 }
 
@@ -289,7 +294,7 @@ function useProfileDelete({
   write: ProfilesPanelWriters
   dropDraft: (profileId: string) => void
   assignmentsDraft: AssignmentsDraft
-  setAssignmentsDraft: Dispatch<SetStateAction<AssignmentsDraft>>
+  setAssignmentsDraft: HeldEdits<AssignmentsDraft>['setEdits']
 }): { entry: (profile: ModelProfile) => OverflowMenuEntry; confirmDialog: ReactNode } {
   const storedAssignments = appSettingsStore.useAppSettings((s) => s.assignments)
   const storedProfiles = appSettingsStore.useAppSettings((s) => s.profiles)
@@ -433,9 +438,11 @@ export function ProfilesPanel({
   const providers = appSettingsStore.useAppSettings((s) => s.providers)
   const assignments = appSettingsStore.useAppSettings((s) => s.assignments)
   const drafts = useProfileDrafts(storedProfiles)
+  const assignmentRows = useMemo(() => storedAssignmentRows(assignments), [assignments])
+  const assignmentPicks = useHeldEdits(assignmentRows)
+  const { edits: assignmentsDraft, setEdits: setAssignmentsDraft } = assignmentPicks
   const [openCards, setOpenCards] = useState<string[]>([])
   const [focusRequests, setFocusRequests] = useState<Readonly<Record<string, number>>>({})
-  const [assignmentsDraft, setAssignmentsDraft] = useState<AssignmentsDraft>({})
   const [pendingLanding, setPendingLanding] = useState<{
     seq: number
     request: ProfilesLinkRequest
@@ -454,7 +461,7 @@ export function ProfilesPanel({
     },
     [rows],
   )
-  const landingRun = useRef(0)
+  const beginLanding = useLandingSignal(active)
   const landedSeq = useRef<number | null>(null)
   const write: ProfilesPanelWriters = { ...defaultWriters(ctx), ...writers }
 
@@ -471,13 +478,12 @@ export function ProfilesPanel({
   useEffect(() => {
     if (pendingLanding === null || !active || landedSeq.current === pendingLanding.seq) return
     landedSeq.current = pendingLanding.seq
-    const run = ++landingRun.current
+    const signal = beginLanding()
     const landing = profilesLandingOf(pendingLanding.request, appSettingsStore.getAppSettings())
     if (landing === null) return
-    const isCurrent = () => run === landingRun.current
     if (landing.kind === 'card') {
       void landOnCard(landing.profileId, {
-        isCurrent,
+        signal,
         // The narrative card is always open; only an agent card has an Accordion value.
         openCard: (id) => {
           const profile = appSettingsStore.getAppSettings().profiles.find((p) => p.id === id)
@@ -487,14 +493,9 @@ export function ProfilesPanel({
         paneScroll,
       })
     } else {
-      void landOnRow(landing.agent, { isCurrent, row: (agent) => rows.waitFor(agent) })
+      void landOnRow(landing.agent, { signal, row: (agent) => rows.waitFor(agent) })
     }
-  }, [pendingLanding, active, cardAnchors, paneScroll, rows])
-
-  // Leaving the tab ends a landing still on its way.
-  useEffect(() => {
-    if (!active) landingRun.current++
-  }, [active])
+  }, [pendingLanding, active, beginLanding, cardAnchors, paneScroll, rows])
 
   // Keyed by profile id: a profile that leaves the store takes its keys with it.
   useEffect(() => {
@@ -513,16 +514,11 @@ export function ProfilesPanel({
 
   // Every profile id changes in a reset, so a held row would name a profile the reset removed.
   const headAction: ReactNode = (
-    <ResetProfilesControl
-      resetProfiles={write.resetProfiles}
-      onLanded={() => setAssignmentsDraft({})}
-    />
+    <ResetProfilesControl resetProfiles={write.resetProfiles} onLanded={assignmentPicks.reset} />
   )
-  // Shares the landings' run counter: a newer landing, or leaving the tab, ends a reveal.
   const revealCard = (profileId: string) => {
-    const run = ++landingRun.current
     void landOnCard(profileId, {
-      isCurrent: () => run === landingRun.current,
+      signal: beginLanding(),
       openCard: (id) => setOpenCards(withCardOpen(id)),
       anchor: (id) => cardAnchors.waitFor(id),
       paneScroll,
@@ -554,16 +550,15 @@ export function ProfilesPanel({
   ]
   const modelOf = (profileId: string): ModelRef | null => {
     const profile = storedProfiles.find((candidate) => candidate.id === profileId)
-    if (profile === undefined) return null
-    const held = drafts.held.get(profileId)
-    return held === undefined ? (profile.modelRef ?? null) : held.draft.form.model
+    return profile === undefined ? null : drafts.draftFor(profile).form.model
   }
   const assignmentsRegion: ReactNode = (
     <AssignmentsZone
       profiles={storedProfiles}
       stored={assignments}
       draft={assignmentsDraft}
-      onDraftChange={setAssignmentsDraft}
+      onPick={(agent, profileId) => assignmentPicks.edit(() => ({ [agent]: profileId }))}
+      onReset={assignmentPicks.reset}
       modelOf={modelOf}
       providers={providers}
       rowRef={rowRef}
@@ -588,7 +583,7 @@ export function ProfilesPanel({
           />
           <NarrativeProfileCard
             draft={drafts.draftFor(narrative)}
-            onDraftChange={(next) => drafts.setDraft(narrative, next)}
+            onDraftChange={(change) => drafts.edit(narrative, change)}
             problem={profileProblemsOf(narrative, providers)}
             onOpenProviders={openProviders}
             onSetWindow={setWindow}
@@ -621,7 +616,7 @@ export function ProfilesPanel({
                 <AgentProfileCard
                   profile={profile}
                   draft={drafts.draftFor(profile)}
-                  onDraftChange={(next) => drafts.setDraft(profile, next)}
+                  onDraftChange={(change) => drafts.edit(profile, change)}
                   problem={profileProblemsOf(profile, providers)}
                   draftedProfiles={draftedProfiles}
                   menu={menuFor(profile)}

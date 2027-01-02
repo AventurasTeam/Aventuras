@@ -1,16 +1,26 @@
 import * as PopoverPrimitive from '@rn-primitives/popover'
 import { Check } from 'lucide-react-native'
-import { useEffect, useMemo, useState, type ComponentProps, type ReactNode } from 'react'
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ComponentProps,
+  type ReactElement,
+  type ReactNode,
+} from 'react'
 import { Pressable, StyleSheet, View, type ViewStyle } from 'react-native'
 import LibColorPicker, { HueSlider, Panel1 } from 'reanimated-color-picker'
 
 import { Button } from '@/components/ui/button'
 import { Heading } from '@/components/ui/heading'
 import { Icon } from '@/components/ui/icon'
+import { webSubmitOnEnter } from '@/components/ui/ime'
 import { Input } from '@/components/ui/input'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { ReasonTooltip } from '@/components/ui/reason-tooltip'
 import { Sheet, SheetContent } from '@/components/ui/sheet'
+import { swallowKeyRepeats } from '@/components/ui/swallow-key-repeats'
 import { Text } from '@/components/ui/text'
 import { POINTER_EVENTS_NONE } from '@/constants/styles'
 import { useTier } from '@/hooks/use-tier'
@@ -88,7 +98,7 @@ type SwatchButtonProps = Omit<ComponentProps<typeof Pressable>, 'onPress' | 'ari
   selected: boolean
   kind: SwatchKind
   ariaLabel: string
-  onPress: () => void
+  onPress?: () => void
 }
 
 function SwatchButton({
@@ -136,6 +146,8 @@ type CustomEditorProps = {
   initial: ColorValue
   customWarning?: (hex: ColorValue) => ReactNode | null
   renderActions: (hex: ColorValue, valid: boolean) => ReactNode
+  /** Enter in the hex field over a valid color: closes the editor and applies it, as Apply does. */
+  onEnter: (hex: ColorValue) => void
   disabled: boolean
   disabledReason?: string
   copy: CustomColorCopy
@@ -155,6 +167,7 @@ function CustomEditor({
   initial,
   customWarning,
   renderActions,
+  onEnter,
   disabled,
   disabledReason,
   copy,
@@ -172,6 +185,13 @@ function CustomEditor({
   const inputValid = normalizeHexColor(hexInput) !== null
   const warning = customWarning?.(localHex) ?? null
   const previewStyle = inputValid ? fillStyle(localHex) : undefined
+  const submit = () => {
+    const hex = normalizeHexColor(hexInput)
+    if (disabled || hex === null) return
+    // Focus goes back to the chip, which a held Enter would press again.
+    swallowKeyRepeats('Enter')
+    onEnter(hex)
+  }
 
   return (
     <View className="flex-col gap-3">
@@ -203,6 +223,9 @@ function CustomEditor({
         <Input
           value={hexInput}
           onChangeText={setHexInput}
+          onSubmitEditing={submit}
+          onKeyPress={(event) => webSubmitOnEnter(event, submit)}
+          submitBehavior="submit"
           placeholder={DEFAULT_CUSTOM_HEX}
           autoCapitalize="none"
           autoCorrect={false}
@@ -226,8 +249,6 @@ function CustomEditor({
 
 type CustomChipProps = {
   customHex: ColorValue | null
-  open: boolean
-  onOpenChange: (open: boolean) => void
   customWarning?: (hex: ColorValue) => ReactNode | null
   onCommit: (hex: ColorValue) => void
   copy: CustomColorCopy
@@ -263,79 +284,119 @@ function CustomPopoverApplyAction({
   )
 }
 
-function CustomChip({
+/** Each tier's chip holds its own open state, so the editor closes as the width changes tier. */
+function CustomChip(props: CustomChipProps): ReactElement {
+  return useTier() === 'phone' ? <CustomSheetChip {...props} /> : <CustomPopoverChip {...props} />
+}
+
+/** The chip itself; under a popover's trigger the slot's ref and press handler land here. */
+function CustomSwatch({
   customHex,
-  open,
-  onOpenChange,
+  copy,
+  disabled,
+  disabledReason,
+  ...slotProps
+}: Pick<CustomChipProps, 'customHex' | 'copy' | 'disabled' | 'disabledReason'> & {
+  onPress?: () => void
+}) {
+  const filled = customHex != null
+  return (
+    <SwatchButton
+      color={filled ? customHex : undefined}
+      selected={filled}
+      kind={filled ? 'custom-filled' : 'custom-empty'}
+      ariaLabel={filled ? copy.valueLabel(customHex) : copy.pickLabel}
+      disabled={disabled}
+      accessibilityHint={disabled ? disabledReason : undefined}
+      {...slotProps}
+    />
+  )
+}
+
+function CustomSheetChip({
+  customHex,
   customWarning,
   onCommit,
   copy,
   disabled,
   disabledReason,
 }: CustomChipProps) {
-  const tier = useTier()
-  const filled = customHex != null
-  const ariaLabel = filled ? copy.valueLabel(customHex) : copy.pickLabel
-  const initial = customHex ?? DEFAULT_CUSTOM_HEX
-
-  const trigger = (
-    <SwatchButton
-      color={filled ? customHex : undefined}
-      selected={filled}
-      kind={filled ? 'custom-filled' : 'custom-empty'}
-      ariaLabel={ariaLabel}
-      onPress={() => onOpenChange(true)}
-      disabled={disabled}
-      accessibilityHint={disabled ? disabledReason : undefined}
-    />
-  )
-
-  if (tier === 'phone') {
-    return (
-      <>
-        {trigger}
-        <Sheet open={open} onOpenChange={onOpenChange} ariaLabel={copy.title}>
-          <SheetContent anchor="bottom" size="auto">
-            <CustomEditor
-              initial={initial}
-              customWarning={customWarning}
-              disabled={disabled === true}
-              disabledReason={disabledReason}
-              copy={copy}
-              renderActions={(hex, valid) => (
-                <View className="flex-row justify-end gap-2">
-                  <Button variant="ghost" onPress={() => onOpenChange(false)}>
-                    <Text>{copy.cancel}</Text>
-                  </Button>
-                  <Button
-                    disabled={disabled || !valid}
-                    disabledReason={disabled ? disabledReason : undefined}
-                    onPress={() => {
-                      onOpenChange(false)
-                      onCommit(hex)
-                    }}
-                  >
-                    <Text>{copy.apply}</Text>
-                  </Button>
-                </View>
-              )}
-            />
-          </SheetContent>
-        </Sheet>
-      </>
-    )
+  const [open, setOpen] = useState(false)
+  const apply = (hex: ColorValue) => {
+    setOpen(false)
+    onCommit(hex)
   }
 
   return (
+    <>
+      <CustomSwatch
+        customHex={customHex}
+        copy={copy}
+        disabled={disabled}
+        disabledReason={disabledReason}
+        onPress={() => setOpen(true)}
+      />
+      <Sheet open={open} onOpenChange={setOpen} ariaLabel={copy.title}>
+        <SheetContent anchor="bottom" size="auto">
+          <CustomEditor
+            initial={customHex ?? DEFAULT_CUSTOM_HEX}
+            customWarning={customWarning}
+            disabled={disabled === true}
+            disabledReason={disabledReason}
+            copy={copy}
+            onEnter={apply}
+            renderActions={(hex, valid) => (
+              <View className="flex-row justify-end gap-2">
+                <Button variant="ghost" onPress={() => setOpen(false)}>
+                  <Text>{copy.cancel}</Text>
+                </Button>
+                <Button
+                  disabled={disabled || !valid}
+                  disabledReason={disabled ? disabledReason : undefined}
+                  onPress={() => apply(hex)}
+                >
+                  <Text>{copy.apply}</Text>
+                </Button>
+              </View>
+            )}
+          />
+        </SheetContent>
+      </Sheet>
+    </>
+  )
+}
+
+function CustomPopoverChip({
+  customHex,
+  customWarning,
+  onCommit,
+  copy,
+  disabled,
+  disabledReason,
+}: CustomChipProps) {
+  const trigger = useRef<PopoverPrimitive.TriggerRef>(null)
+
+  return (
     <Popover ariaLabel={copy.title}>
-      <PopoverTrigger asChild>{trigger}</PopoverTrigger>
+      <PopoverTrigger ref={trigger} asChild>
+        <CustomSwatch
+          customHex={customHex}
+          copy={copy}
+          disabled={disabled}
+          disabledReason={disabledReason}
+        />
+      </PopoverTrigger>
       <PopoverContent className="w-72">
         <CustomEditor
-          initial={initial}
+          initial={customHex ?? DEFAULT_CUSTOM_HEX}
           customWarning={customWarning}
           disabled={disabled === true}
           disabledReason={disabledReason}
           copy={copy}
+          onEnter={(hex) => {
+            trigger.current?.close()
+            onCommit(hex)
+          }}
           renderActions={(hex, valid) => (
             <View className="flex-row justify-end gap-2">
               <PopoverPrimitive.Close asChild>
@@ -371,7 +432,6 @@ function ColorPicker({
   className,
   testID,
 }: ColorPickerProps) {
-  const [customOpen, setCustomOpen] = useState(false)
   const customCopy: CustomColorCopy = {
     title: t('colorPicker.customColor'),
     hexLabel: t('colorPicker.hexColor'),
@@ -421,8 +481,6 @@ function ColorPicker({
       {allowCustom ? (
         <CustomChip
           customHex={customHex}
-          open={customOpen}
-          onOpenChange={setCustomOpen}
           customWarning={customWarning}
           onCommit={(hex) => onChange(hex)}
           copy={customCopy}

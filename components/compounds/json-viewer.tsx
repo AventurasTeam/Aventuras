@@ -49,7 +49,7 @@ type JSONViewerProps = {
       }
   )
 
-// A style, not a class: NativeWind never registered gorhom's scroll view.
+// A style, not a class: on web NativeWind doesn't style gorhom's scroll view.
 const FILL: ViewStyle = { flex: 1 }
 
 export function JSONViewer({

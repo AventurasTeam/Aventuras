@@ -29,14 +29,19 @@ import { appSettingsStore } from '@/lib/stores'
 import { Disclosure } from './disclosure'
 import { FormRow } from './form-row'
 import { useModelListWrites } from './model-list-writes'
-import { parseDraft, type ModelSettingsDraft } from './model-settings-draft'
+import {
+  parseDraft,
+  type ModelSettingsDraft,
+  type ModelSettingsDraftField,
+} from './model-settings-draft'
 import { ProviderModelPicker, type ModelRef } from './provider-model-picker'
 import { providerFavorites, providerSources } from './provider-model-picker-sources'
 
 export type ModelSettingsFormProps = {
   owner: ModelSettingsOwner
   value: ModelSettingsDraft
-  onChange: (next: ModelSettingsDraft) => void
+  /** The draft with one field changed, and which: a host that holds single fields takes that one. */
+  onChange: (next: ModelSettingsDraft, field: ModelSettingsDraftField) => void
   onSetWindow?: (ref: ModelRef) => void
   /** The picker's trigger text with no model; default `No model selected`. */
   placeholder?: string
@@ -435,7 +440,7 @@ export function ModelSettingsForm({
   const idOf = (part: string): string | undefined =>
     testID === undefined ? undefined : `${testID}-${part}`
   const setSetting = <K extends keyof DraftSettings>(key: K, next: DraftSettings[K]) =>
-    onChange({ ...value, settings: withSetting(settings, key, next) })
+    onChange({ ...value, settings: withSetting(settings, key, next) }, key)
 
   const temperatureMax = temperatureMaxOf(provider?.type)
   const reasoningFlaggedOff = capabilities?.reasoning === false
@@ -576,7 +581,7 @@ export function ModelSettingsForm({
       {shown.includes('customJson') ? (
         <CustomJsonField
           text={value.customJsonText}
-          onChange={(customJsonText) => onChange({ ...value, customJsonText })}
+          onChange={(customJsonText) => onChange({ ...value, customJsonText }, 'customJson')}
           type={provider?.type}
           parsed={customJson}
           invalid={customJsonInvalid}
@@ -594,13 +599,13 @@ export function ModelSettingsForm({
         <View testID={idOf('model')}>
           <ProviderModelPicker
             value={model}
-            onChange={(next) => onChange({ ...value, model: next })}
+            onChange={(next) => onChange({ ...value, model: next }, 'model')}
             placeholder={placeholder ?? t('modelSettings.model.placeholder')}
             providers={providerSources(providers)}
             favorites={providerFavorites(providers)}
             onFavoriteToggle={(ref) => writes.toggleFavorite(ref, !isFavorite(providers, ref))}
             onAddCustom={(ref) => {
-              onChange({ ...value, model: ref })
+              onChange({ ...value, model: ref }, 'model')
               writes.addCustom(ref)
             }}
             onRefreshProvider={writes.refreshProvider}

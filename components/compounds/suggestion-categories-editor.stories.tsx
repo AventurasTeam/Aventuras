@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { View } from 'react-native'
 import { expect, fn, screen, userEvent, waitFor } from 'storybook/test'
 
+import { t } from '@/lib/i18n'
 import { curatedAccentSwatches } from '@/lib/themes'
 
 import { SuggestionCategoriesEditor, type SuggestionCategory } from './suggestion-categories-editor'
@@ -206,5 +207,79 @@ export const DeleteWithoutHostRemovesRow: Story = {
         screen.queryByTestId(`suggestion-category-label-${target.id}`),
       ).not.toBeInTheDocument(),
     )
+  },
+}
+
+const NARROW_PX = 358
+const WIDE_PX = 720
+const RESIZED = 'resized-box'
+
+function ResizedRow() {
+  return (
+    <View testID={RESIZED} style={{ width: NARROW_PX }}>
+      <Demo initial={[SEED[0]!]} />
+    </View>
+  )
+}
+
+const resizeTo = (width: number) => {
+  screen.getByTestId(RESIZED).style.width = `${width}px`
+}
+const labelInput = () => screen.getByTestId(`suggestion-category-label-${SEED[0]!.id}`)
+/** The row's whole picker: the theme's color, the curated ones and the custom one. */
+const swatches = () => {
+  const found = screen
+    .getAllByRole('button')
+    .filter((button) => button.hasAttribute('aria-pressed'))
+  expect(found).toHaveLength(SWATCHES.length + 2)
+  return found
+}
+/** The swatches' caption, which the stacked row alone has. */
+const caption = () => screen.queryByText(t('suggestionCategories.color'))
+
+// A settings tab beside its rail in half a small screen.
+export const NarrowRowStacksItsSwatches: Story = {
+  render: () => <ResizedRow />,
+  play: async () => {
+    await waitFor(() => expect(caption()).toBeInTheDocument())
+
+    expect(labelInput().getBoundingClientRect().width).toBeGreaterThanOrEqual(150)
+    const deleteButton = screen.getByTestId(`suggestion-category-delete-${SEED[0]!.id}`)
+    const { left } = deleteButton.getBoundingClientRect()
+    for (const swatch of swatches())
+      expect(swatch.getBoundingClientRect().right).toBeLessThanOrEqual(left)
+  },
+}
+
+// The field being typed in and an open colour popover both live in the row: a second tree for the
+// other width would drop them.
+export const WidthChangeKeepsTheRow: Story = {
+  render: () => <ResizedRow />,
+  play: async () => {
+    await waitFor(() => expect(caption()).toBeInTheDocument())
+    const input = labelInput()
+    const [swatch] = swatches()
+    await userEvent.type(input, '!')
+
+    resizeTo(WIDE_PX)
+    await waitFor(() => expect(caption()).toBeNull())
+    expect(labelInput()).toBe(input)
+    expect(swatches()[0]).toBe(swatch)
+    expect(input).toHaveFocus()
+    await userEvent.keyboard('?')
+    expect(input).toHaveValue('Action!?')
+
+    // As a settings tab that isn't shown: laid out 0 px wide.
+    screen.getByTestId(RESIZED).style.display = 'none'
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    expect(caption()).toBeNull()
+    screen.getByTestId(RESIZED).style.display = ''
+    input.focus()
+
+    resizeTo(NARROW_PX)
+    await waitFor(() => expect(caption()).toBeInTheDocument())
+    expect(labelInput()).toBe(input)
+    expect(swatches()[0]).toBe(swatch)
+    expect(input).toHaveFocus()
   },
 }

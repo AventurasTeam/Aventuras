@@ -210,7 +210,7 @@ export function Toaster() {
       )}
     >
       <View style={POINTER_EVENTS_BOX_NONE} className="w-full max-w-[400px] gap-2">
-        {items.map((item) => (
+        {items.toReversed().map((item) => (
           <Toast key={item.id} item={item} />
         ))}
       </View>

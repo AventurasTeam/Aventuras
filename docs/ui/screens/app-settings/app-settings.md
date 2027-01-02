@@ -461,7 +461,9 @@ window Popover/Sheet; if the provider exists but `modelId` is not in
 informational toast naming the model and provider; if the provider no
 longer exists, it lands on the Providers tab with an informational
 toast. A link that also carries `add=1` takes the landing and opens no
-type picker.
+type picker. The landing ends where it stands once the user scrolls,
+types or presses: it neither scrolls nor opens the editor after that,
+and the card it opened stays open. A Profiles landing ends the same way.
 
 ### Override semantic — trust-the-user
 
@@ -1511,6 +1513,9 @@ reader's `Fix profile`.
   badges, custom model ids, the window and Matryoshka popovers,
   refresh, `Test`, `Set as default`,
   reset, and Memory's embedder card with its effective-dimension row.
+- **A card holds only the fields edited on it**, and the Assignments zone
+  only the rows picked. The others follow the stored settings, so what
+  another write changed shows through, and Save leaves it alone.
 - **A draft that names something gone is invalid.** A draft pointing
   at a provider or profile no longer stored refuses the save with its
   reason, so the reference is never written back. Deleting a provider

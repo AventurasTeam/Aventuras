@@ -53,6 +53,7 @@ import { Switch } from '@/components/ui/switch'
 import { Text } from '@/components/ui/text'
 import { Textarea } from '@/components/ui/textarea'
 import { POINTER_EVENTS_NONE } from '@/constants/styles'
+import { useTier } from '@/hooks/use-tier'
 import { useDensity } from '@/lib/density'
 import { t } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
@@ -105,6 +106,8 @@ type SuggestionCategoriesEditorProps = {
 }
 
 const PROMPT_HINT_MIN_HEIGHT = 80
+// Container width at which a web row has room for the swatches beside its label.
+const ROW_STACK_THRESHOLD_PX = 640
 const EXPAND_DURATION_MS = 200
 // Cover the lib's post-gesture withSpring settle (~300ms) so the dropped row stays on top.
 const DROP_HOLD_MS = 350
@@ -151,8 +154,7 @@ type RowContentProps = RowState &
     disabled?: boolean
     showDragHandle: boolean
     dragHandle?: ReactNode
-    // Phones can't fit ColorPicker swatches beside a flex-1 Input at 360-400px; stacked: true
-    // flips the inner layout to a vertical column.
+    /** The swatches stand under the label, where the list is too narrow for both in a line. */
     stacked: boolean
   }
 
@@ -187,7 +189,7 @@ const RowContent = memo(function RowContent({
       ? t('suggestionCategories.deleteLast')
       : t('suggestionCategories.delete')
   const labelField = (
-    <View className="min-w-0 flex-1 flex-col gap-1">
+    <View className={cn('min-w-0 flex-col gap-1', !stacked && 'flex-1')}>
       <Input
         value={category.label}
         onChangeText={(v) => onLabelChange(category.id, v)}
@@ -247,21 +249,12 @@ const RowContent = memo(function RowContent({
         />
       </View>
       <View className={cn('flex-1 flex-col', stacked ? 'gap-3' : 'gap-2')}>
-        {stacked ? (
-          <>
-            {labelField}
-            {colorField}
-            {promptField}
-          </>
-        ) : (
-          <>
-            <View className="flex-row items-start gap-2">
-              {labelField}
-              {colorField}
-            </View>
-            {promptField}
-          </>
-        )}
+        {/* One tree for both widths: a second one would remount the fields, and the focus with them. */}
+        <View className={stacked ? 'gap-3' : 'flex-row items-start gap-2'}>
+          {labelField}
+          {colorField}
+        </View>
+        {promptField}
       </View>
       <View className="pt-2">
         <IconAction
@@ -288,6 +281,7 @@ function SortableWebRow({
   fallbackColor,
   fallbackColorLabel,
   disabled,
+  stacked,
 }: {
   rowState: RowState
   handlers: RowHandlers
@@ -295,6 +289,7 @@ function SortableWebRow({
   fallbackColor: ColorValue
   fallbackColorLabel: string
   disabled?: boolean
+  stacked: boolean
 }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: rowState.category.id,
@@ -331,7 +326,7 @@ function SortableWebRow({
           disabled={disabled}
           showDragHandle
           dragHandle={dragHandle}
-          stacked={false}
+          stacked={stacked}
         />
       </View>
     </div>
@@ -631,9 +626,18 @@ function WebList({
 
   const items = useMemo(() => categories.map((c) => c.id), [categories])
 
+  const initialTier = useTier()
+  const [width, setWidth] = useState<number | null>(null)
+  const stacked = width != null ? width < ROW_STACK_THRESHOLD_PX : initialTier !== 'desktop'
+  const onLayout = ({ nativeEvent }: LayoutChangeEvent) => {
+    // A covered screen is laid out 0 px wide: the last width stands.
+    if (nativeEvent.layout.width > 0) setWidth(nativeEvent.layout.width)
+  }
+
   return (
     <View
       testID="suggestion-category-list"
+      onLayout={onLayout}
       // An empty box's border draws a stray rule.
       className={cn('rounded-md bg-bg-base', rowStates.length > 0 && 'border border-border')}
     >
@@ -648,6 +652,7 @@ function WebList({
               fallbackColor={fallbackColor}
               fallbackColorLabel={fallbackColorLabel}
               disabled={disabled}
+              stacked={stacked}
             />
           ))}
         </SortableContext>

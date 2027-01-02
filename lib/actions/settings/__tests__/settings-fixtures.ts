@@ -53,15 +53,20 @@ export async function seedSettings(row: Partial<typeof appSettings.$inferInsert>
   if (hydrated.status !== 'ok') throw new Error(`seed rejected: ${hydrated.error}`)
   const runInTransaction = vi.fn((ops: SqlOp[]) => t.runInTransaction(ops))
   const ctx: DbCtx = { db: t.db, runInTransaction }
+  const readRow = () =>
+    t.sqlite
+      .prepare('SELECT * FROM app_settings WHERE id = ?')
+      .get(APP_SETTINGS_SINGLETON_ID) as Record<string, unknown>
+  const appearance = String(readRow().appearance)
   return {
     sqlite: t.sqlite,
     ctx,
     runInTransaction,
-    row: () =>
-      t.sqlite
-        .prepare('SELECT * FROM app_settings WHERE id = ?')
-        .get(APP_SETTINGS_SINGLETON_ID) as Record<string, unknown>,
+    row: readRow,
     provider: (id: string) => rowProvider(t.sqlite, id),
     breakTheReRead: () => breakTheReRead(t.sqlite),
+    mendTheReRead: () => {
+      t.sqlite.prepare('UPDATE app_settings SET appearance = ?').run(appearance)
+    },
   }
 }

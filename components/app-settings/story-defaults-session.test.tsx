@@ -29,6 +29,7 @@ import type { SettingsLinkParams } from './settings-links'
 import type { StoryDefaultsBudgetsSummary } from './story-defaults-budgets-summary'
 import { StoryDefaultsComposerPanel } from './story-defaults-composer-panel'
 import { StoryDefaultsMemoryPanel } from './story-defaults-memory-panel'
+import type { AppSettingsRailTabId } from './tabs'
 import { useAppSettingsTabs, type AppSettingsTabs } from './use-app-settings-tabs'
 
 // Wrapped, not replaced: the commit runs for real over the test db, and a test can hold one.
@@ -231,6 +232,7 @@ function mountTab(params: SettingsLinkParams, panel: (tabs: AppSettingsTabs) => 
   return {
     session,
     activeTab: () => held.tabs?.activeTab,
+    openTab: (tab: AppSettingsRailTabId) => act(() => held.tabs?.requestTab(tab)),
     dirty: () => session().snapshot.dirtyFields,
     save: () => act(() => session().save()),
   }
@@ -250,11 +252,29 @@ function mountMemory(link: SettingsLinkParams = { tab: 'memory' }) {
   }
 }
 
+const change = (over: Partial<ComposerPrefs>) =>
+  act(() => composer().onChange({ ...composer().value, ...over }))
+
 function mountComposer() {
+  return { ...mountTab({ tab: 'composer' }, () => <StoryDefaultsComposerPanel />), change }
+}
+
+/** Composer shown, Memory mounted behind it, as the route keeps a tab it has shown. */
+function mountBoth() {
   return {
-    ...mountTab({ tab: 'composer' }, () => <StoryDefaultsComposerPanel />),
-    change: (over: Partial<ComposerPrefs>) =>
-      act(() => composer().onChange({ ...composer().value, ...over })),
+    ...mountTab({ tab: 'composer' }, ({ requestTab, activeTab, linkRequest }) => (
+      <>
+        <StoryDefaultsComposerPanel />
+        <StoryDefaultsMemoryPanel
+          linkRequest={linkRequest}
+          active={activeTab === 'memory'}
+          requestTab={requestTab}
+        />
+      </>
+    )),
+    change,
+    edit: (over: Partial<SectionProps['draft']>) =>
+      act(() => section().onChange({ ...section().draft, ...over })),
   }
 }
 
@@ -633,6 +653,60 @@ describe('the Composer defaults in the save session', () => {
     expect(await tab.save()).toEqual(CLEAN_SAVE)
     expect(rowDefaults()).not.toHaveProperty('suggestionCount')
     expect(tab.dirty()).toEqual([])
+  })
+})
+
+describe('a default whose Save landed, its re-read failed', () => {
+  it('keeps the count that Save wrote, once the old one is put back under another field’s Save', async () => {
+    const tab = mountComposer()
+    tab.change({ suggestionCount: 5 })
+    seeded.breakTheReRead()
+    expect(await tab.save()).toEqual({ status: 'committed', stillDirty: false, storeStale: true })
+    expect(composer().value.suggestionCount).toBe(3)
+    seeded.mendTheReRead()
+
+    tab.change({ composerWrapPov: 'third' })
+    const release = holdNextCommit()
+    let saving: Promise<SaveOutcome> | undefined
+    await act(async () => {
+      saving = tab.session().save()
+    })
+    tab.change({ suggestionCount: 4 })
+    tab.change({ suggestionCount: 3 })
+    await act(async () => {
+      release()
+      await saving
+    })
+
+    expect(composer().value).toMatchObject({ suggestionCount: 5, composerWrapPov: 'third' })
+    expect(tab.dirty()).toEqual([])
+    await tab.save()
+    expect(rowDefaults()).toMatchObject({ suggestionCount: 5, composerWrapPov: 'third' })
+  })
+
+  it('keeps the rename that Save wrote, a space typed after the old name on the way to Memory', async () => {
+    seeded = await seedSettings({ defaultSuggestionCategories: PALETTES })
+    const tab = mountBoth()
+    rename('adv_strike', 'Hit')
+    seeded.breakTheReRead()
+    expect(await tab.save()).toEqual({ status: 'committed', stillDirty: false, storeStale: true })
+    seeded.mendTheReRead()
+    rename('adv_strike', 'Strike ')
+    expect(labels()).toEqual(['Strike ', 'Talk'])
+    expect(tab.dirty()).toEqual([])
+
+    tab.openTab('memory')
+    expect(tab.activeTab()).toBe('memory')
+    tab.edit({ classifierCadence: 7 })
+    expect(await tab.save()).toEqual(CLEAN_SAVE)
+
+    expect(labels()).toEqual(['Hit', 'Talk'])
+    expect(tab.dirty()).toEqual([])
+    await tab.save()
+    expect(rowPalettes()).toEqual({
+      ...PALETTES,
+      adventure: [category('adv_strike', 'Hit', 0), category('adv_talk', 'Talk', 1)],
+    })
   })
 })
 

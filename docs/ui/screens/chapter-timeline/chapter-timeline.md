@@ -176,6 +176,12 @@ the others:
   [rollback](../reader-composer/rollback-confirm/rollback-confirm.md)'s
   job, from the reader.
 
+Only one of these confirms, the review window and the
+[chapter-close modal](#chapter-close-modal) is up at a time. Pressing
+another closes the one before it, and a delete whose preview is still
+being read then opens nothing. While a re-run's request is held, its
+confirm still loading or open, the other presses open nothing.
+
 ### Save session — per card
 
 Each card is its own
@@ -733,7 +739,8 @@ close stands.
   leave it closed. A second press during the window's exit does nothing,
   as a row's does. While the re-run's request is held, its confirm still
   loading or open, a `Review` from a card or the commit banner opens
-  nothing, so the confirm never stacks over the window.
+  nothing, and neither do [the other presses](#per-card-actions), so the
+  confirm never stacks over the window.
 - **After a re-run** the window shows the re-run's report, its changes
   against the chapter before any close, as a close's are.
 - **If the close reverses while the window is open,** the window closes,

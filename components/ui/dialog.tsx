@@ -100,7 +100,11 @@ function DialogContent({
   const { open } = DialogPrimitive.useRootContext()
   useRegisteredOverlay(open)
   const contentRef = useRef<View>(null)
-  const focusReturn = useDialogFocusReturn({ open, returnFocusTo, onCloseAutoFocus })
+  const { openedFrom, ...focusReturn } = useDialogFocusReturn({
+    open,
+    returnFocusTo,
+    onCloseAutoFocus,
+  })
   // Chromium blurs a button the moment it disables (lessons-learned/rnweb-disabled-under-focus-blurs.md).
   useEffect(() => {
     if (Platform.OS !== 'web' || !open || !busy) return
@@ -134,7 +138,7 @@ function DialogContent({
             // races Android native scroll interception, making ScrollView gestures flaky.
             onStartShouldSetResponder={undefined}
           >
-            <FocusOrigin />
+            <FocusOrigin openedFrom={openedFrom} returnFocusTo={returnFocusTo} />
             {scrollable ? (
               <ScrollView
                 keyboardShouldPersistTaps="handled"

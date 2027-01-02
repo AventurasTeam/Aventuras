@@ -51,7 +51,8 @@ export type ProviderCardRefreshOutcome = CatalogRefreshResult | { ok: false; kin
 export type ProviderCardProps = {
   provider: ProviderInstance
   draft: ProviderCardDraft
-  onDraftChange: (next: ProviderCardDraft) => void
+  /** The changed field alone. */
+  onDraftChange: (change: Partial<ProviderCardDraft>) => void
   /** The `Embedding batch limit` field's draft, held by the panel and keyed to this provider. */
   batchLimitDraft: string
   onBatchLimitDraftChange: (raw: string) => void
@@ -257,8 +258,6 @@ export function ProviderCard({
     document.getElementById(`${keyActionsId}-${target}`)?.focus()
   }, [keyMode, keyActionsId])
 
-  const change = (patch: Partial<ProviderCardDraft>) => onDraftChange({ ...draft, ...patch })
-
   const settleNameFocus = () => {
     if (Platform.OS !== 'web' && nameFocus.pending) setNameFocus({ ...nameFocus, pending: false })
   }
@@ -269,17 +268,17 @@ export function ProviderCard({
 
   const editKey = () => {
     setKeyFocus({ mountKey: keyFocus.mountKey + 1, pending: true })
-    change({ key: replaceKey(draft.key, '') })
+    onDraftChange({ key: replaceKey(draft.key, '') })
   }
 
   const removeKey = () => {
     keyActionFocus.current = 'undo'
-    change({ key: { mode: 'removed' } })
+    onDraftChange({ key: { mode: 'removed' } })
   }
 
   const undoKey = () => {
     keyActionFocus.current = keyMode === 'removed' ? 'remove' : 'edit'
-    change({ key: { mode: 'stored' } })
+    onDraftChange({ key: { mode: 'stored' } })
   }
 
   const runTest = () => {
@@ -386,7 +385,7 @@ export function ProviderCard({
   const endpointInput = (
     <Input
       value={draft.endpoint}
-      onChangeText={(endpoint) => change({ endpoint })}
+      onChangeText={(endpoint) => onDraftChange({ endpoint })}
       placeholder={t(
         isCompatible
           ? 'settings:providers.card.endpoint.placeholder'
@@ -455,7 +454,7 @@ export function ProviderCard({
             key={`name-${nameFocus.mountKey}`}
             nativeID={nameFieldId}
             value={draft.displayName}
-            onChangeText={(displayName) => change({ displayName })}
+            onChangeText={(displayName) => onDraftChange({ displayName })}
             autoFocus={nameFocus.pending}
             onFocus={settleNameFocus}
             accessibilityLabel={t('settings:providers.draft.fields.displayName')}
@@ -537,7 +536,7 @@ export function ProviderCard({
                 key={`key-${keyFocus.mountKey}`}
                 secureTextEntry
                 value={draft.key.mode === 'replaced' ? draft.key.value : ''}
-                onChangeText={(value) => change({ key: replaceKey(draft.key, value) })}
+                onChangeText={(value) => onDraftChange({ key: replaceKey(draft.key, value) })}
                 autoFocus={keyFocus.pending}
                 onFocus={settleKeyFocus}
                 placeholder={t('settings:providers.card.key.inputPlaceholder')}
@@ -598,7 +597,7 @@ export function ProviderCard({
           </Text>
           <Textarea
             value={draft.customHeadersText}
-            onChangeText={(customHeadersText) => change({ customHeadersText })}
+            onChangeText={(customHeadersText) => onDraftChange({ customHeadersText })}
             placeholder={t(
               isCompatible
                 ? 'settings:providers.card.headers.placeholderCompatible'
