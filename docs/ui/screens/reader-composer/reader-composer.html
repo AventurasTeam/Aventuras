@@ -1228,7 +1228,7 @@
             <span class="err-details-toggle" id="err-details-toggle" aria-expanded="false">&#9656; Details</span>
             <!-- a turn refused over its window: the refused prompt by section, in the token panel's rows -->
             <div class="err-sections" id="err-sections"></div>
-            <div class="err-details-body"><code id="err-details-text">rate-limit: APICallError: 429 Too Many Requests</code><span class="err-copy" data-copy title="Copy details">Copy</span></div>
+            <div class="err-details-body"><code id="err-details-text">network: Rate limit reached. Try again in 20 s.</code><span class="err-copy" data-copy title="Copy details">Copy</span></div>
           </div>
         </div>
       </div>
@@ -2232,7 +2232,7 @@
     llm: {
       kind: '⚠ System · generation error',
       content: '<b>LLM call failed.</b>',
-      detail: 'rate-limit: APICallError: 429 Too Many Requests',
+      detail: 'network: Rate limit reached. Try again in 20 s.',
       actions: '<span class="err-btn primary">Retry</span><span class="err-btn" id="err-dismiss">Dismiss</span>',
     },
     embed: {
@@ -2247,7 +2247,7 @@
     memory: {
       kind: '⚠ System · memory update error',
       content: "<b>Memory update failed, so your turn didn't start.</b> Retry it, or send again.",
-      detail: 'network: APICallError: fetch failed',
+      detail: 'network: Failed to fetch',
       actions: '<span class="err-btn primary">Retry</span><span class="err-btn" id="err-dismiss">Dismiss</span>',
     },
     // A Send refused held, or a held Retry. No pass can run, so there is no Retry. With text or
@@ -2268,7 +2268,7 @@
     close: {
       kind: '⚠ System · chapter close error',
       content: "<b>Chapter close failed, so your turn didn't start.</b> Retry it, or send again.",
-      detail: 'network: APICallError: fetch failed',
+      detail: 'network: Failed to fetch',
       actions: '<span class="err-btn primary">Retry</span><span class="err-btn" id="err-dismiss">Dismiss</span>',
     },
     // A close Retry whose own close committed, whose text the composer couldn't take back: a notice holding it.
@@ -2333,7 +2333,7 @@
     capability: {
       kind: '⚠ System · generation error',
       content: "<b>The provider rejected the request.</b> Its message mentions <code>thinking</code>. That can mean this model doesn't support reasoning: check the profile's reasoning setting and the model's 🧠 badge. The provider may also have rejected the request for another reason.",
-      detail: "unknown: APICallError: 400 Bad Request: {\"error\":{\"message\":\"thinking is not supported for this model\"}}",
+      detail: 'unknown: thinking is not supported for this model',
       actions: '<span class="err-btn primary">Fix profile</span><span class="err-btn">Retry</span><span class="err-btn" id="err-dismiss">Dismiss</span>',
     },
     // An owed pass refused by the check: the Send fails as for any pass failure.

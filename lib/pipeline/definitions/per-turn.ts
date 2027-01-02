@@ -284,7 +284,7 @@ async function* narrativePhase(ctx: PhaseContext): AsyncGenerator<PhaseEmittedEv
     }
     // The envelope message alone ("Failed to process successful response") names
     // nothing actionable, and the orchestrator's own pipeline.phase_failed
-    // carries neither statusCode nor a URL. No body: httpCallSink already stores
+    // carries neither statusCode nor a URL. No raw body: httpCallSink already stores
     // it, capped. The URL is redacted — an OpenAI-compatible endpoint can pass
     // its key as a query param or a path segment.
     ctx.log.error('provider.narrative_stream_failed', {

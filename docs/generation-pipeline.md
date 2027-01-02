@@ -2401,7 +2401,7 @@ type CallRetryError =
   | ({
       tier: 'provider'
       reason: 'auth' | 'network' | 'timeout' | 'unknown'
-      detail: string // the error's cause chain, known secrets redacted, or a timeout's `<target>: timeout after <ms>ms`
+      detail: string // the provider's own words, or the error's cause chain, known secrets redacted; a timeout's `<target>: timeout after <ms>ms`
     } & (
       | { possibleCapabilityMismatch?: undefined; fromOverride?: undefined }
       | {

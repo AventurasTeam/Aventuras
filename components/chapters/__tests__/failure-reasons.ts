@@ -60,9 +60,9 @@ const provider = (detail: string): PipelineError => ({
   detail,
 })
 
-const LONG_LINE = `JSONParseError: JSON parsing failed: Text: ${'the gateway is busy, '.repeat(150)}`
+const LONG_LINE = `JSON parsing failed: Text: ${'the gateway is busy, '.repeat(150)}`
 // As a message in Chinese or a URL: no space to cut at.
-const NO_SPACES = `APICallError: ${'网关繁忙'.repeat(200)}`
+const NO_SPACES = '网关繁忙'.repeat(200)
 
 const SERVER_LIMIT = 'the server stopped the reply at its own limit'
 const PROVIDER_OVERFLOW =
@@ -122,12 +122,13 @@ export const FAILURE_REASONS: [name: string, error: PipelineError, reason: strin
   [
     'a line of 3,000 characters',
     provider(LONG_LINE),
-    `JSONParseError: JSON parsing failed: Text: ${'the gateway is busy, '.repeat(9)}the gate…`,
+    `JSON parsing failed: Text: ${'the gateway is busy, '.repeat(10)}the…`,
   ],
+  ['a long line with no space to cut at', provider(NO_SPACES), `${'网关繁忙'.repeat(60)}…`],
   [
-    'a long line with no space to cut at',
-    provider(NO_SPACES),
-    `APICallError: ${'网关繁忙'.repeat(56)}网关…`,
+    'a call that timed out',
+    { kind: 'provider', reason: 'timeout', detail: 'lore-mgmt: timeout after 300000ms' },
+    "the provider didn't answer in time",
   ],
   ['a line whose words start past the cut', provider(`${'-'.repeat(300)} overloaded`), null],
 ]

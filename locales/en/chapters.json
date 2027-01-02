@@ -144,7 +144,8 @@
     "contextWindow": {
       "check": "the prompt is about {{estimate, number}} tokens and {{model}}'s context window is {{window, number}}",
       "provider": "the provider rejected the prompt, and its message suggests it exceeded the model's context window"
-    }
+    },
+    "timeout": "the provider didn't answer in time"
   },
   "rerunConfirm": {
     "title": "Re-run chapter {{number}}'s close?",

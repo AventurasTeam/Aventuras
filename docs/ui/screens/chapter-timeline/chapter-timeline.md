@@ -452,10 +452,11 @@ generation pipeline is in flight:
     [whose setting it is](../../../generation-pipeline.md#cut-off-replies),
     the lore management profile's or the story override's. A prompt over
     the window names its estimate and the window, or says that the
-    provider rejected it. Any other reason is the error's first line, cut
-    at 240 characters. A close re-run's failed toast words its reason the
-    same way. A config issue that shows only once the run has started
-    warns with the pre-flight's line instead.
+    provider rejected it. A timeout reads
+    `the provider didn't answer in time`. Any other reason is the error's
+    first line, cut at 240 characters. A close re-run's failed toast words
+    its reason the same way. A config issue that shows only once the run
+    has started warns with the pre-flight's line instead.
 
 ## In-progress chapter card
 

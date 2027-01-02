@@ -33,6 +33,10 @@ export function failureReason(error: PipelineError): string | undefined {
         ? t('chapters:failureReason.contextWindow.provider')
         : t('chapters:failureReason.contextWindow.check', copy.values)
     }
+    case 'provider':
+      return error.reason === 'timeout'
+        ? t('chapters:failureReason.timeout')
+        : firstLine(error.detail)
     default:
       return firstLine(pipelineErrorDetail(error))
   }

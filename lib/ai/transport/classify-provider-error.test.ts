@@ -77,6 +77,13 @@ function rejection(
 const errorBody = (message: string): string =>
   JSON.stringify({ error: { message, type: 'invalid_request_error' } })
 
+// OpenRouter's own message for an upstream rejection is generic; the provider's is metadata.raw.
+function openRouterBody(raw: unknown, message = 'Provider returned error'): string {
+  return JSON.stringify({
+    error: { code: 400, message, metadata: { raw, provider_name: 'OpenAI' } },
+  })
+}
+
 const CARRIED_ALL = { reasoning: true, structuredOutput: true, toolCalling: true } as const
 // A request that carried every capability, on a model id no body here names.
 const SENT_ALL = { carried: CARRIED_ALL, modelId: 'model-1', fromOverride: false } as const
@@ -332,7 +339,7 @@ describe('describeProviderError', () => {
     const inner = new Error('Empty response body')
     inner.name = 'EmptyResponseBodyError'
     expect(describeProviderError(wrapped(inner))).toBe(
-      'APICallError: Failed to process successful response ← EmptyResponseBodyError: Empty response body',
+      'Failed to process successful response ← Empty response body',
     )
   })
 
@@ -340,19 +347,27 @@ describe('describeProviderError', () => {
     const root = new Error('invalid json')
     const mid = new Error('type validation failed', { cause: root })
     expect(describeProviderError(wrapped(mid))).toBe(
-      'APICallError: Failed to process successful response ← type validation failed ← invalid json',
+      'Failed to process successful response ← type validation failed ← invalid json',
     )
   })
 
-  it('does not repeat a name already carried by the message', () => {
-    const inner = new Error('TypeValidationError: bad shape')
-    inner.name = 'TypeValidationError'
-    expect(describeProviderError(inner)).toBe('TypeValidationError: bad shape')
+  it('names an error by its class only when it has no message', () => {
+    expect(describeProviderError(new TypeError('Failed to fetch'))).toBe('Failed to fetch')
+    const nameless = new Error(' ')
+    nameless.name = 'AI_EmptyResponseBodyError'
+    expect(describeProviderError(nameless)).toBe('EmptyResponseBodyError')
   })
 
-  it('collapses a link whose label repeats the one before it', () => {
-    const root = new Error('same')
-    expect(describeProviderError(new Error('same', { cause: root }))).toBe('same')
+  it('leaves out a link that an earlier one already says', () => {
+    const refused = new Error('connect ECONNREFUSED 127.0.0.1:8080')
+    const fetchFailed = new Error('fetch failed', { cause: refused })
+    expect(
+      describeProviderError(
+        new Error('Cannot connect to API: connect ECONNREFUSED 127.0.0.1:8080', {
+          cause: fetchFailed,
+        }),
+      ),
+    ).toBe('Cannot connect to API: connect ECONNREFUSED 127.0.0.1:8080 ← fetch failed')
   })
 
   it('terminates on a cyclic cause chain', () => {
@@ -360,7 +375,7 @@ describe('describeProviderError', () => {
     const b = new Error('b')
     ;(a as { cause?: unknown }).cause = b
     ;(b as { cause?: unknown }).cause = a
-    expect(describeProviderError(a)).toBe('a ← b ← a ← b ← a')
+    expect(describeProviderError(a)).toBe('a ← b')
   })
 
   it('handles non-Error throwables', () => {
@@ -372,17 +387,56 @@ describe('describeProviderError', () => {
     expect(describeProviderError(Object.create(null))).toBe('[uncoercible value]')
   })
 
-  // Anthropic's mid-stream `error` event reaches onError as this plain object.
-  it('spells out a plain object rather than [object Object]', () => {
+  it("gives a plain object's message, or its JSON when it has none", () => {
     expect(describeProviderError({ type: 'overloaded_error', message: 'Overloaded' })).toBe(
-      '{"type":"overloaded_error","message":"Overloaded"}',
+      'Overloaded',
     )
+    expect(describeProviderError({ type: 'overloaded_error' })).toBe('{"type":"overloaded_error"}')
   })
 
   it('keeps a circular object coercion-safe', () => {
     const circular: Record<string, unknown> = {}
     circular.self = circular
     expect(describeProviderError(circular)).toBe('[uncoercible value]')
+  })
+
+  const PAGE = '<html>\n<head><title>502 Bad Gateway</title></head></html>'
+
+  // Over HTTP/2 a response has no status text, so the SDK's message for a body it can't read is ''.
+  it.each<[name: string, status: number, body: string, statusText: string, detail: string]>([
+    ["OpenAI's shape", 400, errorBody('bad temperature'), 'Bad Request', 'bad temperature'],
+    ["TGI's error string", 422, '{"error":"top_p must be < 1.0"}', '', 'top_p must be < 1.0'],
+    ['plain text', 503, 'overloaded, retry in 20 s\n', 'Busy', 'overloaded, retry in 20 s'],
+    ['a JSON string', 500, '"overloaded"', '', 'overloaded'],
+    ['JSON with no message', 404, '{\n  "detail": "Not Found"\n}', '', '{"detail":"Not Found"}'],
+    ['JSON that says nothing', 500, '{}', 'Internal Server Error', 'Internal Server Error'],
+    ['a null', 500, 'null', '', 'HTTP 500'],
+    ['a page', 502, PAGE, 'Bad Gateway', 'Bad Gateway'],
+    ['a page over HTTP/2', 502, PAGE, '', 'HTTP 502'],
+    ['no body over HTTP/2', 401, '', '', 'HTTP 401'],
+  ])("gives a rejection its provider's own words: %s", (_name, status, body, text, detail) => {
+    expect(describeProviderError(rejection(status, body, text))).toBe(detail)
+  })
+
+  it.each<[name: string, raw: unknown, detail: string]>([
+    ['its message', errorBody('no such lora'), '[OpenAI] no such lora'],
+    ['its text', 'no such lora', '[OpenAI] no such lora'],
+    ['an object with no message', { detail: 'no such lora' }, '[OpenAI] {"detail":"no such lora"}'],
+    ['a page', PAGE, '[OpenAI] Provider returned error'],
+  ])("names the provider behind a router's rejection, with %s", (_name, raw, detail) => {
+    expect(describeProviderError(rejection(400, openRouterBody(raw)))).toBe(detail)
+  })
+
+  it('cuts a long body by code point', () => {
+    expect(describeProviderError(rejection(500, '𠮷'.repeat(501)))).toBe(`${'𠮷'.repeat(500)}…`)
+    expect(describeProviderError(rejection(500, '𠮷'.repeat(500)))).toBe('𠮷'.repeat(500))
+  })
+
+  // A 2xx body is the model's own reply, not an error's text.
+  it('quotes no body of a reply the SDK could not read', () => {
+    expect(describeProviderError(rejection(200, 'The gate swings open.', 'Invalid JSON'))).toBe(
+      'Invalid JSON',
+    )
   })
 })
 
@@ -406,7 +460,10 @@ describe('a provider error that quotes a registered key', () => {
 
   it("hides the key in a plain object's text and in a URL's query", () => {
     expect(describeProviderError({ type: 'auth_error', message: `no such key: ${KEY}` })).toBe(
-      '{"type":"auth_error","message":"no such key: ***"}',
+      'no such key: ***',
+    )
+    expect(describeProviderError({ type: 'auth_error', key: KEY })).toBe(
+      '{"type":"auth_error","key":"***"}',
     )
     expect(describeProviderError(new Error(`GET https://api.test/v1?key=${KEY} failed`))).toBe(
       'GET https://api.test/v1?key=*** failed',
@@ -421,6 +478,24 @@ describe('a provider error that quotes a registered key', () => {
     expect(
       recognizeOverflow(rejection(400, errorBody(`prompt is too long: ${message}`))),
     ).toStrictEqual({ detail: `prompt is too long: ${message}` })
+  })
+
+  // Cut first, the head of the key would stay: no secret matches half of itself.
+  it('hides a key that the cut of a long body would halve', () => {
+    const body = `${'x'.repeat(490)} ${KEY} ${'y'.repeat(100)}`
+    expect(describeProviderError(rejection(401, body))).toBe(`${'x'.repeat(490)} *** yyyyy…`)
+    expect(describeProviderError(rejection(401, openRouterBody(body)))).toBe(
+      `[OpenAI] ${'x'.repeat(490)} *** yyyyy…`,
+    )
+  })
+
+  it('hides a key whose slashes the body escapes', () => {
+    registerProviderSecrets({ apiKey: 'sk-made/up/4f9a2c7e1b' })
+    const body = String.raw`{"detail":"bad key sk-made\/up\/4f9a2c7e1b"}`
+    expect(describeProviderError(rejection(401, body))).toBe('{"detail":"bad key ***"}')
+    expect(describeProviderError(rejection(401, openRouterBody(body)))).toBe(
+      '[OpenAI] {"detail":"bad key ***"}',
+    )
   })
 
   it("hides the key in an overflow's quoted message", () => {
@@ -568,13 +643,6 @@ describe('recognizeOverflow', () => {
     expect(recognizeOverflow(rejection(400, body))).toEqual({ detail: 'Invalid request' })
   })
 
-  // OpenRouter's own message for an upstream rejection is generic; the provider's is metadata.raw.
-  function openRouterBody(raw: unknown, message = 'Provider returned error'): string {
-    return JSON.stringify({
-      error: { code: 400, message, metadata: { raw, provider_name: 'OpenAI' } },
-    })
-  }
-
   it("quotes OpenRouter's upstream text, not its envelope message", () => {
     const raw = "This model's maximum context length is 8192 tokens. However, you requested 9000."
     expect(recognizeOverflow(rejection(400, openRouterBody(raw)))).toEqual({ detail: raw })
@@ -620,10 +688,10 @@ describe('recognizeOverflow', () => {
     })
   })
 
-  it("falls back to the envelope's message for an upstream object with no message", () => {
+  it('quotes the JSON of an upstream object that holds no message', () => {
     const raw = { detail: 'Input exceeds the context window' }
     expect(recognizeOverflow(rejection(400, openRouterBody(raw)))).toEqual({
-      detail: 'Provider returned error',
+      detail: '{"detail":"Input exceeds the context window"}',
     })
   })
 

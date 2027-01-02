@@ -159,7 +159,7 @@ describe("what a refused call leaves behind, when the provider's error quotes th
     )
 
     expect(requests.map(isEmbed)).toEqual([true])
-    const detail = 'APICallError: Incorrect API key provided: ***.'
+    const detail = 'Incorrect API key provided: ***.'
     expect(error).toMatchObject({ kind: 'embedder', reason: 'init', detail })
     expect(loggedDetail('pipeline.phase_failed')).toBe(detail)
     expect(savedDetail).toBe(`init: ${detail} (1 rows)`)
@@ -174,7 +174,7 @@ describe("what a refused call leaves behind, when the provider's error quotes th
     )
 
     expect(requests.at(-1)?.body).toMatchObject({ model: 'narrative-model', stream: true })
-    const detail = 'APICallError: Incorrect API key provided: ***.'
+    const detail = 'Incorrect API key provided: ***.'
     expect(error).toMatchObject({ kind: 'provider', reason: 'auth', detail })
     expect(loggedDetail('provider.narrative_stream_failed', 'detail')).toBe(detail)
     expect(loggedDetail('pipeline.phase_failed')).toBe(detail)
@@ -219,11 +219,11 @@ describe("what a refused call leaves behind, when the provider's error quotes th
     expect(reply?.metadata?.stateReport?.failedFields).toEqual([
       {
         field: 'classifier',
-        detail: 'classifier call failed: APICallError: Incorrect API key provided: ***.',
+        detail: 'classifier call failed: Incorrect API key provided: ***.',
       },
     ])
     expect(loggedDetail('classifier.piggyback_fallback_failed')).toBe(
-      'APICallError: Incorrect API key provided: ***.',
+      'Incorrect API key provided: ***.',
     )
     expect(heldAndSaved()).not.toContain(KEY)
   })

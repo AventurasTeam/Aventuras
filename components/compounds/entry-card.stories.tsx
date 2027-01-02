@@ -1139,7 +1139,7 @@ export const SystemRetryFires: StoryT = {
 const HELD_SHORT = 'I open the letter.'
 const HELD_LONG =
   '"Tomas, wait. Before you go, tell me what the captain said about the ledger, and why the seal on the letter was already broken when it reached me. If you knew, I\'d rather hear it from you now than from her tonight.\n\nAnd if you didn\'t know, then someone in this house opened it before you carried it up the stairs." I said.'
-const SYSTEM_DETAIL = 'rate-limit: APICallError: 429 Too Many Requests'
+const SYSTEM_DETAIL = 'network: Rate limit reached. Try again in 20 s.'
 const SYSTEM_CONTENT = 'LLM call failed.'
 
 // A function matcher: the default one collapses the quote's line breaks.
@@ -1433,7 +1433,7 @@ export const SystemEmptyDetail: StoryT = {
 }
 
 const LONG_DETAIL =
-  'unknown: APICallError: 400 Bad Request: https://api.example.invalid/v1/chat/completions?model=qwen2.5-14b-instruct-q4_k_m&request_id=req_8f3a6c1e2d9b4a7f8e6c5d4b3a2f1e0d'
+  'unknown: 400 Bad Request: https://api.example.invalid/v1/chat/completions?model=qwen2.5-14b-instruct-q4_k_m&request_id=req_8f3a6c1e2d9b4a7f8e6c5d4b3a2f1e0d'
 
 // Hit-tested at both edges: a later sibling painting over the box would take that strip.
 function expectPhoneTapZone(button: HTMLElement) {
@@ -1492,8 +1492,7 @@ export const SystemPhoneWidth: StoryT = {
   },
 }
 
-const DETAIL_MULTILINE =
-  'unknown: APICallError: 400 Bad Request\n{\n  "error": "context length exceeded"\n}'
+const DETAIL_MULTILINE = 'unknown: 400 Bad Request\n{\n  "error": "context length exceeded"\n}'
 
 /** A run holds the gate: Retry and Dismiss wait, the copy buttons and both toggles stay live. */
 export const SystemLiveWhileDisabled: StoryT = {

@@ -53,20 +53,6 @@ slice-planning gate forces its resolution before that slice is planned.
   app at Slice 7c.7's review (2027-01-01). **Settled by** the banner naming
   the story when it isn't the screen's, and the gate naming the run.
 
-- **A provider's error opens with an SDK class name, and a plain-text body
-  is lost.** Let a provider answer 400 with a JSON error: a summary
-  regeneration's toast reads `(APICallError: upstream connect error: …)`.
-  With a plain-text body it reads `(APICallError: Bad Request)`, and the
-  provider's own text shows only in the Hub's call log, with diagnostics
-  on. A timeout reads `(lore-mgmt: timeout after 300000ms)`, the agent's
-  id and milliseconds. `labelOf`
-  (`lib/ai/transport/classify-provider-error.ts`) puts the error's name
-  before the SDK's message, which for a body it can't parse is the status
-  text; `providerMessage` beside it does read the body. Seen on desktop
-  with the mock at Slice 7c.7's smoke (2027-01-01). **Settled by** the
-  provider's message alone, the body's text included, and a timeout in
-  words.
-
 - **A new toast lands under the older ones.** On the Chapter Timeline edit
   a closed chapter's title, then press `Regenerate summary`, `Save` and
   `Regenerate`: the run's toast lands under `Chapter saved`.

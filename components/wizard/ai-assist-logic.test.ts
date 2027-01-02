@@ -166,9 +166,7 @@ describe('assistFailureReason', () => {
     ['network', "Couldn't reach the provider, or it's busy"],
     ['unknown', 'The provider rejected the request'],
   ] as const)('gives a %s failure a plain sentence, not its diagnostic', (reason, sentence) => {
-    expect(assistFailureReason({ tier: 'provider', reason, detail: 'APICallError: nope' })).toBe(
-      sentence,
-    )
+    expect(assistFailureReason({ tier: 'provider', reason, detail: 'nope' })).toBe(sentence)
   })
 
   it('gives a parse failure a plain sentence, not the parser message', () => {
@@ -275,9 +273,9 @@ describe('assistFailureDetail', () => {
   })
 
   it("keeps a provider failure's own line for the disclosure", () => {
-    expect(
-      assistFailureDetail({ tier: 'provider', reason: 'unknown', detail: 'APICallError: nope' }),
-    ).toBe('APICallError: nope')
+    expect(assistFailureDetail({ tier: 'provider', reason: 'unknown', detail: 'nope' })).toBe(
+      'nope',
+    )
   })
 
   it("keeps a parse failure's message", () => {

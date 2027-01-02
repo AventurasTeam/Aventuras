@@ -72,21 +72,17 @@ const REQUEST_BUILD_ERRORS = [
   UnsupportedFunctionalityError,
 ] as const
 
-function labelOf(error: unknown): string {
-  if (!(error instanceof Error)) return stringifyThrown(error)
-  // The AI SDK stamps every error name with an `AI_` prefix; it carries no
-  // information the surrounding log line doesn't already have.
-  const name = error.name.replace(/^AI_/, '')
-  const { message } = error
-  if (message.length === 0) return name
-  return name.length > 0 && name !== 'Error' && !message.startsWith(name)
-    ? `${name}: ${message}`
-    : message
+// A class name tells a reader nothing, so it stands only where there is no message.
+function linkText(error: unknown): string {
+  if (!(error instanceof Error)) return messageOf(error) ?? stringifyThrown(error)
+  if (isRejection(error)) return rejectionText(error)
+  return nonBlank(error.message) ?? error.name.replace(/^AI_/, '')
 }
 
 /**
- * Flattens an error's `cause` chain into one line, root-most link last, known secrets redacted: the
- * text is logged and saved in the story, and a provider can quote the key it refused.
+ * An error as people read it: a rejection in its provider's own words, anything else as its `cause`
+ * chain, root-most link last. Known secrets are redacted: the text is logged and saved in the
+ * story, and a provider can quote the key it refused.
  *
  * The AI SDK wraps anything its response handler throws in an `APICallError`
  * whose own message names only the envelope ("Failed to process successful
@@ -97,8 +93,8 @@ export function describeProviderError(error: unknown): string {
   const links: string[] = []
   let current: unknown = error
   for (let depth = 0; depth < MAX_CAUSE_DEPTH && current != null; depth++) {
-    const label = labelOf(current)
-    if (links.at(-1) !== label) links.push(label)
+    const text = linkText(current)
+    if (!links.some((link) => link.includes(text))) links.push(text)
     current = current instanceof Error ? current.cause : undefined
   }
   return redactSecretsInText(links.join(' ← '))
@@ -193,8 +189,10 @@ export function capabilitiesNamedIn(json: Readonly<Record<string, unknown>>): Ca
   return named
 }
 
+type Rejection = APICallError & { statusCode: number }
+
 // A 2xx APICallError is a successful reply the SDK couldn't read: its body is the model's own text.
-function isRejection(error: unknown): error is APICallError & { statusCode: number } {
+function isRejection(error: unknown): error is Rejection {
   return APICallError.isInstance(error) && error.statusCode !== undefined && error.statusCode >= 400
 }
 
@@ -252,18 +250,46 @@ function messageOf(body: unknown): string | undefined {
   return stringField(inner, 'message') ?? nonBlank(inner) ?? stringField(body, 'message')
 }
 
+const MAX_QUOTED_BODY_CHARS = 500
+
+// Redacted before the cut, which could halve a key, and JSON as parsed, since an escape can hide
+// one. Nothing for a page, or for a body with no word in it.
+function quotedBody(body: string): string | undefined {
+  const parsed = parseJson(body)
+  const text = typeof parsed === 'string' ? parsed.trim() : (JSON.stringify(parsed) ?? body.trim())
+  if (parsed === null || text.startsWith('<') || !/[\p{L}\p{N}]/u.test(text)) return undefined
+  const chars = Array.from(redactSecretsInText(text))
+  return chars.length > MAX_QUOTED_BODY_CHARS
+    ? `${chars.slice(0, MAX_QUOTED_BODY_CHARS).join('')}…`
+    : chars.join('')
+}
+
 // OpenRouter's message for a provider's rejection is only "Provider returned error"; the
 // provider's own body is error.metadata.raw, as JSON text, plain text or an object.
 function upstreamMessage(body: unknown): string | undefined {
   const raw = field(field(field(body, 'error'), 'metadata'), 'raw')
-  if (typeof raw !== 'string') return messageOf(raw)
-  const text = raw.trim()
-  return text === '' ? undefined : (messageOf(parseJson(text)) ?? text)
+  if (raw == null) return undefined
+  const text = typeof raw === 'string' ? raw : JSON.stringify(raw)
+  return messageOf(parseJson(text)) ?? quotedBody(text)
 }
 
-// The body itself last: the SDK's message for a body it couldn't parse is only the status text.
-function providerMessage(error: APICallError, body: unknown): string {
-  return upstreamMessage(body) ?? messageOf(body) ?? bodyText(error)
+// The SDK's own message last: for a body it couldn't parse it is the status text, '' over HTTP/2.
+function providerMessage(error: Rejection, body: unknown): string {
+  return (
+    upstreamMessage(body) ??
+    messageOf(body) ??
+    quotedBody(error.responseBody ?? '') ??
+    nonBlank(error.message) ??
+    `HTTP ${error.statusCode}`
+  )
+}
+
+// A router names the provider that refused, which its own message leaves out.
+function rejectionText(error: Rejection): string {
+  const body = parsedBody(error)
+  const provider = stringField(field(field(body, 'error'), 'metadata'), 'provider_name')
+  const message = providerMessage(error, body)
+  return provider === undefined ? message : `[${provider}] ${message}`
 }
 
 /**

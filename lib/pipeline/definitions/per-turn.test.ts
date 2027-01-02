@@ -3943,7 +3943,7 @@ describe('narrative — a stream error', () => {
       error: {
         kind: 'provider',
         reason: 'unknown',
-        detail: 'APICallError: thinking is not supported for this model',
+        detail: 'thinking is not supported for this model',
         possibleCapabilityMismatch: { capability: 'reasoning', matched: 'thinking' },
         fromOverride: false,
       },
@@ -3999,9 +3999,9 @@ describe('narrative — a stream error', () => {
       'a 4xx naming a capability',
       () => rejection(400, 'thinking is not supported for this model'),
       'unknown',
-      'APICallError: thinking is not supported for this model',
+      'thinking is not supported for this model',
     ],
-    ['a 401', () => rejection(401, 'bad key'), 'auth', 'APICallError: bad key'],
+    ['a 401', () => rejection(401, 'bad key'), 'auth', 'bad key'],
   ])('omits the hint the call gives none for, on %s', async (_label, makeError, reason, detail) => {
     const { result } = await runStreamError(makeError())
 

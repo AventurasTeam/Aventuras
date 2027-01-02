@@ -1872,9 +1872,12 @@ The in-memory-only stance changes the privacy profile materially.
   `describeProviderError` and `recognizeOverflow`
   (`lib/ai/transport/classify-provider-error.ts`) build that text for
   every generation and embed call, and pass it through
-  `redactSecretsInText`, with the limits above. What kind of failure it
-  was is read from the raw error. A catalog fetch and `Test` keep a
-  failure's kind and status, and none of its text.
+  `redactSecretsInText`, with the limits above. A refusal's body with no
+  message of its own is quoted, up to 500 characters: redacted before
+  the cut, which could leave half a key, and as parsed when it is JSON,
+  so that no escape hides one. What kind of failure it was is read from
+  the raw error. A catalog fetch and `Test` keep a failure's kind and
+  status, and none of its text.
 - Prompt bodies (assembled story context, entity descriptions,
   retrieval results) live in RAM only. Vaporize on app quit.
 - `probe_captures` remains the only diagnostic data that touches

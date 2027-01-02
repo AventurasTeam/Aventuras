@@ -343,7 +343,7 @@ describe('embedViaProvider', () => {
     }
     expect(caught).toBeInstanceOf(EmbedderCallError)
     expect((caught as EmbedderCallError).message).toBe(
-      'APICallError: input (9000 tokens) exceeds the available context size (8192 tokens)',
+      'input (9000 tokens) exceeds the available context size (8192 tokens)',
     )
   })
 

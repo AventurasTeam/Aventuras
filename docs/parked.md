@@ -1588,7 +1588,7 @@ docs say models from Claude 4.5 accept such a request and stop at the
 window (`model_context_window_exceeded`, read as a `length` cut-off),
 so only earlier models reject it. Gemini's OpenAI-compatible endpoint may wrap its
 error body in an array, which still matches by keyword but quotes the
-whole JSON as the provider's message. An overflow sent inside the
+JSON as the provider's message. An overflow sent inside the
 stream after an HTTP 200 isn't recognized past the first chunk, where
 `@ai-sdk/anthropic` rethrows an error as an `APICallError`:
 `@ai-sdk/openai-compatible` hands over the chunk's error object, which
