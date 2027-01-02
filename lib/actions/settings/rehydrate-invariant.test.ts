@@ -56,6 +56,7 @@ import {
   updateProvider,
   writeOnboardingBasics,
 } from './index'
+import type { StoryDefaultsOp } from './story-defaults'
 
 const SEED_KEY = 'sk-invariant-key-1'
 // 24 characters: over the 20-character floor, so the value set holds it.
@@ -384,6 +385,30 @@ const CASES = {
   },
 } satisfies Record<string, Case>
 
+// Op kinds with no writer of their own in the barrel, so the check of its names can't hold them.
+const STORY_DEFAULTS_CASES = {
+  'patch-default-story-settings': async (c) => {
+    await commitAppSettingsOps(
+      [
+        {
+          kind: 'patch-default-story-settings',
+          patch: { set: { classifierCadence: 7 }, remove: ['chapterTokenThreshold'] },
+        },
+      ],
+      c,
+    )
+  },
+  'set-default-suggestion-categories': async (c) => {
+    await commitAppSettingsOps(
+      [{ kind: 'set-default-suggestion-categories', mode: 'creative', categories: [] }],
+      c,
+    )
+  },
+  'set-lore-create-cap': async (c) => {
+    await commitAppSettingsOps([{ kind: 'set-lore-create-cap', value: 7 }], c)
+  },
+} satisfies Record<StoryDefaultsOp['kind'], Case>
+
 // Out of the table by design: boot normalize writes before the first load, the recovery reset
 // returns its hydrate result; op builders, pure readers, the value probe, the deletion inspector
 // and errors write nothing.
@@ -404,7 +429,7 @@ const EXCLUDED = [
 ]
 
 describe('every settings writer re-reads the store', () => {
-  it.each(Object.entries(CASES))(
+  it.each(Object.entries({ ...CASES, ...STORY_DEFAULTS_CASES }))(
     '%s leaves the store equal to a fresh parse of the row, its secrets registered',
     async (_name, write) => {
       const before = await storedSettings()

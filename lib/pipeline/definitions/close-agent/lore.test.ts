@@ -544,6 +544,33 @@ describe('Lore in a close at a cap of 0', () => {
     ])
   })
 
+  // On the production slots: no other task has anything to start from on this branch either.
+  it('says nothing of tool calls when no task had a step to send', async () => {
+    __setCloseAgentSlots(undefined)
+    const ctx = closePhaseFor(fx)
+
+    const { result } = await drainApplying(ctx, fx)
+
+    expect(result).toEqual({ status: 'completed' })
+    expect(generateToolStep).not.toHaveBeenCalled()
+    expect(closeLedgerOf(ctx.intermediates)).toEqual({
+      calls: [],
+      stopped: [],
+      noToolCalls: false,
+    })
+  })
+
+  it('reports no tool call when the model answers its one step in plain text', async () => {
+    await putLoreRow(fx, { id: LORE_ROWS.eldrin, title: 'House Eldrin' })
+    const ctx = closePhaseFor(fx)
+
+    const { result } = await drainApplying(ctx, fx)
+
+    expect(result).toEqual({ status: 'completed' })
+    expect(generateToolStep).toHaveBeenCalledTimes(1)
+    expect(closeLedgerOf(ctx.intermediates)).toEqual({ calls: [], stopped: [], noToolCalls: true })
+  })
+
   it('offers read_row and update_lore alone on every request, and lands an update', async () => {
     await putLoreRow(fx, { id: LORE_ROWS.eldrin, title: 'House Eldrin' })
     vi.mocked(generateToolStep)

@@ -14,7 +14,8 @@ import {
 import { t } from '@/lib/i18n'
 import { appSettingsStore, generationStore, isUserEditBlocked } from '@/lib/stores'
 
-import { AuthoringAidsPanel, type ComposerModeProblem } from './authoring-aids-panel'
+import { AuthoringAidsPanel } from './authoring-aids-panel'
+import type { ComposerModeProblem } from './composer-controls'
 import { externalCell } from './external-cell'
 import { StorySettingsSaveSessionProvider } from './save-session'
 import { StorySettingsDialogs, StorySettingsSaveBar } from './save-session-chrome'

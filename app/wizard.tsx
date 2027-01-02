@@ -3,7 +3,10 @@ import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { BackHandler, Platform, View } from 'react-native'
 
-import { settingsTabHref, wizardAssistSetupHref } from '@/components/app-settings/settings-links'
+import {
+  settingsEmbedderHref,
+  wizardAssistSetupHref,
+} from '@/components/app-settings/settings-links'
 import { readerHref } from '@/components/reader/reader-href'
 import { Button } from '@/components/ui/button'
 import { Text } from '@/components/ui/text'
@@ -425,7 +428,7 @@ export default function WizardRoute() {
                 <Button
                   size="sm"
                   variant="secondary"
-                  onPress={() => router.push(settingsTabHref('memory'))}
+                  onPress={() => router.push(settingsEmbedderHref())}
                 >
                   <Text>{t('wizard:finish.embedFailed.openSettings')}</Text>
                 </Button>

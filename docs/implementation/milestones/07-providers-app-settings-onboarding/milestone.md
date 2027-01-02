@@ -763,7 +763,9 @@ imports a builder and never writes a link by hand.
   row when none is assigned. `profileId` names a profile directly, for
   the banner's link to a broken profile no agent uses.
 - **Links that exist today keep working.** The story-creation gate and
-  the wizard's embed-failure button push `/settings?tab=memory`,
+  the wizard's embed-failure button push `/settings?tab=memory` (since
+  [Slice 7c.9](../07c-story-settings-memory-engine/slices/09-story-defaults.md)
+  with `highlight=embedder`, which lands on the card),
   `/settings?tab=embedding-models` and, for a provider with no
   endpoint, `/settings?tab=providers`
   (`components/app-settings/settings-links.ts`, `embedderGateSettingsHref`).

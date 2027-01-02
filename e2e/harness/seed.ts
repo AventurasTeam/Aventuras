@@ -213,9 +213,9 @@ export function setStoryProviderEmbedder(
   }
 }
 
-// Move the app-level embedding default off the seeded stories' model, which is
-// the only difference the story-open upgrade prompt asks about. Runs before launch.
-export function setAppEmbeddingModelId(dbPath: string, modelId: string): void {
+// Moves the app default off the seeded stories' model, all the story-open upgrade prompt asks
+// about; null unsets it, which story creation refuses. Runs before launch.
+export function setAppEmbeddingModelId(dbPath: string, modelId: string | null): void {
   const db = new DatabaseSync(dbPath)
   try {
     const { changes } = db

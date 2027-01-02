@@ -253,7 +253,7 @@ describe('normalizeStackablesStep', () => {
     expect(closeLedgerOf(ctx.intermediates)).toEqual({
       calls: [],
       stopped: [],
-      noToolCalls: true,
+      noToolCalls: false,
     })
   })
 
@@ -583,8 +583,9 @@ describe('normalizeStackablesStep', () => {
   it('fails the close when its group is refused', async () => {
     await seedCharacter(f, WREN, 'Wren', { Gold: 5, gold: 3 })
     const runLog = spyRunLog()
+    const ctx = phaseFor(f)
 
-    const { result } = await drain(phaseFor(f), f, () => ({
+    const { result } = await drain(ctx, f, () => ({
       status: 'rejected',
       reason: 'scripted refusal',
     }))
@@ -601,6 +602,8 @@ describe('normalizeStackablesStep', () => {
     expect(runLog()).toEqual([
       runLogged({ rows: 1, skippedProtected: 0, skippedUnsafe: 0, status: 'rejected' }),
     ])
+    // Only a close that completes settles the flag.
+    expect(closeLedgerOf(ctx.intermediates)?.noToolCalls).toBe(true)
   })
 
   // The nth read of `aborted` and every one after it say so; polls are counted, not timed.

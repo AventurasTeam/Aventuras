@@ -632,7 +632,11 @@ function WebList({
   const items = useMemo(() => categories.map((c) => c.id), [categories])
 
   return (
-    <View className="rounded-md border border-border bg-bg-base">
+    <View
+      testID="suggestion-category-list"
+      // An empty box's border draws a stray rule.
+      className={cn('rounded-md bg-bg-base', rowStates.length > 0 && 'border border-border')}
+    >
       <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
         <SortableContext items={items} strategy={verticalListSortingStrategy}>
           {rowStates.map((rowState) => (
@@ -816,7 +820,11 @@ function PhoneList({
 
   return (
     <Animated.View
-      className="overflow-hidden rounded-md border border-border bg-bg-base"
+      testID="suggestion-category-list"
+      className={cn(
+        'overflow-hidden rounded-md bg-bg-base',
+        rowStates.length > 0 && 'border border-border',
+      )}
       style={animatedHeightStyle}
     >
       {renderOrder.map((item) => {

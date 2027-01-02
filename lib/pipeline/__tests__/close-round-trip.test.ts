@@ -2113,7 +2113,7 @@ describe('the stand-in task', () => {
       .select()
       .from(chapters)
       .where(eq(chapters.branchId, fx.branchId))
-    expect(chapter.closeReport).toMatchObject({ calls: [], noToolCalls: true })
+    expect(chapter.closeReport).toMatchObject({ calls: [], noToolCalls: false })
   })
 })
 
