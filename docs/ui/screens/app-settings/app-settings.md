@@ -1511,9 +1511,9 @@ reader's `Fix profile`.
   badges, custom model ids, the window and Matryoshka popovers,
   refresh, `Test`, `Set as default`,
   reset, and Memory's embedder card with its effective-dimension row.
-- **A card holds only the fields edited on it.** The others follow the
-  stored settings, so what another write changed shows through, and Save
-  leaves it alone.
+- **A card holds only the fields edited on it**, and the Assignments zone
+  only the rows picked. The others follow the stored settings, so what
+  another write changed shows through, and Save leaves it alone.
 - **A draft that names something gone is invalid.** A draft pointing
   at a provider or profile no longer stored refuses the save with its
   reason, so the reference is never written back. Deleting a provider

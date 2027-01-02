@@ -18,10 +18,9 @@ import {
   assignmentOps,
   loreMgmtToolCallingOff,
   storedAssignment,
-  unsavedAssignments,
   type AssignmentsDraft,
 } from './profiles-panel-state'
-import { useAppSettingsSaveSession, useAppSettingsSection } from './save-session'
+import { useAppSettingsSection } from './save-session'
 
 /** A row's handle, for a landing on it. */
 export type AssignmentRowHandle = { scrollIntoViewAndFocus: () => void }
@@ -30,8 +29,10 @@ type AssignmentsZoneProps = {
   /** Every stored profile; the rows offer the agent profiles. */
   profiles: readonly ModelProfile[]
   stored: Readonly<Record<string, string>>
+  /** The rows' picks, held over `storedAssignmentRows`. */
   draft: AssignmentsDraft
-  onDraftChange: (next: AssignmentsDraft) => void
+  onPick: (agent: LiveAgentId, profileId: string) => void
+  onReset: () => void
   /** The model a profile has as drafted on its card, else stored. */
   modelOf: (profileId: string) => ModelRef | null
   providers: readonly ProviderInstance[]
@@ -114,7 +115,8 @@ export function AssignmentsZone({
   profiles,
   stored,
   draft,
-  onDraftChange,
+  onPick,
+  onReset,
   modelOf,
   providers,
   rowRef,
@@ -122,13 +124,6 @@ export function AssignmentsZone({
   const options: SelectOption[] = profiles
     .filter((profile) => profile.kind === 'agent')
     .map((profile) => ({ value: profile.id, label: profile.name }))
-  const { saving } = useAppSettingsSaveSession()
-  // Held through a save: a pick put back while the write is out is an edit once it lands.
-  useEffect(() => {
-    if (saving) return
-    const unsaved = unsavedAssignments(draft, stored)
-    if (unsaved !== draft) onDraftChange(unsaved)
-  }, [saving, draft, stored, onDraftChange])
   const changed = assignmentOps(stored, draft)
   const fault = assignmentFault(draft, profiles)
   useAppSettingsSection({
@@ -145,7 +140,7 @@ export function AssignmentsZone({
       fault === null
         ? undefined
         : t('settings:profiles.assignments.gone', { agent: agentLabel(fault.agent) }),
-    reset: () => onDraftChange({}),
+    reset: onReset,
   })
 
   const valueOf = (agent: LiveAgentId): string | null =>
@@ -167,7 +162,7 @@ export function AssignmentsZone({
           agent={agent}
           value={valueOf(agent)}
           options={options}
-          onPick={(profileId) => onDraftChange({ ...draft, [agent]: profileId })}
+          onPick={(profileId) => onPick(agent, profileId)}
           warning={
             agent === 'lore-mgmt' && loreMgmtToolCallingOff(valueOf(agent), modelOf, providers)
           }

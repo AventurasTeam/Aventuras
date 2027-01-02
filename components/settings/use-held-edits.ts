@@ -8,6 +8,8 @@ export type HeldEdits<T extends object> = {
   edits: Readonly<Partial<T>>
   /** Holds the fields `change` returns, given the draft as it stands. */
   edit: (change: (draft: T) => Partial<T>) => void
+  /** Replaces the edits held, for a host that drops some of them. */
+  setEdits: (next: (edits: Readonly<Partial<T>>) => Partial<T>) => void
   /** Drops every edit, so the draft follows `stored`. */
   reset: () => void
 }
@@ -107,12 +109,13 @@ export function useHeldEditsCore<T extends object>(
   if (held !== last) setHeld(held)
   const { edits } = held
   const draft = useMemo(() => ({ ...stored, ...edits }), [stored, edits])
-  const setEdits = (next: (edits: Readonly<Partial<T>>) => Partial<T>) =>
+  const setEdits: HeldEdits<T>['setEdits'] = (next) =>
     setHeld((prev) => ({ ...prev, edits: next(prev.edits) }))
   return {
     draft,
     edits,
     edit: (change) => setEdits((prev) => ({ ...prev, ...change({ ...stored, ...prev }) })),
+    setEdits,
     reset: () => setEdits(() => ({})),
   }
 }

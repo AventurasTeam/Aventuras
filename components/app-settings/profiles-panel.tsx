@@ -3,6 +3,7 @@ import {
   Fragment,
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
   type Dispatch,
@@ -14,6 +15,7 @@ import { View } from 'react-native'
 
 import type { OverflowMenuEntry } from '@/components/compounds/overflow-menu-entry'
 import type { ModelRef } from '@/components/compounds/provider-model-picker'
+import type { HeldEdits } from '@/components/settings/use-held-edits'
 import {
   useSettingsPaneScroll,
   type SettingsPaneScroll,
@@ -53,6 +55,7 @@ import {
   assignmentsAfterDelete,
   deleteImpactOf,
   duplicateNameOf,
+  storedAssignmentRows,
   type AssignmentsDraft,
   type DeleteImpact,
 } from './profiles-panel-state'
@@ -62,6 +65,7 @@ import { useAppSettingsSaveSession } from './save-session'
 import { settingsWindowEditHref, type ProfilesLinkRequest } from './settings-links'
 import type { AppSettingsRailTabId } from './tabs'
 import type { SettingsLinkRequest } from './use-app-settings-tabs'
+import { useHeldEdits } from './use-held-edits'
 import { useMountRegistry } from './use-mount-registry'
 import { profilesAsDrafted, useProfileDrafts } from './use-profile-drafts'
 
@@ -289,7 +293,7 @@ function useProfileDelete({
   write: ProfilesPanelWriters
   dropDraft: (profileId: string) => void
   assignmentsDraft: AssignmentsDraft
-  setAssignmentsDraft: Dispatch<SetStateAction<AssignmentsDraft>>
+  setAssignmentsDraft: HeldEdits<AssignmentsDraft>['setEdits']
 }): { entry: (profile: ModelProfile) => OverflowMenuEntry; confirmDialog: ReactNode } {
   const storedAssignments = appSettingsStore.useAppSettings((s) => s.assignments)
   const storedProfiles = appSettingsStore.useAppSettings((s) => s.profiles)
@@ -433,9 +437,11 @@ export function ProfilesPanel({
   const providers = appSettingsStore.useAppSettings((s) => s.providers)
   const assignments = appSettingsStore.useAppSettings((s) => s.assignments)
   const drafts = useProfileDrafts(storedProfiles)
+  const assignmentRows = useMemo(() => storedAssignmentRows(assignments), [assignments])
+  const assignmentPicks = useHeldEdits(assignmentRows)
+  const { edits: assignmentsDraft, setEdits: setAssignmentsDraft } = assignmentPicks
   const [openCards, setOpenCards] = useState<string[]>([])
   const [focusRequests, setFocusRequests] = useState<Readonly<Record<string, number>>>({})
-  const [assignmentsDraft, setAssignmentsDraft] = useState<AssignmentsDraft>({})
   const [pendingLanding, setPendingLanding] = useState<{
     seq: number
     request: ProfilesLinkRequest
@@ -513,10 +519,7 @@ export function ProfilesPanel({
 
   // Every profile id changes in a reset, so a held row would name a profile the reset removed.
   const headAction: ReactNode = (
-    <ResetProfilesControl
-      resetProfiles={write.resetProfiles}
-      onLanded={() => setAssignmentsDraft({})}
-    />
+    <ResetProfilesControl resetProfiles={write.resetProfiles} onLanded={assignmentPicks.reset} />
   )
   // Shares the landings' run counter: a newer landing, or leaving the tab, ends a reveal.
   const revealCard = (profileId: string) => {
@@ -561,7 +564,8 @@ export function ProfilesPanel({
       profiles={storedProfiles}
       stored={assignments}
       draft={assignmentsDraft}
-      onDraftChange={setAssignmentsDraft}
+      onPick={(agent, profileId) => assignmentPicks.edit(() => ({ [agent]: profileId }))}
+      onReset={assignmentPicks.reset}
       modelOf={modelOf}
       providers={providers}
       rowRef={rowRef}
