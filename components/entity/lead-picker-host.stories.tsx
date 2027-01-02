@@ -101,6 +101,13 @@ export const ListsTheActiveCastAndMarksTheLead: Story = {
   play: async () => {
     await waitForTier('desktop')
     const { picker, rows } = await openRows()
+    // With no trigger a popover has the same role and name, but no title and a box off the screen.
+    expect(within(picker).getByText('Set lead character')).toBeVisible()
+    const box = picker.getBoundingClientRect()
+    expect(box.top).toBeGreaterThanOrEqual(0)
+    expect(box.left).toBeGreaterThanOrEqual(0)
+    expect(box.bottom).toBeLessThanOrEqual(window.innerHeight)
+    expect(box.right).toBeLessThanOrEqual(window.innerWidth)
     expect(readCharacters).toHaveBeenCalledWith(BRANCH)
     // Neither the staged nor the retired character, and no way to clear the lead.
     expect(textOf(rows)).toEqual(['Kael', 'Kael', 'Mira'])
