@@ -1041,8 +1041,8 @@ warning in the log records the drop.
 A pass or close entry's `Retry` whose work commits, or a close's that
 finds no close owed or whose pick can no longer end a chapter, clears the entry through `Dismiss` only when the composer can take its text back, and asks
 again once the clear has landed, since the composer stays editable
-through it. Over an occupied draft, or once the user has left the
-branch, the entry stays as a notice holding the text, with no `Retry`
+through it. Over an occupied draft, under another screen, or once the
+user has left the branch, the entry stays as a notice holding the text, with no `Retry`
 and copy that says so, and its `Dismiss` hands the text back. A Send
 supersedes the notice's text as it does a failure entry's, and the
 custody line under its quote says so, since emptying the composer by
@@ -1067,8 +1067,10 @@ during the write: it stays, since duplicated text beats lost text.
 With an empty composer, or once the user has left the branch, the held
 entry keeps no text and shows no quote. On a failed pass the entry carries the text
 only when the composer couldn't take it back (the draft was occupied,
-or the user left the branch); otherwise the text goes straight back to
-the composer.
+the user left the branch, or another screen covers the reader);
+otherwise the text goes straight back to the composer. A covered reader
+counts because it can go without coming back: another story opened from
+the screen above it takes the reader away, its composer's text with it.
 
 Restoring the _entry_ is deliberately not the mechanism. A failure
 entry re-appends at the branch tail, so on a path where a partial
