@@ -53,14 +53,6 @@ slice-planning gate forces its resolution before that slice is planned.
   app at Slice 7c.7's review (2027-01-01). **Settled by** the banner naming
   the story when it isn't the screen's, and the gate naming the run.
 
-- **A new toast lands under the older ones.** On the Chapter Timeline edit
-  a closed chapter's title, then press `Regenerate summary`, `Save` and
-  `Regenerate`: the run's toast lands under `Chapter saved`.
-  [`toast.md → Queue`](../ui/patterns/toast.md#queue) has the newest on
-  top; `Toaster` (`components/ui/toast.tsx`) draws the queue oldest first.
-  Seen at Slice 7c.7's smoke (2027-01-01). **Settled by** drawing it the
-  other way round.
-
 - **Four controls in the reader disable without a reason.** A Send drops a
   system entry before its run starts, so the four don't show under one
   run. Send a turn: the suggestion strip's ⟳ is disabled with no tooltip,

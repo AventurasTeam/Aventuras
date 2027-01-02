@@ -1,5 +1,4 @@
 import type { Meta, StoryObj } from '@storybook/react-native-web-vite'
-import { useEffect } from 'react'
 import { View } from 'react-native'
 import { expect, screen, userEvent, waitFor, within } from 'storybook/test'
 
@@ -298,23 +297,38 @@ export const MultiLine: Story = {
   ),
 }
 
+/** toast.md → Queue: newest at top, in what is drawn and in what Tab and a screen reader meet. */
 export const QueueStack: Story = {
   parameters: { layout: 'fullscreen' },
-  render: () => {
-    useEffect(() => {
-      toastStore.__reset()
-      toast.success('First — landed earliest, dismisses soonest.')
-      toast.info('Second — middle of the stack.')
-      toast.error('Third — newest, sits on top.')
-    }, [])
-    return (
-      <View className="min-h-screen p-6">
-        <Text size="sm" variant="muted">
-          Three toasts stacked, newest on top. Bottom-most dismisses soonest (auto-timer).
-        </Text>
-        <Toaster />
-      </View>
-    )
+  beforeEach: () => {
+    toastStore.__reset()
+  },
+  render: () => (
+    <View className="min-h-screen items-center justify-center p-6">
+      <Text size="sm" variant="muted">
+        Three toasts stacked, newest on top. Bottom-most dismisses soonest (auto-timer).
+      </Text>
+      <Toaster />
+    </View>
+  ),
+  play: async () => {
+    toast.success('First — landed earliest, dismisses soonest.')
+    toast.info('Second — middle of the stack.')
+    toast.error('Third — newest, sits on top.')
+
+    await waitFor(() => expect(screen.getAllByRole('status')).toHaveLength(3))
+    const stack = screen.getAllByRole('status')
+    expect(stack.map((status) => status.textContent)).toEqual([
+      'Third — newest, sits on top.',
+      'Second — middle of the stack.',
+      'First — landed earliest, dismisses soonest.',
+    ])
+    // Each slides in from above its place, so the tops order only as they come to rest.
+    await waitFor(() => {
+      const [third, second, first] = stack.map((status) => status.getBoundingClientRect())
+      expect(third!.bottom).toBeLessThan(second!.top)
+      expect(second!.bottom).toBeLessThan(first!.top)
+    })
   },
 }
 
