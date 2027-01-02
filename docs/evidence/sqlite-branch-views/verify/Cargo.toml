@@ -1,0 +1,15 @@
+# Compares ways to work out what a branch sees. See ../README.md for how to run it.
+[package]
+name = "sqlite-branch-views"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+# Keep these in step with src-tauri/Cargo.lock. A test fails when they differ.
+[dev-dependencies]
+libsqlite3-sys = "=0.40.0"
+sqlx = { version = "=0.9.1", features = ["sqlite", "runtime-tokio"] }
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
+
+
+[workspace]

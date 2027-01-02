@@ -1,0 +1,54 @@
+test every_form_matches_the_app ... 383 branch views match, 131 nested, 17 stories with a lost fork
+ok
+test timings ... 
+4250 visible entries, 250 branches in the library
+recursion in the query, joined       | rare      0.6 ms | common      7.8 ms | load   4.2 ms
+recursion in the query, id IN (...)  | rare     70.9 ms | common   6481.0 ms
+JSON id list                         | rare     68.6 ms | common   6451.0 ms
+recursive view, JOIN                 | rare      2.5 ms | common     10.5 ms | load   6.3 ms
+recursive view, CROSS JOIN           | rare      2.0 ms | common     10.3 ms
+walk view, JOIN                      | rare     36.0 ms | common     43.8 ms | load  35.4 ms
+walk view, CROSS JOIN                | rare     38.2 ms | common     46.4 ms
+stored view, JOIN                    | rare      0.5 ms | common      9.5 ms | load   4.9 ms
+stored view, CROSS JOIN              | rare      0.4 ms | common      7.3 ms
+json view, JOIN                      | rare      1.4 ms | common     75.2 ms | load  68.9 ms
+json view, CROSS JOIN                | rare      1.3 ms | common     78.8 ms
+json_distinct view, JOIN             | rare    154.3 ms | common   9290.1 ms | load   2.0 ms
+json_distinct view, CROSS JOIN       | rare      0.7 ms | common     17.7 ms
+
+4250 visible entries, 2250 branches in the library
+recursion in the query, joined       | rare      0.6 ms | common      7.9 ms | load   4.0 ms
+recursion in the query, id IN (...)  | rare     68.8 ms | common   6374.6 ms
+JSON id list                         | rare     67.0 ms | common   6390.4 ms
+recursive view, JOIN                 | rare     25.5 ms | common     27.0 ms | load  29.1 ms
+recursive view, CROSS JOIN           | rare     23.3 ms | common     34.9 ms
+walk view, JOIN                      | rare     38.1 ms | common     46.2 ms | load  35.8 ms
+walk view, CROSS JOIN                | rare     38.6 ms | common     47.3 ms
+stored view, JOIN                    | rare      0.6 ms | common      9.5 ms | load   5.8 ms
+stored view, CROSS JOIN              | rare      0.7 ms | common      9.7 ms
+json view, JOIN                      | rare      1.1 ms | common     77.6 ms | load  65.6 ms
+json view, CROSS JOIN                | rare      1.3 ms | common     78.7 ms
+json_distinct view, JOIN             | rare    157.1 ms | common not rerun | load   1.7 ms
+json_distinct view, CROSS JOIN       | rare      0.5 ms | common     19.5 ms
+
+SQLite 3.54.1
+ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 53.15s
+
+
+running 1 test
+test variable_limit_and_json_list ... SQLite 3.54.1
+3000 ids as one JSON variable, 117 KB: 1.4 ms
+32767 ids as one JSON variable, 1277 KB: 13.5 ms
+100000 ids as one JSON variable, 3900 KB: 48.8 ms
+200000 ids as one JSON variable, 7800 KB: 102.9 ms
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.20s
+
+   Doc-tests sqlite_branch_views
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s

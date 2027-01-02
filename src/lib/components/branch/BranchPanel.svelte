@@ -158,7 +158,7 @@
   // Track if creating new branch
   let showCreateForm = $state(false)
 
-  let entryCounts = $state<Record<string, number>>({})
+  let entryCounts = $state.raw(new Map<string | null, number>())
   let entryCountsRun = 0
 
   function toggleExpand(branchId: string) {
@@ -211,16 +211,17 @@
   }
 
   async function handleDeleteBranch(branchId: string) {
-    const confirmed = await ask(
-      'Are you sure you want to delete this branch? This will delete all entries in the branch.',
-      { title: 'Delete Branch', kind: 'warning' },
-    )
-    if (!confirmed) return
     try {
+      await story.assertBranchDeletable(branchId)
+      const confirmed = await ask(
+        'Are you sure you want to delete this branch? This will delete all entries in the branch.',
+        { title: 'Delete Branch', kind: 'warning' },
+      )
+      if (!confirmed) return
       await story.deleteBranch(branchId)
     } catch (error) {
       console.error('Failed to delete branch:', error)
-      alert(error instanceof Error ? error.message : 'Failed to delete branch')
+      alert(errMessage(error))
     }
   }
 
@@ -264,19 +265,7 @@
   async function refreshEntryCounts() {
     if (!story.currentStory) return
     const runId = ++entryCountsRun
-    const counts: Record<string, number> = {}
-
-    counts.main = await story.getBranchEntryCount(null)
-    const branchCounts = await Promise.all(
-      story.branches.map(async (branch) => ({
-        id: branch.id,
-        count: await story.getBranchEntryCount(branch.id),
-      })),
-    )
-    for (const result of branchCounts) {
-      counts[result.id] = result.count
-    }
-
+    const counts = await story.getBranchEntryCounts()
     if (runId !== entryCountsRun) return
     entryCounts = counts
   }
@@ -292,8 +281,7 @@
   })
 
   function getBranchEntryCount(branchId: string | null): number {
-    const key = branchId ?? 'main'
-    return entryCounts[key] ?? 0
+    return entryCounts.get(branchId) ?? 0
   }
 
   // Check if branch is current

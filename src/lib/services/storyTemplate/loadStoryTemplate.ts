@@ -16,13 +16,13 @@ export async function loadStoryTemplate(storyId: string): Promise<StoryTemplate>
     packId,
     variables,
   ] = await Promise.all([
-    database.getStoryEntriesForBranch(storyId, null),
+    database.getEntriesSeenByBranch(storyId, null),
     database.getCheckpoints(storyId),
     database.getCharactersForBranch(storyId, null),
     database.getLocationsForBranch(storyId, null),
     database.getEntriesForBranch(storyId, null),
-    database.getWorldStateRecords(storyId, [null], ['change', 'header']),
-    database.getWorldStateMarks(storyId, [null]),
+    database.getWorldStateRecords(storyId, null, ['change', 'header']),
+    database.getWorldStateMarks(storyId, null),
     database.getStoryPackId(storyId),
     database.getStoryCustomVariables(storyId),
   ])

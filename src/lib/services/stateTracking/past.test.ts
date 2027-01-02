@@ -37,24 +37,17 @@ function sources(overrides: Partial<PastSources> = {}): PastSources {
     marks,
     snapshots: [],
     checkpoints: [],
-    lineBranchIds: [null],
     tracking: { on: true, enabledSince: 0 },
     now: 1000,
     ...overrides,
   }
 }
 
-const checkpoint = (
-  id: string,
-  entryId: string,
-  createdAt: number,
-  branchId: string | null = null,
-) => ({
+const checkpoint = (id: string, entryId: string, createdAt: number) => ({
   id,
   lastEntryId: entryId,
   createdAt,
   anchored: true,
-  branchId,
   complete: true,
 })
 
@@ -101,11 +94,10 @@ describe('anchorCandidates', () => {
     expect(ids).not.toContain('late')
   })
 
-  it('takes checkpoints anywhere on the branch line, and none off it', () => {
+  it('takes checkpoints at any entry on the branch line, and none off it', () => {
     const ids = anchorCandidates(
       sources({
-        lineBranchIds: [null, 'b'],
-        checkpoints: [checkpoint('mine', 'e1', 15, 'b'), checkpoint('sibling', 'e1', 15, 'c')],
+        checkpoints: [checkpoint('mine', 'e1', 15), checkpoint('sibling', 'on-a-sibling', 15)],
       }),
     ).map((c) => c.id)
     expect(ids).toContain('mine')

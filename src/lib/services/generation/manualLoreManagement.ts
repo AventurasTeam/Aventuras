@@ -79,7 +79,7 @@ async function startManualLoreManagement(
       // This branch's chapters, not every branch's: `answerChapterQuestion` resolves a
       // chapter number against the current branch, so anything else would be listed to the
       // agent and then not found when it asked about it.
-      chapters: story.currentBranchChapters,
+      chapters: story.chapters,
       // Everything the chapters do not cover. On a story with no chapters this is the
       // whole story, and without it a manual run would be reasoning from the entry list
       // alone — see `LoreManagementContext.recentEntries`.

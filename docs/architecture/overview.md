@@ -220,8 +220,9 @@ are sheets on a phone is in [ui-components.md](../development/ui-components.md).
 The story is an append-only list of `StoryEntry` rows (`user_action`, `narration`, `system`), each
 carrying a `position` and a `branchId`. Almost everything else hangs off that list:
 
-- **Branches** fork at a `forkEntryId`. `story.entries` is the current branch's view, assembled from
-  the branch's own rows plus everything inherited from its ancestors; `visibleEntries` is that list
+- **Branches** fork at a `forkEntryId`. `story.entries` is the current branch's view: its own rows
+  plus everything inherited from its ancestors
+  ([data-work-in-sql](../decisions/2026-12-31-data-work-in-sql.md)); `visibleEntries` is that list
   minus what has been folded into chapters.
 
   **Editing an entry from before a fork changes that entry for every branch below it — but only its
@@ -256,13 +257,13 @@ carrying a `position` and a `branchId`. Almost everything else hangs off that li
 
   The story view can mark them with banners (`showChapterBanners`, off by default).
   `buildChapterBanners` (`utils/chapterBanners.ts`) places one before each chapter's first entry and
-  one before the tail, from `currentBranchChapters`. A chapter needs both its ends in the loaded
-  entries, as `getChapterEntries` does, and the tail begins where `getUnchapterizedEntries` says it
-  does (`lastResolvedChapterEnd`), so the two cannot disagree. The tail banner and its navigation
-  row are unnumbered — the tail is not a chapter yet — and read "The Story Continues". Banners link
-  to their neighbours in story order, not `number` order, which can disagree after a branch switch.
-  A banner renders inside its entry's `data-entry-id` wrapper, so every jump to that entry lands on
-  the banner above it.
+  one before the tail, from `chapters`. A chapter needs both its ends in the loaded entries, as
+  `getChapterEntries` does, and the tail begins where `getUnchapterizedEntries` says it does
+  (`lastResolvedChapterEnd`), so the two cannot disagree. The tail banner and its navigation row are
+  unnumbered — the tail is not a chapter yet — and read "The Story Continues". Banners link to their
+  neighbours in story order, not `number` order, which can disagree after a branch switch. A banner
+  renders inside its entry's `data-entry-id` wrapper, so every jump to that entry lands on the
+  banner above it.
 
   The navigation panel lists the same chapter starts as landmarks whether or not banners are shown;
   with them off, the jump lands on the chapter's first entry. A chapter or tail row never switches

@@ -124,7 +124,8 @@ describe('past checkpoints', () => {
   it('resolves through the pure module, from the whole branch line', () => {
     expect(bodyOf('rebuildPastState')).toContain('pastQuery(await this.pastSources()')
     const sources = bodyOf('pastSources')
-    expect(sources).toContain('lineBranchIds: this.lineBranchIds()')
+    expect(sources).toContain('this.lineRecords()')
+    expect(sources).toContain('this.lineMarks()')
     expect(sources).toContain('complete: !!cp.lorebookEntriesSnapshot')
   })
 

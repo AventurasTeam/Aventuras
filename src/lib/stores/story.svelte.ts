@@ -141,7 +141,7 @@ import {
   type StoryCreatedEvent,
   type BranchSwitchedEvent,
 } from '#lib/services/events.ts'
-import { SvelteMap, SvelteSet } from 'svelte/reactivity'
+import { SvelteMap } from 'svelte/reactivity'
 import { aiService } from '#lib/services/ai/index.ts'
 import {
   ChapterBatchService,
@@ -457,27 +457,6 @@ class StoryStore {
   }
 
   /**
-   * Get chapters filtered by current branch and its lineage.
-   * Includes main branch chapters plus any ancestor/current branch chapters.
-   */
-  get currentBranchChapters(): Chapter[] {
-    const currentBranchId = this.currentStory?.currentBranchId ?? null
-
-    // If on main branch, only return chapters with null branchId
-    if (currentBranchId === null) {
-      return this.chapters.filter((ch) => ch.branchId === null)
-    }
-
-    const lineage = this.buildBranchLineage(currentBranchId)
-    if (lineage.length === 0) {
-      return this.chapters.filter((ch) => ch.branchId === null)
-    }
-
-    const lineageIds = new Set(lineage.map((branch) => branch.id))
-    return this.chapters.filter((ch) => ch.branchId === null || lineageIds.has(ch.branchId))
-  }
-
-  /**
    * Snapshot of world state for AI calls that need it (classification, action
    * choices). Single source of truth for this shape — was previously
    * duplicated inline at each call site.
@@ -489,16 +468,14 @@ class StoryStore {
       items: this.items,
       storyBeats: this.storyBeats,
       currentLocation: this.currentLocation,
-      chapters: this.currentBranchChapters,
+      chapters: this.chapters,
       memoryConfig: this.memoryConfig,
       lorebookEntries: this.lorebookEntries,
     }
   }
 
   get lastChapterEndIndex(): number {
-    // Use branch-filtered chapters for this computation
-    const branchChapters = this.currentBranchChapters
-    if (branchChapters.length === 0) return 0
+    if (this.chapters.length === 0) return 0
 
     // Check if cache is valid - invalidate if chapters or entries changed
     const chaptersChanged = this.chapters.length !== this._lastChaptersLength
@@ -527,12 +504,9 @@ class StoryStore {
 
   /**
    * Compute lastChapterEndIndex - internal implementation.
-   * Uses branch-filtered chapters for correct branch awareness.
    */
   private _computeLastChapterEndIndex(): number {
-    // Use branch-filtered chapters
-    const branchChapters = this.currentBranchChapters
-    if (branchChapters.length === 0) return 0
+    if (this.chapters.length === 0) return 0
 
     // Rebuild index map if needed
     if (this._entryIdToIndex.size !== this.entries.length) {
@@ -540,7 +514,7 @@ class StoryStore {
     }
 
     // Sort chapters by number to ensure we get the actual last chapter for this branch
-    const sortedChapters = [...branchChapters].sort((a, b) => a.number - b.number)
+    const sortedChapters = [...this.chapters].sort((a, b) => a.number - b.number)
     const lastChapter = sortedChapters[sortedChapters.length - 1]
 
     // Use O(1) map lookup instead of O(n) find + indexOf
@@ -1755,65 +1729,17 @@ class StoryStore {
   async refreshWorldState(): Promise<void> {
     if (!this.currentStory) return
 
-    const storyId = this.currentStory.id
-    const branchId = this.currentStory.currentBranchId
-
-    let characters: Character[]
-    let locations: Location[]
-    let items: Item[]
-    let storyBeats: StoryBeat[]
-
-    if (branchId && settings.experimentalFeatures.lightweightBranches) {
-      const currentBranch = this.branches.find((b) => b.id === branchId)
-      if (currentBranch?.snapshotComplete) {
-        // Snapshot isolation: branch has its own complete entity set
-        ;[characters, locations, items, storyBeats] = await Promise.all([
-          database.getCharactersForBranch(storyId, branchId),
-          database.getLocationsForBranch(storyId, branchId),
-          database.getItemsForBranch(storyId, branchId),
-          database.getStoryBeatsForBranch(storyId, branchId),
-        ])
-      } else {
-        // Legacy COW: resolve through lineage (pre-snapshot branches)
-        const lineage = this.buildBranchLineage(branchId)
-        ;[characters, locations, items, storyBeats] = await Promise.all([
-          database.getCharactersResolved(storyId, lineage),
-          database.getLocationsResolved(storyId, lineage),
-          database.getItemsResolved(storyId, lineage),
-          database.getStoryBeatsResolved(storyId, lineage),
-        ])
-      }
-    } else if (branchId) {
-      // Legacy branch: direct loading
-      ;[characters, locations, items, storyBeats] = await Promise.all([
-        database.getCharactersForBranch(storyId, branchId),
-        database.getLocationsForBranch(storyId, branchId),
-        database.getItemsForBranch(storyId, branchId),
-        database.getStoryBeatsForBranch(storyId, branchId),
-      ])
-    } else {
-      // Main branch — only load entities with null branch_id
-      ;[characters, locations, items, storyBeats] = await Promise.all([
-        database.getCharactersForBranch(storyId, null),
-        database.getLocationsForBranch(storyId, null),
-        database.getItemsForBranch(storyId, null),
-        database.getStoryBeatsForBranch(storyId, null),
-      ])
-    }
+    const { id: storyId, currentBranchId } = this.currentStory
+    const { characters, locations, items, storyBeats } = await this.loadBranchWorldState(
+      storyId,
+      currentBranchId,
+      this.branches,
+    )
 
     this.characters = characters
     this.locations = locations
     this.items = items
     this.storyBeats = storyBeats
-
-    // Filter out tombstoned entities when COW is enabled
-    // (COW resolution already handles this for branch paths, but main branch loads raw data)
-    if (settings.experimentalFeatures.lightweightBranches) {
-      this.characters = this.characters.filter((c) => !c.deleted)
-      this.locations = this.locations.filter((l) => !l.deleted)
-      this.items = this.items.filter((i) => !i.deleted)
-      this.storyBeats = this.storyBeats.filter((b) => !b.deleted)
-    }
 
     log('World state refreshed', {
       characters: characters.length,
@@ -1883,7 +1809,7 @@ class StoryStore {
   timeRanges = $derived<SelectableRange[]>(selectableRanges(this.entries, this.timeBoundaries))
 
   chapterBanners = $derived<Map<string, ChapterBanner>>(
-    buildChapterBanners(this.entries, this.currentBranchChapters),
+    buildChapterBanners(this.entries, this.chapters),
   )
 
   /** Everything the review needs, and the fingerprint apply revalidates against. */
@@ -2338,16 +2264,11 @@ class StoryStore {
     return changed ? changeRecord(ctx, type, row.id, 'update', changed.before, changed.after) : null
   }
 
-  /** Main plus every branch the open one descends from. */
-  private lineBranchIds(): (string | null)[] {
-    const branchId = this.currentStory?.currentBranchId
-    return [null, ...(branchId ? this.buildBranchLineage(branchId).map((b) => b.id) : [])]
-  }
-
   /** Marks on the open branch's line. */
   private async lineMarks(): Promise<WorldStateMark[]> {
     if (!this.currentStory) return []
-    return database.getWorldStateMarks(this.currentStory.id, this.lineBranchIds())
+    const { id: storyId, currentBranchId } = this.currentStory
+    return database.getWorldStateMarks(storyId, currentBranchId)
   }
 
   /** Records attached to entries visible on the open branch. */
@@ -2357,15 +2278,8 @@ class StoryStore {
     afterSeq?: number,
   ): Promise<WorldStateRecord[]> {
     if (!this.currentStory) return []
-    const records = await database.getWorldStateRecords(
-      this.currentStory.id,
-      this.lineBranchIds(),
-      kinds,
-      fromPosition,
-      afterSeq,
-    )
-    const onLine = new Set(this.entries.map((e) => e.id))
-    return records.filter((r) => onLine.has(r.entryId))
+    const { id: storyId, currentBranchId } = this.currentStory
+    return database.getWorldStateRecords(storyId, currentBranchId, kinds, fromPosition, afterSeq)
   }
 
   /**
@@ -3927,7 +3841,7 @@ class StoryStore {
    * the chapter exists from that entry on, for a revert, a past checkpoint and a branch alike.
    */
   latestChapterEndEntryId(): string | undefined {
-    const newest = [...this.currentBranchChapters].sort((a, b) => b.createdAt - a.createdAt)[0]
+    const newest = [...this.chapters].sort((a, b) => b.createdAt - a.createdAt)[0]
     return newest?.endEntryId
   }
 
@@ -3935,7 +3849,7 @@ class StoryStore {
   async getNextChapterNumber(): Promise<number> {
     if (!this.currentStory) throw new Error('No story loaded')
 
-    // Use branch-filtered chapters to determine next chapter number
+    // Determine next chapter number
     // this.chapters is already filtered to current branch view (inherited + branch-specific)
     if (this.chapters.length === 0) {
       return 1
@@ -3989,7 +3903,7 @@ class StoryStore {
       this.rebuildEntryIdIndex()
     }
 
-    const chapters = this.currentBranchChapters
+    const chapters = this.chapters
     const lastChapterEnd = lastResolvedChapterEnd(this._entryIdToIndex, chapters)
 
     // Chapters exist but none could be placed (broken endEntryId refs): returning
@@ -4030,7 +3944,7 @@ class StoryStore {
    * chapter starts where the last one ends, so deleting an earlier one leaves its entries uncut.
    */
   isLastChapter(chapterId: string): boolean {
-    const chapters = this.currentBranchChapters
+    const chapters = this.chapters
     const last = chapters.reduce<Chapter | null>(
       (best, ch) => (!best || ch.number > best.number ? ch : best),
       null,
@@ -4377,8 +4291,8 @@ class StoryStore {
       throw new Error('No entries to create chapter from')
     }
 
-    // Get previous chapters for context (branch-filtered)
-    const previousChapters = [...this.currentBranchChapters].sort((a, b) => a.number - b.number)
+    // Get previous chapters for context
+    const previousChapters = [...this.chapters].sort((a, b) => a.number - b.number)
 
     // Generate summary with previous chapters as context
     const chapterData = await aiService.summarizeChapter(
@@ -4747,10 +4661,8 @@ class StoryStore {
         lastEntryId: cp.lastEntryId,
         createdAt: cp.createdAt,
         anchored: cp.anchored,
-        branchId: cp.branchId ?? null,
         complete: !!cp.lorebookEntriesSnapshot,
       })),
-      lineBranchIds: this.lineBranchIds(),
       tracking: {
         on: settings.experimentalFeatures.stateTracking,
         enabledSince: settings.experimentalFeatures.trackingEnabledSince,
@@ -5169,7 +5081,7 @@ class StoryStore {
         }
       }
 
-      // Mark branch as snapshot-complete so loading uses direct queries (no lineage resolution)
+      // Mark branch as snapshot-complete so loading uses direct queries (nothing inherited to resolve)
       await database.setBranchSnapshotComplete(branch.id)
       snapshotComplete = true
       if (this.currentStory?.id === storyId) {
@@ -5306,36 +5218,6 @@ class StoryStore {
       lorebookEntries: checkpoint.lorebookEntriesSnapshot?.length ?? 0,
     })
     return branch
-  }
-
-  private buildBranchLineage(branchId: string, branches: Branch[] = this.branches): Branch[] {
-    const lineage: Branch[] = []
-    let current: Branch | null = branches.find((b) => b.id === branchId) ?? null
-    const visited = new SvelteSet<string>()
-
-    while (current) {
-      if (visited.has(current.id)) break
-      visited.add(current.id)
-      lineage.unshift(current)
-      const parentId = current.parentBranchId
-      if (!parentId) break
-      current = branches.find((b) => b.id === parentId) ?? null
-    }
-
-    return lineage
-  }
-
-  private async getForkEntryPositions(
-    lineage: Branch[],
-  ): Promise<SvelteMap<string, number | null>> {
-    const entries = await Promise.all(
-      lineage.map((branch) => database.getStoryEntry(branch.forkEntryId)),
-    )
-    const positions = new SvelteMap<string, number | null>()
-    entries.forEach((entry, index) => {
-      positions.set(lineage[index].id, entry?.position ?? null)
-    })
-    return positions
   }
 
   /** Tail of the branch-switch queue — see switchBranch. */
@@ -5575,16 +5457,8 @@ class StoryStore {
     if (branchId === null || !lightweight) return direct()
     if (branches.find((b) => b.id === branchId)?.snapshotComplete) return direct()
 
-    // Legacy COW: resolve through lineage (pre-snapshot branches)
-    const lineage = this.buildBranchLineage(branchId, branches)
-    const [characters, locations, items, storyBeats, lorebookEntries] = await Promise.all([
-      database.getCharactersResolved(storyId, lineage),
-      database.getLocationsResolved(storyId, lineage),
-      database.getItemsResolved(storyId, lineage),
-      database.getStoryBeatsResolved(storyId, lineage),
-      database.getLorebookEntriesResolved(storyId, lineage),
-    ])
-    return { characters, locations, items, storyBeats, lorebookEntries }
+    // Legacy COW: resolve through the ancestors (pre-snapshot branches)
+    return database.getWorldStateSeenByBranch(storyId, branchId)
   }
 
   /**
@@ -5610,9 +5484,7 @@ class StoryStore {
       } else {
         const branches = await database.getBranches(storyId)
         world = await this.loadBranchWorldState(storyId, branchId, branches)
-        const own = await database.getStoryEntriesForBranch(storyId, branchId)
-        const fork = branches.find((b) => b.id === branchId)?.forkEntryId
-        entry = own[own.length - 1] ?? (fork ? await database.getStoryEntry(fork) : null)
+        entry = await database.getLastEntrySeenByBranch(storyId, branchId)
         timeTracker = (entry?.metadata?.timeEnd as TimeTracker | undefined) ?? null
       }
       if (!entry) continue
@@ -5646,108 +5518,22 @@ class StoryStore {
   private async reloadEntriesForCurrentBranch(): Promise<void> {
     if (!this.currentStory) return
 
-    const branchId = this.currentStory.currentBranchId
+    const { id: storyId, currentBranchId: branchId } = this.currentStory
+    if (branchId !== null && !this.branches.some((b) => b.id === branchId)) return
 
-    if (branchId === null) {
-      // Main branch: load all data with null branch_id
-      const [entries, chapters, world] = await Promise.all([
-        database.getStoryEntriesForBranch(this.currentStory.id, null),
-        database.getChaptersForBranch(this.currentStory.id, null),
-        this.loadBranchWorldState(this.currentStory.id, null, this.branches),
-      ])
+    const [entries, chapters, world] = await Promise.all([
+      database.getEntriesSeenByBranch(storyId, branchId),
+      database.getChaptersSeenByBranch(storyId, branchId),
+      this.loadBranchWorldState(storyId, branchId, this.branches),
+    ])
 
-      this.entries = entries
-      this.chapters = chapters
-      this.characters = world.characters
-      this.locations = world.locations
-      this.items = world.items
-      this.storyBeats = world.storyBeats
-      this.lorebookEntries = world.lorebookEntries
-    } else {
-      // Non-main branch: load entries across branch lineage (main -> ancestors -> current)
-      const lineage = this.buildBranchLineage(branchId)
-      if (lineage.length === 0) return
-
-      const forkPositions = await this.getForkEntryPositions(lineage)
-      const rootForkPosition = forkPositions.get(lineage[0].id)
-
-      const inheritedEntries = await database.getStoryEntriesForBranch(
-        this.currentStory.id,
-        null,
-        rootForkPosition ?? undefined,
-      )
-
-      const branchEntries: StoryEntry[] = []
-      for (let i = 0; i < lineage.length; i++) {
-        const branch = lineage[i]
-        const childForkPosition =
-          i < lineage.length - 1 ? forkPositions.get(lineage[i + 1].id) : undefined
-        const entries = await database.getStoryEntriesForBranch(
-          this.currentStory.id,
-          branch.id,
-          childForkPosition ?? undefined,
-        )
-        branchEntries.push(...entries)
-      }
-
-      this.entries = [...inheritedEntries, ...branchEntries].sort((a, b) => a.position - b.position)
-
-      const entryPositions = new SvelteMap<string, number>()
-      for (const entry of this.entries) {
-        entryPositions.set(entry.id, entry.position)
-      }
-
-      const chapters: Chapter[] = []
-      const mainChapters = await database.getChaptersForBranch(this.currentStory.id, null)
-      if (rootForkPosition === null || rootForkPosition === undefined) {
-        chapters.push(...mainChapters)
-      } else {
-        chapters.push(
-          ...mainChapters.filter((ch) => {
-            const endPosition = entryPositions.get(ch.endEntryId)
-            return endPosition !== undefined && endPosition <= rootForkPosition
-          }),
-        )
-      }
-
-      for (let i = 0; i < lineage.length; i++) {
-        const branch = lineage[i]
-        const childForkPosition =
-          i < lineage.length - 1 ? forkPositions.get(lineage[i + 1].id) : undefined
-        const branchChapters = await database.getChaptersForBranch(this.currentStory.id, branch.id)
-        if (childForkPosition === null || childForkPosition === undefined) {
-          chapters.push(...branchChapters)
-        } else {
-          chapters.push(
-            ...branchChapters.filter((ch) => {
-              const endPosition = entryPositions.get(ch.endEntryId)
-              return endPosition !== undefined && endPosition <= childForkPosition
-            }),
-          )
-        }
-      }
-
-      this.chapters = chapters.sort((a, b) => a.number - b.number)
-
-      const { characters, locations, items, storyBeats, lorebookEntries } =
-        await this.loadBranchWorldState(this.currentStory.id, branchId, this.branches)
-
-      this.characters = characters
-      this.locations = locations
-      this.items = items
-      this.storyBeats = storyBeats
-      this.lorebookEntries = lorebookEntries
-
-      // Get the current branch name from lineage for logging
-      const currentBranch = lineage[lineage.length - 1]
-      log('Loaded world state for branch:', currentBranch?.name ?? branchId, {
-        characters: characters.length,
-        locations: locations.length,
-        items: items.length,
-        storyBeats: storyBeats.length,
-        lorebookEntries: lorebookEntries.length,
-      })
-    }
+    this.entries = entries
+    this.chapters = chapters
+    this.characters = world.characters
+    this.locations = world.locations
+    this.items = world.items
+    this.storyBeats = world.storyBeats
+    this.lorebookEntries = world.lorebookEntries
 
     // Anchors are per story, not per branch: one binds to an entry, and the entry carries the
     // branch. A branch that inherits an entry inherits the assertion made about it.
@@ -5807,31 +5593,32 @@ class StoryStore {
     log('Branch renamed:', branchId, 'to', newName)
   }
 
-  /**
-   * Delete a branch.
-   * Cannot delete the main branch (null), the current branch, or branches with children.
-   */
-  async deleteBranch(branchId: string): Promise<void> {
+  /** Throws, naming what is in the way, when a branch can't be deleted. */
+  async assertBranchDeletable(branchId: string): Promise<void> {
     if (!this.currentStory) throw new Error('No story loaded')
-
-    // Cannot delete current branch
     if (this.currentStory.currentBranchId === branchId) {
       throw new Error('Cannot delete the current branch')
     }
 
-    // Cannot delete branches that have child branches
-    const childBranches = this.branches.filter((b) => b.parentBranchId === branchId)
-    if (childBranches.length > 0) {
-      const childNames = childBranches.map((b) => `"${b.name}"`).join(', ')
+    const dependents = await database.getBranchesDependingOn(branchId)
+    if (dependents.length > 0) {
+      const names = dependents.map((b) => `"${b.name}"`).join(', ')
       throw new Error(
-        `Cannot delete this branch because it has child branches: ${childNames}. ` +
-          `Delete the child branches first.`,
+        dependents.length === 1
+          ? `Cannot delete this branch because ${names} starts from it. Delete ${names} first.`
+          : `Cannot delete this branch because other branches start from it: ${names}. Delete them first.`,
       )
     }
+  }
+
+  /** Delete a branch. Refused for the current branch, and for one that others start from. */
+  async deleteBranch(branchId: string): Promise<void> {
+    if (!this.currentStory) throw new Error('No story loaded')
+    const storyId = this.currentStory.id
+    await this.assertBranchDeletable(branchId)
 
     // Delete the branch and all of its owned data in one persistence transaction, which selects
     // the branch's checkpoints itself rather than trusting this list to be complete.
-    const storyId = this.currentStory.id
     await database.deleteBranch(branchId)
 
     // The branch's images went with its entries, and an open gallery is showing them.
@@ -5839,7 +5626,6 @@ class StoryStore {
 
     // Update in-memory state only after the persistence transaction commits.
     this.checkpoints = this.checkpoints.filter((checkpoint) => checkpoint.branchId !== branchId)
-    // Note: We already checked that there are no child branches, so no reparenting needed
     this.branches = this.branches.filter((b) => b.id !== branchId)
 
     // The branch's entries, and the anchors on them, are not in view, so they are re-read. The
@@ -5855,68 +5641,11 @@ class StoryStore {
     log('Branch deleted:', branchId)
   }
 
-  /**
-   * Get the total entry count for a branch including inherited history.
-   */
-  async getBranchEntryCount(branchId: string | null): Promise<number> {
-    if (!this.currentStory) return 0
-
-    if (branchId === null) {
-      const entries = await database.getStoryEntriesForBranch(this.currentStory.id, null)
-      return entries.length
-    }
-
-    const lineage = this.buildBranchLineage(branchId)
-    if (lineage.length === 0) return 0
-
-    const forkPositions = await this.getForkEntryPositions(lineage)
-    const rootForkPosition = forkPositions.get(lineage[0].id)
-
-    let count = 0
-    const mainEntries = await database.getStoryEntriesForBranch(
-      this.currentStory.id,
-      null,
-      rootForkPosition ?? undefined,
-    )
-    count += mainEntries.length
-
-    for (let i = 0; i < lineage.length; i++) {
-      const branch = lineage[i]
-      const childForkPosition =
-        i < lineage.length - 1 ? forkPositions.get(lineage[i + 1].id) : undefined
-      const entries = await database.getStoryEntriesForBranch(
-        this.currentStory.id,
-        branch.id,
-        childForkPosition ?? undefined,
-      )
-      count += entries.length
-    }
-
-    return count
-  }
-
-  /**
-   * Get the branch tree structure for UI display.
-   * Returns branches organized by parent-child relationships.
-   */
-  getBranchTree(): { branch: Branch | null; children: Branch[] }[] {
-    // Build tree starting from root (null parent = main branch children)
-    const rootBranches = this.branches.filter((b) => b.parentBranchId === null)
-    const tree: { branch: Branch | null; children: Branch[] }[] = []
-
-    // Main branch (implicit)
-    tree.push({
-      branch: null, // null represents main branch
-      children: rootBranches,
-    })
-
-    // Add all branches with their children
-    for (const branch of this.branches) {
-      const children = this.branches.filter((b) => b.parentBranchId === branch.id)
-      tree.push({ branch, children })
-    }
-
-    return tree
+  /** How many entries each branch sees, inherited ones included. Main is under `null`. */
+  async getBranchEntryCounts(): Promise<Map<string | null, number>> {
+    return this.currentStory
+      ? database.countEntriesSeenByBranches(this.currentStory.id)
+      : new Map<string | null, number>()
   }
 
   /**

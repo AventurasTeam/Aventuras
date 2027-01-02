@@ -27,6 +27,8 @@ the `AGENTS.md` their `scope` generates or an `ADR(slug)` comment. New decisions
   [style-reviews-live-on-entries](decisions/2026-12-04-style-reviews-live-on-entries.md)
 - Prefix schema objects uniformly: tables and views by area, everything else by kind.
   [uniform-schema-prefixes](decisions/2026-12-29-uniform-schema-prefixes.md)
+- Filter, join, sort, count and merge stored data in SQL where possible, not in code after loading
+  it. [data-work-in-sql](decisions/2026-12-31-data-work-in-sql.md)
 
 ## build-release: Builds, CI caching, signing, updates, and releases
 

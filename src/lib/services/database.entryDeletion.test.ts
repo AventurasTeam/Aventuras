@@ -58,7 +58,8 @@ describe('deleting an entry without a rollback', () => {
 
 describe('clearing a story for an imported chat', () => {
   it("drops the main branch's entries with their chapters, checkpoints and records", async () => {
-    await database.addBranch(testBranch({ id: 'b1', forkEntryId: 'e1' }))
+    // A fork on e1 or e2 would block the delete.
+    await database.addBranch(testBranch({ id: 'b1', forkEntryId: 'missing' }))
     await database.addStoryEntry(testStoryEntry({ id: 'b1-entry', branchId: 'b1' }))
     await addRecord(testChange({ id: 'b1-change', entryId: 'b1-entry', branchId: 'b1' }))
     await addRecord(testChange({ id: 'change', entryId: 'e2' }))

@@ -77,7 +77,7 @@ export function buildLoreManagementCallbacks(
         scope.storyId,
         chapterNumber,
         question,
-        story.currentBranchChapters,
+        story.chapters,
         story.getChapterEntries.bind(story),
         story.chapterReadBudget,
         activityParentId,
