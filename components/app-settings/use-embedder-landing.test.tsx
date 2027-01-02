@@ -311,6 +311,44 @@ describe('growth above the card', () => {
     expect(document.activeElement).toBe(elsewhere())
   })
 
+  it('neither scrolls nor takes focus over a press that came before the first frame', () => {
+    const screenOf = mount()
+    screenOf.arrive(EMBEDDER)
+
+    act(() => void elsewhere().dispatchEvent(new MouseEvent('pointerdown', { bubbles: true })))
+    act(() => elsewhere().focus())
+    act(() => vi.advanceTimersToNextFrame())
+
+    expect(scrolled).toEqual([])
+    expect(vi.getTimerCount()).toBe(0)
+    settle()
+    expect(document.activeElement).toBe(elsewhere())
+  })
+
+  it("lands through a held key's repeats that come before the first frame", () => {
+    const screenOf = mount()
+    screenOf.arrive(EMBEDDER)
+
+    const repeat = new KeyboardEvent('keydown', { key: 'Enter', repeat: true, bubbles: true })
+    act(() => void elsewhere().dispatchEvent(repeat))
+    land()
+
+    expect(scrolled).toEqual([head()])
+    expect(document.activeElement).toBe(head())
+  })
+
+  it('brings no scroll ahead of the first frame, and none back after a release', () => {
+    const screenOf = mount()
+    screenOf.arrive(EMBEDDER)
+
+    act(() => screenOf.held.landing.onLayoutAbove())
+    expect(scrolled).toEqual([])
+    act(() => screenOf.held.landing.letGo())
+    land()
+
+    expect(scrolled).toEqual([])
+  })
+
   it('scrolls nothing where no link landed', () => {
     const screenOf = mount({ tab: 'memory' })
     land()

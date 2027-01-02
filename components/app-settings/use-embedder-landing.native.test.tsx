@@ -47,15 +47,20 @@ afterEach(() => {
   native.scrollIntoView.mockClear()
 })
 
-function landed() {
+function arrived() {
   const view = renderHook(
     (linkRequest: SettingsLinkRequest) => useEmbedderLanding({ linkRequest, active: true }),
     { initialProps: NONE },
   )
   view.result.current.headRef.current = HEAD
   view.rerender(ASKED)
-  act(() => vi.advanceTimersByTime(100))
   return view.result
+}
+
+function landed() {
+  const landing = arrived()
+  act(() => vi.advanceTimersByTime(100))
+  return landing
 }
 
 describe('the embedder landing on native', () => {
@@ -82,6 +87,16 @@ describe('the embedder landing on native', () => {
     grow()
 
     expect(native.scrollIntoView).toHaveBeenCalledTimes(2)
+  })
+
+  it('lands nowhere after a touch reported before the first frame', () => {
+    const landing = arrived()
+
+    act(() => landing.current.letGo())
+    act(() => vi.advanceTimersByTime(100))
+
+    expect(native.scrollIntoView).not.toHaveBeenCalled()
+    expect(native.sendAccessibilityEvent).not.toHaveBeenCalled()
   })
 
   // A device has no `document`.

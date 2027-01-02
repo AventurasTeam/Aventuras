@@ -64,12 +64,13 @@ export function useEmbedderLanding({
     seenSeq.current = linkRequest.seq
     if (!asksForEmbedder(linkRequest.link)) return
     const follow = new AbortController()
+    following.current = follow
+    onUserAct(() => follow.abort(), follow.signal)
     const timers: ReturnType<typeof setTimeout>[] = []
     // The tab shows first, so the pane measures the card where it stands.
     const frame = requestAnimationFrame(() => {
-      following.current = follow
+      if (follow.signal.aborted) return
       scrollToHead()
-      onUserAct(() => follow.abort(), follow.signal)
       timers.push(
         // A dialog the link waited behind hands focus back in a timer set as it closed.
         setTimeout(() => {
