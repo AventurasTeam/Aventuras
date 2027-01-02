@@ -14,6 +14,7 @@ const meta: Meta<typeof DefinitionalChangeDialog> = {
   args: {
     open: true,
     fields: flaggedFieldsFor([{ key: 'composerWrapPov' }]),
+    notes: [],
     onCancel: fn(),
     onConfirm: fn(),
   },
