@@ -784,9 +784,11 @@ end-entry picker in-flow inside it.
   [`mobile/layout.md → Surface bindings`](../../foundations/mobile/layout.md#surface-bindings--existing-app-surfaces).
   Same pattern as the
   [World detail-head's `⋯` overflow menu](../world/world.md#detail-head-structure);
-  the actions that confirm keep their confirmation flows inside the
-  Sheet. Desktop and tablet keep every button inline (the
-  row fits naturally).
+  an action that confirms closes the Sheet and opens its confirm over it
+  as it slides out, a centered modal at every tier
+  ([`alert-dialog.md → Modal-on-every-tier`](../../patterns/alert-dialog.md#modal-on-every-tier));
+  `Review changes`, a Sheet itself, waits until the menu's has gone.
+  Desktop and tablet keep every button inline (the row fits naturally).
 - **Save bar** leaves the card on phone and sits at the surface's
   bottom edge when a card is dirty, below the card list, per
   [`patterns/save-sessions.md`](../../patterns/save-sessions.md) and

@@ -156,14 +156,6 @@ slice-planning gate forces its resolution before that slice is planned.
   under a summary regeneration at Slice 7c.7's smoke, the rest in the code
   (2027-01-01). **Settled by** passing them the reason the others take.
 
-- **The Chapter Timeline's phone text describes confirms it doesn't have.**
-  [`chapter-timeline.md → Mobile expression`](../ui/screens/chapter-timeline/chapter-timeline.md#mobile-expression)
-  says that the actions that confirm keep their confirmation inside the
-  `⋯` Sheet. The app closes the Sheet and opens a centred dialog, as
-  [`alert-dialog.md → Modal-on-every-tier`](../ui/patterns/alert-dialog.md#modal-on-every-tier)
-  says. Found at Slice 7c.7's smoke (2027-01-01). **Settled by** correcting
-  that sentence.
-
 - **Ending a run from a banner or a pill is written out three times:**
   interrupt what is `interruptible`, else wait for the run's end with a
   cancel. It is in `components/compounds/use-memory-run-banner.ts`,
