@@ -1,7 +1,6 @@
 import type { GenerationPhase } from '@/components/compounds/generation-status-pill'
-import { CHAPTER_CLOSE_KIND, CHAPTER_SUMMARY_REGEN_KIND } from '@/lib/chapters'
-import { PERIODIC_CLASSIFIER_KIND } from '@/lib/classifier'
-import type { PerTurnPhaseName } from '@/lib/pipeline'
+import { storySettingsGenerationPhase } from '@/components/story-settings/generation-run'
+import { PER_TURN_KIND, type PerTurnPhaseName } from '@/lib/pipeline'
 
 // `satisfies` is the guard: a phase added to the per-turn pipeline widens
 // PerTurnPhaseName and fails the build here until it has a label.
@@ -11,15 +10,6 @@ const PILL_PHASE_BY_TURN_PHASE: Record<string, GenerationPhase | undefined> = {
   narrative: 'generating-narrative',
   'piggyback-fallback-classifier': 'classifying',
 } satisfies Record<PerTurnPhaseName, GenerationPhase>
-
-// Kind wins over phase: the map above covers only per-turn, so another pipeline
-// would borrow its labels and disagree with Story Settings (generation-run.ts).
-const PILL_PHASE_BY_RUN_KIND: Record<string, GenerationPhase | undefined> = {
-  [CHAPTER_CLOSE_KIND]: 'closing-chapter',
-  [CHAPTER_SUMMARY_REGEN_KIND]: 'regenerating-summary',
-  // Not 'classifying': that phase is the per-turn piggyback fallback, the turn's own work.
-  [PERIODIC_CLASSIFIER_KIND]: 'updating-memory',
-}
 
 // A run holds the pill from the moment it enters txState, which is before phase
 // 0 names itself (RunState.currentPhase starts empty). Blanking there would hand
@@ -42,12 +32,12 @@ export function readerPillPhase(input: {
   refreshingSuggestions: boolean
   turnPending: boolean
 }): GenerationPhase | undefined {
+  // Any other pipeline is named by its kind: its phases would borrow the turn's labels and
+  // disagree with the other in-story screens.
+  if (input.turnKind !== null && input.turnKind !== PER_TURN_KIND)
+    return storySettingsGenerationPhase(input.turnKind)
   if (input.turnPhase !== null)
-    return (
-      (input.turnKind === null ? undefined : PILL_PHASE_BY_RUN_KIND[input.turnKind]) ??
-      PILL_PHASE_BY_TURN_PHASE[input.turnPhase] ??
-      UNMAPPED_TURN_PHASE
-    )
+    return PILL_PHASE_BY_TURN_PHASE[input.turnPhase] ?? UNMAPPED_TURN_PHASE
   if (input.turnPending) return UNMAPPED_TURN_PHASE
   return input.refreshingSuggestions ? 'refreshing-suggestions' : undefined
 }

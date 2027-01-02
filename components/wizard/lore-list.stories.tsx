@@ -192,10 +192,7 @@ export const CaretSitsLastAndStaysVisibleWhileExpanded: Story = {
     seedLore([loreRow({ id: 'row-1', title: 'Sealed Wells', body: 'Magic flows.' })])
   },
   render: () => <LoreListDemo />,
-  // Asserts DOM order, not geometry: this harness renders without NativeWind
-  // (see lessons-learned/nativewind-classname-on-animated-view.md), so every
-  // getBoundingClientRect here would report an unstyled layout. Source order is
-  // what actually drives the rendered order inside the header's flex row.
+  // Source order is what the header's flex row draws.
   play: async () => {
     const caretIn = (header: HTMLElement) => {
       const trash = within(header).getByRole('button', { name: 'Remove lore entry' })

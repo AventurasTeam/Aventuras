@@ -3,11 +3,15 @@ import {
   InvalidArgumentError,
   InvalidMessageRoleError,
   InvalidPromptError,
+  JSONParseError,
   MessageConversionError,
+  RetryError,
+  TypeValidationError,
   UnsupportedFunctionalityError,
 } from 'ai'
 import { FetchError } from 'expo/src/winter/fetch/FetchErrors'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { z } from 'zod'
 
 import { __resetHttpCallKnownSecrets, registerProviderSecrets } from '@/lib/diagnostics'
 
@@ -21,6 +25,27 @@ import {
   recognizeOverflow,
   type CarriedCapabilities,
 } from './classify-provider-error'
+
+/** A 200 whose body isn't JSON, as the SDK throws it. */
+function unreadable(text: string): APICallError {
+  return new APICallError({
+    message: 'Invalid JSON response',
+    url: 'https://api.test/v1',
+    requestBodyValues: {},
+    statusCode: 200,
+    responseBody: text,
+    cause: new JSONParseError({ text, cause: syntaxErrorOf(text) }),
+  })
+}
+
+function syntaxErrorOf(text: string): unknown {
+  try {
+    JSON.parse(text)
+  } catch (error) {
+    return error
+  }
+  throw new Error('the text is JSON')
+}
 
 function apiError(statusCode: number | undefined): APICallError {
   return new APICallError({
@@ -76,6 +101,13 @@ function rejection(
 
 const errorBody = (message: string): string =>
   JSON.stringify({ error: { message, type: 'invalid_request_error' } })
+
+// OpenRouter's own message for an upstream rejection is generic; the provider's is metadata.raw.
+function openRouterBody(raw: unknown, message = 'Provider returned error'): string {
+  return JSON.stringify({
+    error: { code: 400, message, metadata: { raw, provider_name: 'OpenAI' } },
+  })
+}
 
 const CARRIED_ALL = { reasoning: true, structuredOutput: true, toolCalling: true } as const
 // A request that carried every capability, on a model id no body here names.
@@ -153,7 +185,7 @@ describe('classifyProviderError', () => {
       error: {
         tier: 'provider',
         reason: 'network',
-        detail: 'fetch failed: Unable to resolve host "10.0.2.2"',
+        detail: 'the provider couldn\'t be reached: Unable to resolve host "10.0.2.2"',
       },
       retryable: true,
     })
@@ -332,7 +364,7 @@ describe('describeProviderError', () => {
     const inner = new Error('Empty response body')
     inner.name = 'EmptyResponseBodyError'
     expect(describeProviderError(wrapped(inner))).toBe(
-      'APICallError: Failed to process successful response ← EmptyResponseBodyError: Empty response body',
+      'Failed to process successful response ← Empty response body',
     )
   })
 
@@ -340,19 +372,27 @@ describe('describeProviderError', () => {
     const root = new Error('invalid json')
     const mid = new Error('type validation failed', { cause: root })
     expect(describeProviderError(wrapped(mid))).toBe(
-      'APICallError: Failed to process successful response ← type validation failed ← invalid json',
+      'Failed to process successful response ← type validation failed ← invalid json',
     )
   })
 
-  it('does not repeat a name already carried by the message', () => {
-    const inner = new Error('TypeValidationError: bad shape')
-    inner.name = 'TypeValidationError'
-    expect(describeProviderError(inner)).toBe('TypeValidationError: bad shape')
+  it('names an error by its class only when it has no message', () => {
+    expect(describeProviderError(new TypeError('x is undefined'))).toBe('x is undefined')
+    const nameless = new Error(' ')
+    nameless.name = 'AI_EmptyResponseBodyError'
+    expect(describeProviderError(nameless)).toBe('EmptyResponseBodyError')
   })
 
-  it('collapses a link whose label repeats the one before it', () => {
-    const root = new Error('same')
-    expect(describeProviderError(new Error('same', { cause: root }))).toBe('same')
+  it('leaves out a link that an earlier one already says', () => {
+    const refused = new Error('connect ECONNREFUSED 127.0.0.1:8080')
+    const fetchFailed = new Error('fetch failed', { cause: refused })
+    expect(
+      describeProviderError(
+        new Error('Cannot connect to API: connect ECONNREFUSED 127.0.0.1:8080', {
+          cause: fetchFailed,
+        }),
+      ),
+    ).toBe('Cannot connect to API: connect ECONNREFUSED 127.0.0.1:8080 ← fetch failed')
   })
 
   it('terminates on a cyclic cause chain', () => {
@@ -360,7 +400,7 @@ describe('describeProviderError', () => {
     const b = new Error('b')
     ;(a as { cause?: unknown }).cause = b
     ;(b as { cause?: unknown }).cause = a
-    expect(describeProviderError(a)).toBe('a ← b ← a ← b ← a')
+    expect(describeProviderError(a)).toBe('a ← b')
   })
 
   it('handles non-Error throwables', () => {
@@ -372,17 +412,231 @@ describe('describeProviderError', () => {
     expect(describeProviderError(Object.create(null))).toBe('[uncoercible value]')
   })
 
-  // Anthropic's mid-stream `error` event reaches onError as this plain object.
-  it('spells out a plain object rather than [object Object]', () => {
+  it("gives a plain object's message, or its JSON when it has none", () => {
     expect(describeProviderError({ type: 'overloaded_error', message: 'Overloaded' })).toBe(
-      '{"type":"overloaded_error","message":"Overloaded"}',
+      'Overloaded',
     )
+    expect(describeProviderError({ type: 'overloaded_error' })).toBe('{"type":"overloaded_error"}')
   })
 
   it('keeps a circular object coercion-safe', () => {
     const circular: Record<string, unknown> = {}
     circular.self = circular
     expect(describeProviderError(circular)).toBe('[uncoercible value]')
+  })
+
+  // What the SDK throws for a reply in a shape its schema doesn't know.
+  function unknownShape(value: unknown): TypeValidationError {
+    const { error } = z.object({ choices: z.array(z.string()) }).safeParse(value)
+    return new TypeValidationError({ value, cause: error })
+  }
+
+  it("gives a provider's own message from a reply in a shape the SDK doesn't know", () => {
+    expect(describeProviderError(unknownShape({ error: 'slot unavailable' }))).toBe(
+      'slot unavailable',
+    )
+    expect(
+      describeProviderError(wrapped(unknownShape({ error: { message: 'model not loaded' } }))),
+    ).toBe('Failed to process successful response ← model not loaded')
+  })
+
+  it('quotes such a reply that holds no message, with the fields it missed', () => {
+    const missed = 'choices: expected array, received undefined'
+    expect(describeProviderError(unknownShape({ hello: 'world' }))).toBe(
+      `{"hello":"world"} ← ${missed}`,
+    )
+    expect(describeProviderError(unknownShape({}))).toBe(`Type validation failed ← ${missed}`)
+  })
+
+  // provider-utils' handleFetchError, for a fetch that failed with a cause.
+  function notConnected(transport: string): APICallError {
+    return new APICallError({
+      message: `Cannot connect to API: ${transport}`,
+      cause: new Error(transport),
+      url: 'https://api.test/v1',
+      requestBodyValues: {},
+      isRetryable: true,
+    })
+  }
+
+  it.each<[name: string, error: unknown, transport: string]>([
+    ["Chromium's", new TypeError('Failed to fetch'), 'Failed to fetch'],
+    [
+      "expo/fetch's",
+      FetchError.createFromError(new Error('Failed to connect to /10.0.2.2:4321')),
+      'Failed to connect to /10.0.2.2:4321',
+    ],
+    [
+      "the SDK's",
+      notConnected('connect ECONNREFUSED 10.0.0.9:80'),
+      'connect ECONNREFUSED 10.0.0.9:80',
+    ],
+    [
+      'a connect timeout',
+      notConnected('connect ETIMEDOUT 10.0.0.9:80'),
+      'connect ETIMEDOUT 10.0.0.9:80',
+    ],
+    [
+      "an embed call's, retried",
+      new RetryError({
+        message: 'Failed after 2 attempts. Last error: AI_APICallError: Cannot connect to API',
+        reason: 'maxRetriesExceeded',
+        errors: [notConnected('read ECONNRESET'), notConnected('connect ECONNREFUSED 10.0.0.9:80')],
+      }),
+      'connect ECONNREFUSED 10.0.0.9:80',
+    ],
+  ])('says that no answer came, the same for each transport: %s', (_name, error, transport) => {
+    expect(describeProviderError(error)).toBe(`the provider couldn't be reached: ${transport}`)
+  })
+
+  it('says so alone when the transport gave no text', () => {
+    expect(describeProviderError(new FetchError(''))).toBe("the provider couldn't be reached")
+  })
+
+  it.each<[name: string, error: unknown, detail: string]>([
+    [
+      'an abort before the request',
+      new FetchError('The operation was aborted.'),
+      'fetch failed: The operation was aborted.',
+    ],
+    [
+      'an abort under way',
+      FetchError.createFromError(new Error('Fetch request has been canceled')),
+      'fetch failed: Fetch request has been canceled',
+    ],
+    [
+      'a wait for the answer that ran out',
+      notConnected('Headers Timeout Error'),
+      'Cannot connect to API: Headers Timeout Error',
+    ],
+    [
+      'a connection that broke off, in Node',
+      notConnected('read ECONNRESET'),
+      'Cannot connect to API: read ECONNRESET',
+    ],
+    [
+      'a connection that broke off, on Android',
+      FetchError.createFromError(new Error('java.net.SocketException: Connection reset')),
+      'fetch failed: java.net.SocketException: Connection reset',
+    ],
+    [
+      'an answer that broke off, on Android',
+      FetchError.createFromError(new Error('java.io.IOException: unexpected end of stream')),
+      'fetch failed: java.io.IOException: unexpected end of stream',
+    ],
+    [
+      "the call's own timeout",
+      new ProviderTimeoutError('narrative', 50),
+      'narrative: timeout after 50ms',
+    ],
+    [
+      'a 503 in the same words',
+      rejection(503, errorBody('Failed to fetch'), ''),
+      'Failed to fetch',
+    ],
+    [
+      'a 503 from a proxy that lost its server',
+      rejection(
+        503,
+        errorBody('Cannot connect to API: upstream is down'),
+        'Cannot connect to API: upstream is down',
+      ),
+      'Cannot connect to API: upstream is down',
+    ],
+    [
+      'a 503 whose body broke off',
+      new APICallError({
+        message: 'Failed to process error response',
+        cause: new TypeError('Failed to fetch'),
+        url: 'https://api.test/v1',
+        requestBodyValues: {},
+        statusCode: 503,
+      }),
+      'Failed to process error response ← Failed to fetch',
+    ],
+  ])('never says so of %s', (_name, error, detail) => {
+    expect(describeProviderError(error)).toBe(detail)
+  })
+
+  it("gives the last attempt's words for an embed call the SDK retried", () => {
+    const busy = rejection(503, 'overloaded, retry in 20 s', '')
+    expect(
+      describeProviderError(
+        new RetryError({
+          message: 'Failed after 3 attempts. Last error: AI_APICallError',
+          reason: 'maxRetriesExceeded',
+          errors: [busy, busy],
+        }),
+      ),
+    ).toBe('overloaded, retry in 20 s')
+  })
+
+  const PAGE = '<html>\n<head><title>502 Bad Gateway</title></head></html>'
+
+  it.each<[name: string, text: string, quoted: string]>([
+    ['a login page', PAGE, 'JSON parsing failed'],
+    ['a long text', 'busy '.repeat(200), `JSON parsing failed: ${'busy '.repeat(100)}…`],
+    ['a short one', 'model loading', 'JSON parsing failed: model loading'],
+    ['none at all', '', 'the reply was empty'],
+  ])('quotes an unreadable 200 as it quotes a refusal: %s', (_name, text, quoted) => {
+    expect(describeProviderError(unreadable(text))).toBe(`Invalid JSON response ← ${quoted}`)
+  })
+
+  it("classifies an embed call's retries by their last failure", () => {
+    const retried = (last: unknown) =>
+      classifyProviderError(
+        new RetryError({
+          message: 'Failed after 2 attempts.',
+          reason: 'errorNotRetryable',
+          errors: [rejection(503, 'busy', ''), last],
+        }),
+      ).error.reason
+    expect(retried(rejection(401, errorBody('bad key'), ''))).toBe('auth')
+    expect(retried(rejection(503, 'busy', ''))).toBe('network')
+  })
+
+  // Over HTTP/2 a response has no status text, so the SDK's message for a body it can't read is ''.
+  it.each<[name: string, status: number, body: string, statusText: string, detail: string]>([
+    ["OpenAI's shape", 400, errorBody('bad temperature'), 'Bad Request', 'bad temperature'],
+    ["TGI's error string", 422, '{"error":"top_p must be < 1.0"}', '', 'top_p must be < 1.0'],
+    ['plain text', 503, 'overloaded, retry in 20 s\n', 'Busy', 'overloaded, retry in 20 s'],
+    ['a JSON string', 500, '"overloaded"', '', 'overloaded'],
+    [
+      'a status name beside the message',
+      400,
+      '{"error":"Bad Request","message":"the model is not loaded"}',
+      '',
+      'the model is not loaded',
+    ],
+    ['JSON with no message', 404, '{\n  "detail": "Not Found"\n}', '', '{"detail":"Not Found"}'],
+    ['JSON that says nothing', 500, '{}', 'Internal Server Error', 'Internal Server Error'],
+    ['a null', 500, 'null', '', 'HTTP 500'],
+    ['a page', 502, PAGE, 'Bad Gateway', 'Bad Gateway'],
+    ['a page over HTTP/2', 502, PAGE, '', 'HTTP 502'],
+    ['no body over HTTP/2', 401, '', '', 'HTTP 401'],
+  ])("gives a rejection its provider's own words: %s", (_name, status, body, text, detail) => {
+    expect(describeProviderError(rejection(status, body, text))).toBe(detail)
+  })
+
+  it.each<[name: string, raw: unknown, detail: string]>([
+    ['its message', errorBody('no such lora'), '[OpenAI] no such lora'],
+    ['its text', 'no such lora', '[OpenAI] no such lora'],
+    ['an object with no message', { detail: 'no such lora' }, '[OpenAI] {"detail":"no such lora"}'],
+    ['a page', PAGE, '[OpenAI] Provider returned error'],
+  ])("names the provider behind a router's rejection, with %s", (_name, raw, detail) => {
+    expect(describeProviderError(rejection(400, openRouterBody(raw)))).toBe(detail)
+  })
+
+  it('cuts a long body by code point', () => {
+    expect(describeProviderError(rejection(500, '𠮷'.repeat(501)))).toBe(`${'𠮷'.repeat(500)}…`)
+    expect(describeProviderError(rejection(500, '𠮷'.repeat(500)))).toBe('𠮷'.repeat(500))
+  })
+
+  // A 2xx body is the model's own reply, not an error's text.
+  it('quotes no body of a reply the SDK could not read', () => {
+    expect(describeProviderError(rejection(200, 'The gate swings open.', 'Invalid JSON'))).toBe(
+      'Invalid JSON',
+    )
   })
 })
 
@@ -406,7 +660,10 @@ describe('a provider error that quotes a registered key', () => {
 
   it("hides the key in a plain object's text and in a URL's query", () => {
     expect(describeProviderError({ type: 'auth_error', message: `no such key: ${KEY}` })).toBe(
-      '{"type":"auth_error","message":"no such key: ***"}',
+      'no such key: ***',
+    )
+    expect(describeProviderError({ type: 'auth_error', key: KEY })).toBe(
+      '{"type":"auth_error","key":"***"}',
     )
     expect(describeProviderError(new Error(`GET https://api.test/v1?key=${KEY} failed`))).toBe(
       'GET https://api.test/v1?key=*** failed',
@@ -421,6 +678,77 @@ describe('a provider error that quotes a registered key', () => {
     expect(
       recognizeOverflow(rejection(400, errorBody(`prompt is too long: ${message}`))),
     ).toStrictEqual({ detail: `prompt is too long: ${message}` })
+  })
+
+  // Cut first, the head of the key would stay: no secret matches half of itself.
+  it('hides a key that the cut of a long body would halve', () => {
+    const body = `${'x'.repeat(490)} ${KEY} ${'y'.repeat(100)}`
+    expect(describeProviderError(rejection(401, body))).toBe(`${'x'.repeat(490)} *** yyyyy…`)
+    expect(describeProviderError(rejection(401, openRouterBody(body)))).toBe(
+      `[OpenAI] ${'x'.repeat(490)} *** yyyyy…`,
+    )
+    const value = { note: `${'x'.repeat(481)} ${KEY} ${'y'.repeat(100)}` }
+    expect(
+      describeProviderError(new TypeValidationError({ value, cause: new Error('no choices') })),
+    ).toBe(`{"note":"${'x'.repeat(481)} *** yyyyy… ← no choices`)
+  })
+
+  it('hides a key whose slashes the body escapes', () => {
+    registerProviderSecrets({ apiKey: 'sk-made/up/4f9a2c7e1b' })
+    const body = String.raw`{"detail":"bad key sk-made\/up\/4f9a2c7e1b"}`
+    expect(describeProviderError(rejection(401, body))).toBe('{"detail":"bad key ***"}')
+    expect(describeProviderError(rejection(401, openRouterBody(body)))).toBe(
+      '[OpenAI] {"detail":"bad key ***"}',
+    )
+  })
+
+  it.each<[name: string, secret: string, body: string, detail: string]>([
+    [
+      'quotes in a header value',
+      'Digest username="bob", secret="hunter2hunter2"',
+      JSON.stringify({ detail: 'bad header Digest username="bob", secret="hunter2hunter2"' }),
+      '{"detail":"bad header ***"}',
+    ],
+    [
+      'a backslash in one',
+      'DOMAIN\\nick:longpassword12345',
+      JSON.stringify({ detail: 'no such user DOMAIN\\nick:longpassword12345' }),
+      '{"detail":"no such user ***"}',
+    ],
+    [
+      'JSON quoted inside JSON',
+      'sk-made/up/4f9a2c7e1b',
+      JSON.stringify({ detail: String.raw`{"error":"bad key sk-made\/up\/4f9a2c7e1b"}` }),
+      String.raw`{"detail":"{\"error\":\"bad key ***\"}"}`,
+    ],
+    [
+      'an event-stream frame',
+      'sk-made/up/4f9a2c7e1b',
+      String.raw`data: {"error":"bad key sk-made\/up\/4f9a2c7e1b"}`,
+      'data: {"error":"bad key ***"}',
+    ],
+  ])('hides a secret behind the escapes of %s', (_name, secret, body, detail) => {
+    registerProviderSecrets({ apiKey: secret })
+    expect(describeProviderError(rejection(401, body))).toBe(detail)
+  })
+
+  it('hides the whole of a key that begins with another, escaped', () => {
+    registerProviderSecrets({ apiKey: 'sk-made-up' })
+    registerProviderSecrets({ apiKey: 'sk-made-up/4f9a2c7e1b' })
+    const body = String.raw`data: {"error":"bad key sk-made-up\/4f9a2c7e1b"}`
+    expect(describeProviderError(rejection(401, body))).toBe('data: {"error":"bad key ***"}')
+  })
+
+  // V8 quotes the head of the text in its own message: ten characters of the key.
+  it('shows no head of a key that opens an unreadable 200', () => {
+    expect(describeProviderError(unreadable(`${KEY} is no key`))).toBe(
+      'Invalid JSON response ← JSON parsing failed: *** is no key',
+    )
+  })
+
+  it('leaves the escapes of a text with no secret in it', () => {
+    const body = String.raw`{"detail":"no file C:\\models\\new.gguf, \"new\" is none"}`
+    expect(describeProviderError(rejection(404, body))).toBe(body)
   })
 
   it("hides the key in an overflow's quoted message", () => {
@@ -568,13 +896,6 @@ describe('recognizeOverflow', () => {
     expect(recognizeOverflow(rejection(400, body))).toEqual({ detail: 'Invalid request' })
   })
 
-  // OpenRouter's own message for an upstream rejection is generic; the provider's is metadata.raw.
-  function openRouterBody(raw: unknown, message = 'Provider returned error'): string {
-    return JSON.stringify({
-      error: { code: 400, message, metadata: { raw, provider_name: 'OpenAI' } },
-    })
-  }
-
   it("quotes OpenRouter's upstream text, not its envelope message", () => {
     const raw = "This model's maximum context length is 8192 tokens. However, you requested 9000."
     expect(recognizeOverflow(rejection(400, openRouterBody(raw)))).toEqual({ detail: raw })
@@ -620,10 +941,10 @@ describe('recognizeOverflow', () => {
     })
   })
 
-  it("falls back to the envelope's message for an upstream object with no message", () => {
+  it('quotes the JSON of an upstream object that holds no message', () => {
     const raw = { detail: 'Input exceeds the context window' }
     expect(recognizeOverflow(rejection(400, openRouterBody(raw)))).toEqual({
-      detail: 'Provider returned error',
+      detail: '{"detail":"Input exceeds the context window"}',
     })
   })
 

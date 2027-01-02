@@ -27,6 +27,7 @@ import {
 } from './__tests__/wire-fixtures'
 import { buildCallSettings } from './generate'
 import { APP_HOMEPAGE, createProviderModel } from './providers'
+import { describeProviderError } from './transport/classify-provider-error'
 import type { ProviderInstanceWithStub } from './types'
 
 // A spy that still builds the real provider: a malformed endpoint never reaches fetch, so the
@@ -467,8 +468,21 @@ describe('createProviderModel · a stream with no finish signal', () => {
 
     const { errors, finishReason } = await streamed(model)
     expect(errors).toHaveLength(1)
-    expect(errors[0]).toMatchObject({ message: expect.stringContaining('upstream overloaded') })
+    expect(describeProviderError(errors[0])).toBe('upstream overloaded')
     expect(finishReason).toBe('error')
+  })
+
+  // The adapter's schema takes an error object alone, so these fail its validation.
+  it.each([
+    [{ error: 'slot unavailable' }, 'slot unavailable'],
+    [{ hello: 'world' }, '{"hello":"world"} ← Invalid input'],
+  ])('describes the unknown event %j with no issue JSON', async (event, detail) => {
+    const model = modelAnswering(wireProvider('openai-compatible'), 'my-model', () =>
+      eventStream([event]),
+    )
+
+    const { errors } = await streamed(model)
+    expect(errors.map(describeProviderError)).toEqual([detail])
   })
 
   // The anthropic adapter reports the same stream as interrupted on its own.

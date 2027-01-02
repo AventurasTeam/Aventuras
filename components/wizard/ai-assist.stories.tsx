@@ -716,7 +716,7 @@ export const Failure: Story = {
   render: () => (
     <ProseDemo
       resolveModelId={() => MODEL_ID}
-      run={failRun<DescriptionValue>('APICallError: model not found')}
+      run={failRun<DescriptionValue>('model not found')}
       onSetup={fn()}
       onUse={fn()}
     />
@@ -727,9 +727,9 @@ export const Failure: Story = {
     expect(
       await screen.findByText("Couldn't generate. The provider rejected the request."),
     ).toBeInTheDocument()
-    expect(screen.queryByText('APICallError: model not found')).not.toBeInTheDocument()
+    expect(screen.queryByText('model not found')).not.toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Details' }))
-    expect(await screen.findByText('APICallError: model not found')).toBeInTheDocument()
+    expect(await screen.findByText('model not found')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Cancel' })).toBeInTheDocument()
   },

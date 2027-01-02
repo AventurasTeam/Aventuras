@@ -210,6 +210,14 @@ describe('pillRunOf', () => {
     expect(pillRunOf(txOf(REGEN), 'br_1')).toBe(REGEN)
     expect(pillRunOf(txOf(REGEN), 'br_2')).toBeUndefined()
   })
+
+  // A hard-gate run holding the branch's edits with no pill would leave them no Cancel.
+  it('gives the pill to any other hard-gate run on the branch, over a refresh beside it', () => {
+    const other = run({ runId: 'run_other', kind: 'some-future-kind' })
+    expect(pillRunOf(txOf(other), 'br_1')).toBe(other)
+    expect(pillRunOf(txOf(REFRESH, other), 'br_1')).toBe(other)
+    expect(pillRunOf(txOf(other), 'br_2')).toBeUndefined()
+  })
 })
 
 describe('sendRunStreams', () => {

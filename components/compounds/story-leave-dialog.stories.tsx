@@ -1,6 +1,9 @@
 import type { Meta, StoryObj } from '@storybook/react-native-web-vite'
+import { useEffect, useState } from 'react'
 import { expect, fn, screen, userEvent, waitFor } from 'storybook/test'
 
+import { Button } from '@/components/ui/button'
+import { Text } from '@/components/ui/text'
 import { t } from '@/lib/i18n'
 
 import { StoryLeaveDialog } from './story-leave-dialog'
@@ -68,5 +71,45 @@ export const Leaving: Story = {
     await userEvent.keyboard('{Escape}')
     expect(args.onStay).not.toHaveBeenCalled()
     expect(args.onConfirmLeave).not.toHaveBeenCalled()
+  },
+}
+
+// The run's end reaches the dialog from outside it: nothing under an open modal can be pressed.
+const run = new EventTarget()
+
+function UnderARun() {
+  const [open, setOpen] = useState(false)
+  useEffect(() => {
+    const close = () => setOpen(false)
+    run.addEventListener('end', close)
+    return () => run.removeEventListener('end', close)
+  }, [])
+  return (
+    <>
+      <Button variant="secondary" onPress={() => setOpen(true)}>
+        <Text>Back</Text>
+      </Button>
+      <StoryLeaveDialog
+        open={open}
+        leaving={false}
+        onStay={() => setOpen(false)}
+        onConfirmLeave={() => {}}
+      />
+    </>
+  )
+}
+
+/** overlays.md → Close focus: closed by the run's end, with no press, it still hands focus back. */
+export const ReturnsFocusWhenTheRunEnds: Story = {
+  args: { open: false, leaving: false, onStay: fn(), onConfirmLeave: fn() },
+  render: () => <UnderARun />,
+  play: async () => {
+    const back = screen.getByRole('button', { name: 'Back' })
+    await userEvent.click(back)
+    const dialog = await screen.findByRole('alertdialog')
+    await waitFor(() => expect(dialog.contains(document.activeElement)).toBe(true))
+    run.dispatchEvent(new Event('end'))
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+    await waitFor(() => expect(back).toHaveFocus())
   },
 }

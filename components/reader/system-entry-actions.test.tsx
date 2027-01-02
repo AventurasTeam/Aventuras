@@ -825,6 +825,7 @@ describe('isRunBlocker', () => {
     'chapter-close',
     'chapter-summary-regen',
     'suggestion-refresh',
+    'translation-retry',
     'story-busy',
   ] as const)('reads %s as a run to wait out', (blockedBy) => {
     expect(isRunBlocker(blockedBy)).toBe(true)
@@ -834,6 +835,7 @@ describe('isRunBlocker', () => {
     'reversal',
     'rerun-held',
     'classifier-held',
+    'chapter-close-rerun',
     'branch-not-open',
     'embedder-swap',
     'invalid-end',

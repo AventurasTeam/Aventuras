@@ -152,6 +152,8 @@ const THREE_PARTS: readonly ChapterPartCut[] = [
   { part: 3, startEntryId: 'e5', endEntryId: 'e6', tokens: 0 },
 ]
 
+const SCHEMA_MISS = "the reply doesn't fit its schema: title: expected string, received undefined"
+
 const PART_SUMMARIES = [
   'You reach the end of the marsh road and wade in with the sigil held high.',
   'The current tears the sigil from your hand halfway across.',
@@ -191,7 +193,7 @@ function answerParts(
     if (over.failMerge)
       return {
         status: 'failed',
-        error: { tier: 'parse', detail: 'title: Invalid string', attempt: 3 },
+        error: { tier: 'parse', detail: SCHEMA_MISS, attempt: 3 },
         recoverable: [],
       } as never
     return {
@@ -626,8 +628,8 @@ describe('requestChapterMetadata', () => {
     },
     {
       name: 'a parse failure after its retries',
-      error: { tier: 'parse', detail: 'title: Invalid string', attempt: 3 },
-      expected: { kind: 'phase-logic', detail: 'title: Invalid string' },
+      error: { tier: 'parse', detail: SCHEMA_MISS, attempt: 3 },
+      expected: { kind: 'phase-logic', detail: SCHEMA_MISS },
     },
     {
       name: 'a window refusal',
@@ -898,7 +900,7 @@ describe('requestChapterMetadata over parts', () => {
 
     expect(outcome).toEqual({
       status: 'failed',
-      error: { kind: 'phase-logic', detail: 'title: Invalid string' },
+      error: { kind: 'phase-logic', detail: SCHEMA_MISS },
     })
     expect(callKinds()).toEqual(['part', 'part', 'part', 'chapter'])
   })

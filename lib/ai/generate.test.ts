@@ -1129,6 +1129,18 @@ describe('generateStructured', () => {
       expect(runProviderCall).toHaveBeenCalledTimes(2)
     })
 
+    it('words a whole filtered reply that misses the schema by field path', async () => {
+      reply('{"wrong":1}', 'content-filter')
+      expect(await call()).toMatchObject({
+        status: 'failed',
+        error: {
+          tier: 'parse',
+          detail:
+            "content filter stopped the reply: the reply doesn't fit its schema: description: expected string, received undefined",
+        },
+      })
+    })
+
     it('accepts a filtered reply that parses strictly', async () => {
       reply('{"description":"A tale."}', 'content-filter')
       expect(await call()).toEqual({
@@ -1216,7 +1228,8 @@ describe('generateStructured', () => {
           'provider.reply_cut_off',
           expect.objectContaining({
             outcome: 'refused',
-            parseError: expect.stringMatching(/"code": "invalid_type"[\s\S]*"description"/),
+            parseError:
+              "the reply doesn't fit its schema: description: expected string, received undefined",
           }),
           { actionId: 'act_1' },
         ],

@@ -1,3 +1,4 @@
+import { pillRun } from '@/components/story-settings/generation-run'
 import { LEAD_MISSING, type SubmitTurnResult } from '@/lib/actions'
 import type { SystemFailureMeta } from '@/lib/db'
 import { logger } from '@/lib/diagnostics'
@@ -11,7 +12,6 @@ import {
   awaitRunTerminal,
   generationStore,
   interruptMemoryRuns,
-  selectBannerRun,
   type RunState,
   type TxState,
 } from '@/lib/stores'
@@ -26,11 +26,12 @@ export function findSendRun(txState: TxState, branchId: string): RunState | unde
 }
 
 /**
- * The pill's run: Send's run, else the banner's: the branch's pass or close, which owns the pill
- * over a refresh, or its summary regeneration.
+ * The pill's run, as the branch's other screens name it: Send's ahead of any other. A lone refresh
+ * isn't it: the reader shows one below Send's gap, by its own flag (`readerPillPhase`).
  */
 export function pillRunOf(txState: TxState, branchId: string): RunState | undefined {
-  return findSendRun(txState, branchId) ?? selectBannerRun(txState, { branchId })
+  const run = pillRun(txState, { branchId })
+  return run?.kind === SUGGESTION_REFRESH_KIND ? undefined : run
 }
 
 /** Only a turn streams a card; Send's owed work is structured calls. */

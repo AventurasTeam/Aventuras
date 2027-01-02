@@ -144,7 +144,8 @@
     "contextWindow": {
       "check": "the prompt is about {{estimate, number}} tokens and {{model}}'s context window is {{window, number}}",
       "provider": "the provider rejected the prompt, and its message suggests it exceeded the model's context window"
-    }
+    },
+    "timeout": "the provider didn't answer in time"
   },
   "rerunConfirm": {
     "title": "Re-run chapter {{number}}'s close?",
@@ -218,7 +219,7 @@
       "update_place": "Place",
       "update_thread": "Thread"
     },
-    "empty": "This close changed nothing.",
+    "empty": "No task changed anything.",
     "mergedInto": "Merged into {{name}}",
     "none": "none",
     "yes": "Yes",
@@ -295,6 +296,6 @@
       "window": "outgrew the context window",
       "cut-off": "a reply was cut off or filtered twice"
     },
-    "noToolCalls": "No task called a tool, so this close wrote only the chapter itself. The model may not support tool calling."
+    "noToolCalls": "No task called a tool, so the close's tasks changed nothing. The model may not support tool calling."
   }
 }

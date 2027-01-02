@@ -37,7 +37,6 @@ export function PulseDot({ size, accessibilityLabel }: PulseDotProps): ReactElem
     opacity: 0.4 + 0.6 * progress.value,
     transform: [{ scale: 1 + 0.05 * progress.value }],
   }))
-  // NativeWind drops a className on Animated.View: the dot's classes live on the inner View.
   // Not flattened by Fabric, and no focus stop of its own: a row's press reads the label in its name.
   return (
     <View

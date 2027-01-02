@@ -20,19 +20,15 @@ import {
   type ResolveModelConfig,
   type StoryOverrideTarget,
 } from '@/lib/ai'
-import { PERIODIC_CLASSIFIER_KIND } from '@/lib/classifier'
 import type { FailureModelRef, StorySettings, SystemFailureMeta } from '@/lib/db'
 import { logger } from '@/lib/diagnostics'
 import { EMBEDDER_SWAP_REFUSAL } from '@/lib/embedder-swap'
 import { t } from '@/lib/i18n'
 import {
   CHAPTER_CLOSE_KIND,
-  CHAPTER_SUMMARY_REGEN_KIND,
   CLASSIFIER_HELD,
   EMPTY_REPLY,
-  PER_TURN_KIND,
   pipelineErrorDetail,
-  SUGGESTION_REFRESH_KIND,
   type BlockedBy,
   type ConfigFailureKind,
   type PipelineError,
@@ -398,20 +394,29 @@ export function passResolvedEntry(submission: NonNullable<SystemFailureMeta['sub
   }
 }
 
-// What refuses a start while another run holds the story: a running kind, and a start's own busy
-// check, which counts a reversal too. One the orchestrator refuses takes the caller's own line.
-const RUN_BLOCKERS: ReadonlySet<BlockedBy> = new Set<BlockedBy>([
-  MANUAL_CLOSE_REFUSAL.busy,
-  PER_TURN_KIND,
-  PERIODIC_CLASSIFIER_KIND,
-  CHAPTER_CLOSE_KIND,
-  CHAPTER_SUMMARY_REGEN_KIND,
-  SUGGESTION_REFRESH_KIND,
-])
+// True where another run holds the story: a running kind, and a start's own busy check, which
+// counts a reversal too. One the orchestrator refuses takes the caller's own line.
+const WAITING_HELPS: Record<BlockedBy, boolean> = {
+  'per-turn': true,
+  'periodic-classifier': true,
+  'chapter-close': true,
+  'chapter-summary-regen': true,
+  'suggestion-refresh': true,
+  'translation-retry': true,
+  'story-busy': true,
+  reversal: false,
+  'rerun-held': false,
+  'classifier-held': false,
+  'chapter-close-rerun': false,
+  'branch-not-open': false,
+  'embedder-swap': false,
+  'invalid-end': false,
+  'lead-missing': false,
+}
 
 /** Whether a start was refused only while another run holds the story, so waiting is the remedy. */
 export function isRunBlocker(blockedBy: BlockedBy): boolean {
-  return RUN_BLOCKERS.has(blockedBy)
+  return WAITING_HELPS[blockedBy]
 }
 
 /** A refused Retry's or manual start's toast names the user's remedy, never the code. */

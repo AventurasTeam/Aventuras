@@ -91,7 +91,7 @@ function holdsFocus(column: View | null): boolean {
   return (column as unknown as HTMLElement).contains(document.activeElement)
 }
 
-// Style, not className: NativeWind never styles an Animated view, and both widths are constants.
+// Style, not className: on web NativeWind doesn't style an Animated view, and both widths are constants.
 // Left-anchored at full width, the content slides with the column's moving left edge.
 const styles = StyleSheet.create({
   clip: { flex: 1, overflow: 'hidden' },

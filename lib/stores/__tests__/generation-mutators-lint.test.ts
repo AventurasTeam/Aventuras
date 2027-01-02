@@ -57,6 +57,14 @@ const RECORD_DROPPERS = [
 
 const RERUN_START = 'lib/actions/chapters/close-rerun.ts'
 
+// The owners of another store's mutators: a block of their own replaces the base block's whole
+// list, so each has to spell these out again.
+const OTHER_STORE_OWNERS = [
+  'lib/embedder-swap/__mutator-fixture.ts',
+  'lib/actions/stories/update-story-settings.ts',
+  'lib/actions/settings/diagnostics.ts',
+]
+
 async function verdicts(
   filePath: string,
   mutators: readonly string[],
@@ -213,6 +221,27 @@ describe('generationStore mutator lint', () => {
       })
     },
   )
+
+  it.each(OTHER_STORE_OWNERS)('flags every mutator called from %s', async (filePath) => {
+    expect(
+      await verdicts(filePath, [...RUN_MUTATORS, ...RECORD_MUTATORS, ...PROGRESS_MUTATORS]),
+    ).toEqual({
+      startRun: true,
+      finishRun: true,
+      abortRun: true,
+      setReversalInProgress: true,
+      setCurrentPhase: true,
+      recordPhaseResult: true,
+      setPendingClose: true,
+      clearPendingClose: true,
+      clearDeferredClose: true,
+      dropBranchRecords: true,
+      setPendingRerun: true,
+      clearPendingRerun: true,
+      setCloseProgress: true,
+      setMetadataProgress: true,
+    })
+  })
 
   // The owner blocks sit before the tests' off-block, so an owner's own tests stay exempt.
   it("leaves a record writer's tests alone", async () => {

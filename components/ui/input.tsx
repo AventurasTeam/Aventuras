@@ -136,7 +136,7 @@ export function Input({
         className={cn(
           fieldSurfaceClasses,
           SIZE_HEIGHT[size],
-          'w-full px-3',
+          'w-full px-3 py-0',
           textInputClasses,
           Platform.select({ web: webTransitionClasses }),
           stateClasses,
@@ -169,7 +169,7 @@ export function Input({
           textInputClasses,
           // Without it a web input keeps the browser's width and pushes `trailing` out of the
           // field.
-          'h-full min-w-0 flex-1',
+          'h-full min-w-0 flex-1 py-0',
           leading == null && 'pl-3',
           trailing == null && 'pr-3',
         )}

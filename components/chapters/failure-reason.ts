@@ -6,7 +6,7 @@ import { pipelineErrorDetail, type PipelineError } from '@/lib/pipeline'
 // A provider's unreadable body can make one line of thousands of characters.
 const MAX_REASON_CHARS = 240
 
-// A line with no letter or digit gives no reason: a `ZodError`'s message opens with a bare `[`.
+// A line with no letter or digit gives no reason: a provider's text can open with a rule, `---`.
 function firstLine(text: string): string | undefined {
   // By code point, not at the last space: a long URL or a Chinese message would drop out whole.
   const chars = Array.from(text.split('\n', 1)[0].trim())
@@ -33,6 +33,10 @@ export function failureReason(error: PipelineError): string | undefined {
         ? t('chapters:failureReason.contextWindow.provider')
         : t('chapters:failureReason.contextWindow.check', copy.values)
     }
+    case 'provider':
+      return error.reason === 'timeout'
+        ? t('chapters:failureReason.timeout')
+        : firstLine(error.detail)
     default:
       return firstLine(pipelineErrorDetail(error))
   }

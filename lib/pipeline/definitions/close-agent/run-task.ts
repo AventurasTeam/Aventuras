@@ -249,7 +249,6 @@ export async function* runCloseTask(
   let step = 1
   while (step <= CLOSE_TASK_STEP_BUDGET) {
     if (ctx.phase.abortSignal.aborted) return { status: 'aborted' }
-    ledger.noteStep()
     const result = await generateToolStep(
       TARGET,
       {
@@ -290,6 +289,7 @@ export async function* runCloseTask(
       continue
     }
 
+    ledger.noteReply()
     const { calls, invalidCalls, responseMessages } = result.step
     if (calls.length === 0 && invalidCalls.length === 0) {
       carrier.finish(conversation, stepMessages(responseMessages, [], new Set()))

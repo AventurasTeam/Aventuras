@@ -354,6 +354,97 @@ describe('useOpenRouteStory', () => {
 
     expect(result.current.dialog?.props.open).toBe(true)
   })
+
+  it.each([
+    ['commits', () => void generationStore.finishRun('run_a')],
+    ['fails', () => void generationStore.abortRun('run_a', 'failed')],
+    ['is cancelled', () => void generationStore.abortRun('run_a', 'aborted')],
+  ])('goes on to open the branch when the run %s under the question', async (_, endRun) => {
+    openStoryA()
+    generationStore.startRun(inFlightRun())
+    const { result, opened } = await openStoryB()
+    expect(result.current.dialog?.props.open).toBe(true)
+
+    await act(async () => endRun())
+
+    await waitFor(() => expect(mocks.load).toHaveBeenCalledOnce())
+    expect(await opened).toBe(LOADED)
+    expect(result.current.dialog?.props.open).toBe(false)
+    expect(mocks.router.back).not.toHaveBeenCalled()
+  })
+
+  it('opens the branch when the open story went idle while the branch was read', async () => {
+    const read = Promise.withResolvers<string>()
+    mocks.storyOf.mockReturnValue(read.promise)
+    openStoryA()
+    generationStore.startRun(inFlightRun())
+    const { result, opened } = await openStoryB()
+    act(() => generationStore.finishRun('run_a'))
+
+    await act(async () => read.resolve('story_b'))
+
+    await waitFor(() => expect(mocks.load).toHaveBeenCalledOnce())
+    expect(await opened).toBe(LOADED)
+    expect(result.current.dialog?.props.open).toBe(false)
+  })
+
+  // Through the real cancel: a regenerate's sweep runs in this tail, with no run and no mark.
+  it("waits out a turn's body past its run before opening the branch", async () => {
+    mocks.cancel.mockImplementation(realCancelStoryRuns)
+    openStoryA()
+    const body = Promise.withResolvers<void>()
+    const turn = generationStore.bracketPendingTurn('br_a', (endEarly) => {
+      endEarly()
+      return body.promise
+    })
+    generationStore.startRun(inFlightRun())
+    const { opened } = await openStoryB()
+
+    await act(async () => generationStore.finishRun('run_a'))
+    expect(mocks.load).not.toHaveBeenCalled()
+
+    await act(async () => {
+      body.resolve()
+      await turn
+    })
+    await waitFor(() => expect(mocks.load).toHaveBeenCalledOnce())
+    expect(await opened).toBe(LOADED)
+  })
+
+  // A covered screen that loaded would swap the open story under the screen above it.
+  it('opens nothing while the screen is covered, and the branch on its return', async () => {
+    openStoryA()
+    generationStore.startRun(inFlightRun())
+    const { rerender, opened } = await openStoryB()
+    mocks.focused = false
+    rerender()
+
+    await act(async () => generationStore.finishRun('run_a'))
+    expect(mocks.load).not.toHaveBeenCalled()
+
+    mocks.focused = true
+    await act(async () => rerender())
+    await waitFor(() => expect(mocks.load).toHaveBeenCalledOnce())
+    expect(await opened).toBe(LOADED)
+  })
+
+  it('opens the branch once when the run ends before Cancel & leave has settled', async () => {
+    openStoryA()
+    generationStore.startRun(inFlightRun())
+    const cancel = Promise.withResolvers<void>()
+    mocks.cancel.mockReturnValue(cancel.promise)
+    const { result, opened } = await openStoryB()
+    act(() => result.current.dialog?.props.onConfirmLeave())
+
+    await act(async () => void generationStore.abortRun('run_a', 'aborted'))
+    expect(result.current.dialog?.props.leaving).toBe(true)
+    expect(mocks.load).not.toHaveBeenCalled()
+
+    await act(async () => cancel.resolve())
+    await waitFor(() => expect(mocks.load).toHaveBeenCalledOnce())
+    expect(await opened).toBe(LOADED)
+    expect(mocks.cancel).toHaveBeenCalledOnce()
+  })
 })
 
 // principles.md → Stack-aware Return: one story's screens at a time.

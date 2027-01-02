@@ -1617,7 +1617,7 @@ const perTurnPipeline: Pipeline = {
   kind: 'per-turn',
   phases: [...],
   gateBehavior: 'hard-gate',
-  affordance: 'pill-and-banner',
+  affordance: 'pill-only',
   concurrencyPolicy: {
     blockedBy: ['per-turn', 'periodic-classifier', 'chapter-close', 'chapter-summary-regen'],
   },
@@ -2401,7 +2401,10 @@ type CallRetryError =
   | ({
       tier: 'provider'
       reason: 'auth' | 'network' | 'timeout' | 'unknown'
-      detail: string // the error's cause chain, known secrets redacted, or a timeout's `<target>: timeout after <ms>ms`
+      // The provider's own words, or the error's cause chain, known secrets redacted.
+      // With no answer at all, `the provider couldn't be reached: <the transport's text>`.
+      // A timeout's is `<target>: timeout after <ms>ms`.
+      detail: string
     } & (
       | { possibleCapabilityMismatch?: undefined; fromOverride?: undefined }
       | {
@@ -2409,7 +2412,11 @@ type CallRetryError =
           fromOverride: boolean // the call ran on the story's override (Fatal error categories)
         }
     ))
-  | { tier: 'parse'; detail: string; attempt: number }
+  | {
+      tier: 'parse'
+      detail: string // the parser's message, or each field that missed the schema, by its path
+      attempt: number
+    }
   | ({ tier: 'context-window' } & ContextWindowFailure)
   | ({ tier: 'reply-cut-off' } & ReplyCutOffFailure)
 

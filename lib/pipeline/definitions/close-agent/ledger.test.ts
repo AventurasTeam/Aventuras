@@ -88,16 +88,16 @@ describe('CloseLedgerWriter', () => {
     expect(ledger.noToolCalls).toBe(false)
   })
 
-  it('keeps noToolCalls when a step was sent and the model called nothing', () => {
+  it('keeps noToolCalls when a reply came back whole and called nothing', () => {
     const { ledger, writer } = setup()
 
-    writer.noteStep()
+    writer.noteReply()
     writer.settleNoToolCalls()
 
     expect(ledger.noToolCalls).toBe(true)
   })
 
-  it('clears noToolCalls when it settles with no step sent', () => {
+  it('clears noToolCalls when it settles with no whole reply read', () => {
     const { ledger, writer } = setup()
 
     writer.settleNoToolCalls()
@@ -105,10 +105,10 @@ describe('CloseLedgerWriter', () => {
     expect(ledger).toEqual({ calls: [], stopped: [], noToolCalls: false })
   })
 
-  it('leaves noToolCalls cleared when a step sent had a call', () => {
+  it('leaves noToolCalls cleared when a whole reply had a call', () => {
     const { ledger, writer } = setup()
 
-    writer.noteStep()
+    writer.noteReply()
     writer.noteToolCall()
     writer.settleNoToolCalls()
 

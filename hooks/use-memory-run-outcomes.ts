@@ -5,7 +5,14 @@ import { db } from '@/lib/db'
 import { logger } from '@/lib/diagnostics'
 import { readLatestCloseReport } from '@/lib/history'
 import { t } from '@/lib/i18n'
-import { CHAPTER_CLOSE_KIND, pipelineEventBus } from '@/lib/pipeline'
+import {
+  CHAPTER_CLOSE_KIND,
+  CHAPTER_SUMMARY_REGEN_KIND,
+  PER_TURN_KIND,
+  pipelineEventBus,
+  SUGGESTION_REFRESH_KIND,
+  type PipelineKind,
+} from '@/lib/pipeline'
 import {
   chapterOverlaysStore,
   chaptersStore,
@@ -21,13 +28,16 @@ const DEFERRED_WORK_COPY = {
   close: 'chrome.deferredWork.close',
 } as const satisfies Record<DeferredWorkKind, string>
 
-function failedCopy(
-  kind: string,
-): 'chrome.memoryUpdateFailed' | 'chrome.chapterCloseFailed' | null {
-  if (kind === PERIODIC_CLASSIFIER_KIND) return 'chrome.memoryUpdateFailed'
-  if (kind === CHAPTER_CLOSE_KIND) return 'chrome.chapterCloseFailed'
-  return null
-}
+type FailedCopy = 'chrome.memoryUpdateFailed' | 'chrome.chapterCloseFailed' | null
+
+// Null where what started the run tells of its failure itself.
+const FAILED_COPY: Record<string, FailedCopy | undefined> = {
+  [PERIODIC_CLASSIFIER_KIND]: 'chrome.memoryUpdateFailed',
+  [CHAPTER_CLOSE_KIND]: 'chrome.chapterCloseFailed',
+  [PER_TURN_KIND]: null,
+  [SUGGESTION_REFRESH_KIND]: null,
+  [CHAPTER_SUMMARY_REGEN_KIND]: null,
+} satisfies Record<PipelineKind, FailedCopy>
 
 // `run_complete` names no chapter or branch: the open branch's latest report must carry its
 // actionId; a failed read falls back to the store's latest chapter, unmatched, count 0.
@@ -75,7 +85,7 @@ export function useMemoryRunOutcomes(): void {
     // instead; a re-run's failure is its host's notice, since the close it replaces stands.
     const offFailed = pipelineEventBus.subscribe('run_complete', (event) => {
       if (event.outcome !== 'failed' || event.beforeTurn || event.rerun === true) return
-      const copy = failedCopy(event.kind)
+      const copy = FAILED_COPY[event.kind]
       if (copy != null) toast.warning(t(copy))
     })
     const offCommitted = pipelineEventBus.subscribe('run_complete', (event) => {

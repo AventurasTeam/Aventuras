@@ -1,15 +1,9 @@
 import type { ReactNode } from 'react'
-import {
-  KeyboardAvoidingView,
-  Platform,
-  Pressable,
-  ScrollView,
-  View,
-  type ViewStyle,
-} from 'react-native'
+import { Platform, Pressable, ScrollView, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { Button } from '@/components/ui/button'
+import { KeyboardInsetColumn } from '@/components/ui/keyboard-inset-column'
 import { Text } from '@/components/ui/text'
 import { useKeyboardShown } from '@/hooks/use-keyboard-shown'
 import { useTier } from '@/hooks/use-tier'
@@ -42,10 +36,6 @@ const STEP_LABEL_KEYS = {
   4: 'wizard:steps.cast',
   5: 'wizard:steps.opening',
 } as const
-
-const STATIC_STYLES = {
-  flex1: { flex: 1 } satisfies ViewStyle,
-}
 
 type PillState = 'active' | 'done' | 'pending'
 
@@ -170,15 +160,7 @@ export function WizardShell({
         ))}
       </View>
 
-      {/* Android is deliberately behaviour-less: 'height' compensates a second
-          time on top of the root's claimed resize mode, and the wizard was the
-          one screen where overlays that behave everywhere else misbehaved. iOS
-          never resizes, so it still needs padding. See
-          lessons-learned/keyboard-resize-mode-must-be-claimed.md. */}
-      <KeyboardAvoidingView
-        style={STATIC_STYLES.flex1}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      >
+      <KeyboardInsetColumn className="min-h-0">
         <ScrollView
           className="flex-1"
           contentContainerClassName={isPhone ? 'p-4' : 'px-12 py-8'}
@@ -186,30 +168,30 @@ export function WizardShell({
         >
           {children}
         </ScrollView>
-      </KeyboardAvoidingView>
 
-      {showFooter ? (
-        <View
-          className={cn(
-            'flex-row items-center justify-between border-t border-border bg-bg-base',
-            isPhone ? 'gap-2 px-3 py-2' : 'gap-2 px-4 py-3',
-          )}
-        >
-          <Button variant="secondary" size="sm" onPress={onSaveDraft}>
-            <Text>{t('wizard:footer.saveDraft')}</Text>
-          </Button>
-          <View className="flex-row items-center gap-2">
-            {step !== 1 ? (
-              <Button variant="secondary" size="sm" onPress={onBack}>
-                <Text>{t('wizard:footer.back')}</Text>
-              </Button>
-            ) : null}
-            <Button variant="primary" size="sm" onPress={onNext} disabled={!canGoNext || busy}>
-              <Text>{isFinish ? t('wizard:footer.finish') : t('wizard:footer.next')}</Text>
+        {showFooter ? (
+          <View
+            className={cn(
+              'flex-row items-center justify-between border-t border-border bg-bg-base',
+              isPhone ? 'gap-2 px-3 py-2' : 'gap-2 px-4 py-3',
+            )}
+          >
+            <Button variant="secondary" size="sm" onPress={onSaveDraft}>
+              <Text>{t('wizard:footer.saveDraft')}</Text>
             </Button>
+            <View className="flex-row items-center gap-2">
+              {step !== 1 ? (
+                <Button variant="secondary" size="sm" onPress={onBack}>
+                  <Text>{t('wizard:footer.back')}</Text>
+                </Button>
+              ) : null}
+              <Button variant="primary" size="sm" onPress={onNext} disabled={!canGoNext || busy}>
+                <Text>{isFinish ? t('wizard:footer.finish') : t('wizard:footer.next')}</Text>
+              </Button>
+            </View>
           </View>
-        </View>
-      ) : null}
+        ) : null}
+      </KeyboardInsetColumn>
     </View>
   )
 }

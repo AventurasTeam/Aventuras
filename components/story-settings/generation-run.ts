@@ -4,7 +4,7 @@ import type { GenerationPhase } from '@/components/compounds/generation-status-p
 import { CHAPTER_CLOSE_KIND, CHAPTER_CLOSE_RERUN, CHAPTER_SUMMARY_REGEN_KIND } from '@/lib/chapters'
 import { PERIODIC_CLASSIFIER_KIND } from '@/lib/classifier'
 import { t } from '@/lib/i18n'
-import { PER_TURN_KIND, SUGGESTION_REFRESH_KIND } from '@/lib/pipeline'
+import { PER_TURN_KIND, SUGGESTION_REFRESH_KIND, type PipelineKind } from '@/lib/pipeline'
 import {
   awaitRunTerminal,
   generationStore,
@@ -17,25 +17,40 @@ import {
   type TxState,
 } from '@/lib/stores'
 
-type StorySettingsGenerationPhase =
-  | 'generating-narrative'
-  | 'closing-chapter'
-  | 'regenerating-summary'
-  | 'refreshing-suggestions'
-  | 'updating-memory'
+/** What `runGateKind` makes of a pipeline's kind. */
+type RunGateKind = PipelineKind | typeof CHAPTER_CLOSE_RERUN
 
-type PillScope = { storyId: string | undefined; branchId?: string }
+const PILL_PHASE_BY_RUN_KIND: Record<string, GenerationPhase | undefined> = {
+  [PER_TURN_KIND]: 'generating-narrative',
+  // Not 'classifying': that phase is the per-turn piggyback fallback, the turn's own work.
+  [PERIODIC_CLASSIFIER_KIND]: 'updating-memory',
+  [CHAPTER_CLOSE_KIND]: 'closing-chapter',
+  [CHAPTER_CLOSE_RERUN]: 'closing-chapter',
+  [CHAPTER_SUMMARY_REGEN_KIND]: 'regenerating-summary',
+  [SUGGESTION_REFRESH_KIND]: 'refreshing-suggestions',
+} satisfies Record<RunGateKind, GenerationPhase>
+
+const GATE_REASON: Record<string, (() => string) | undefined> = {
+  [PER_TURN_KIND]: () => t('generationGate.inFlight'),
+  [PERIODIC_CLASSIFIER_KIND]: () => t('generationGate.updatingMemory'),
+  [CHAPTER_CLOSE_KIND]: () => t('generationGate.chapterClose'),
+  [CHAPTER_CLOSE_RERUN]: () => t('generationGate.chapterCloseRerun'),
+  [CHAPTER_SUMMARY_REGEN_KIND]: () => t('generationGate.summaryRegen'),
+  [SUGGESTION_REFRESH_KIND]: () => t('generationGate.suggestionRefresh'),
+  [RERUN_HELD]: () => t('generationGate.rerunHeld'),
+} satisfies Record<RunGateKind | typeof RERUN_HELD, () => string>
+
+/** A branch, which names its story by itself, or a whole story. */
+type PillScope = { storyId?: string; branchId?: string }
 
 /**
  * The one run the pill names, so its Cancel ends that run; a pass or close owns the pill over a
- * refresh beside it. `branchId` narrows the pick to that branch.
+ * refresh beside it.
  */
-function pillRun(txState: TxState, scope: PillScope): RunState | undefined {
+export function pillRun(txState: TxState, scope: PillScope): RunState | undefined {
   return firstByPillOrder(
-    [...txState.runs.values()].filter(
-      (run) =>
-        run.storyId === scope.storyId &&
-        (scope.branchId == null || run.branchId === scope.branchId),
+    [...txState.runs.values()].filter((run) =>
+      scope.branchId != null ? run.branchId === scope.branchId : run.storyId === scope.storyId,
     ),
   )
 }
@@ -112,13 +127,8 @@ export function generationGateReason(
   runKind: string | null,
 ): string | undefined {
   if (!editBlocked) return undefined
-  if (runKind === PERIODIC_CLASSIFIER_KIND) return t('generationGate.updatingMemory')
-  if (runKind === CHAPTER_CLOSE_KIND) return t('generationGate.chapterClose')
-  if (runKind === CHAPTER_CLOSE_RERUN) return t('generationGate.chapterCloseRerun')
-  if (runKind === CHAPTER_SUMMARY_REGEN_KIND) return t('generationGate.summaryRegen')
-  if (runKind === SUGGESTION_REFRESH_KIND) return t('generationGate.suggestionRefresh')
-  if (runKind === RERUN_HELD) return t('generationGate.rerunHeld')
-  return t('generationGate.inFlight')
+  const reason = runKind == null ? undefined : GATE_REASON[runKind]
+  return reason?.() ?? t('generationGate.inFlight')
 }
 
 /**
@@ -163,17 +173,11 @@ export function useStoryGenerationGate(
   return { activeRunKind, editBlocked, gateReason, beforeTurn, cancelPillRun }
 }
 
-export function storySettingsGenerationPhase(kind: string): StorySettingsGenerationPhase {
-  if (kind === PERIODIC_CLASSIFIER_KIND) return 'updating-memory'
-  if (kind === CHAPTER_CLOSE_KIND || kind === CHAPTER_CLOSE_RERUN) return 'closing-chapter'
-  if (kind === CHAPTER_SUMMARY_REGEN_KIND) return 'regenerating-summary'
-  if (kind === SUGGESTION_REFRESH_KIND) return 'refreshing-suggestions'
-  return 'generating-narrative'
+export function storySettingsGenerationPhase(kind: string): GenerationPhase {
+  return PILL_PHASE_BY_RUN_KIND[kind] ?? 'generating-narrative'
 }
 
 /** The status pill's phase for the pill's run, or undefined when no run covers the screen. */
 export function storyPillPhase(activeRunKind: string | null): GenerationPhase | undefined {
   return activeRunKind == null ? undefined : storySettingsGenerationPhase(activeRunKind)
 }
-
-export type { StorySettingsGenerationPhase }

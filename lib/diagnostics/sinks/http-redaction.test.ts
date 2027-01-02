@@ -4,6 +4,7 @@ import { buildProviderRequest, PROVIDER_WIRE } from '@/lib/ai/provider-wire'
 
 import {
   __resetHttpCallKnownSecrets,
+  redactEscapedSecretsInText,
   redactHeaderValue,
   redactHeaders,
   redactKnownSecretSubstrings,
@@ -333,6 +334,26 @@ describe('http redaction', () => {
     )
   })
 
+  it('finds userinfo behind more slashes than two, which the parser skips', () => {
+    registerKeys('12345')
+    expect(new URL('https:///user:12345@example.test/v1').password).toBe('12345')
+    expect(redactUrlsInText('at https:///user:12345@example.test/v1')).toBe(
+      'at https:///user:***@example.test/v1',
+    )
+  })
+
+  it('ends the authority at a backslash, as the parser does, and takes one for part of a key', () => {
+    registerKeys('12345', 'k\\1')
+    const ended = String.raw`GET https://user:12345@a.test\path@b.test/v1`
+    expect(redactSecretsInText(ended)).toBe(String.raw`GET https://user:***@a.test\path@b.test/v1`)
+    expect(redactEscapedSecretsInText(ended)).toBe(
+      String.raw`GET https://user:***@a.test\path@b.test/v1`,
+    )
+    expect(redactSecretsInText(String.raw`GET https://user:k\1@b.test/v1`)).toBe(
+      'GET https://user:***@b.test/v1',
+    )
+  })
+
   it('ends userinfo at the last @ of the authority and splits it at the first colon', () => {
     registerKeys('k@1', 'k:2')
     expect(redactUrlsInText('https://user:k@1@example.test:99999/v1')).toBe(
@@ -413,10 +434,10 @@ describe('http redaction', () => {
     )
   })
 
-  it('matches an uppercase URL scheme (redactUrl normalizes it to lowercase on rewrite)', () => {
+  it('matches an uppercase URL scheme, left as written', () => {
     registerKeys('sk-test-abc')
     expect(redactUrlsInText('at HTTPS://a.test/v1?api_key=sk-test-abc')).toBe(
-      'at https://a.test/v1?api_key=***',
+      'at HTTPS://a.test/v1?api_key=***',
     )
   })
 
@@ -470,6 +491,62 @@ describe('http redaction', () => {
     expect(redactKnownSecretSubstrings(`Bearer ${longSecret}`)).toBe('Bearer ***')
   })
 
+  it.each([
+    ['a slash', 'sk-made/up', String.raw`key sk-made\/up refused`],
+    [
+      'a quote, three levels deep',
+      'pass "word"',
+      String.raw`key pass \\\\\\\"word\\\\\\\" refused`,
+    ],
+    ['a backslash, two levels deep', 'DOMAIN\\nick', String.raw`key DOMAIN\\\\nick refused`],
+    ['a tab', 'private\ttoken', String.raw`key private\ttoken refused`],
+    [
+      'a code unit, in either letter case',
+      'sk+\u{1F511}k',
+      String.raw`key sk\u002B\uD83D\udd11k refused`,
+    ],
+  ])('finds a secret under the JSON escapes of %s, where asked to', (_name, secret, text) => {
+    registerKeys(secret)
+    expect(redactEscapedSecretsInText(text)).toBe('key *** refused')
+    expect(redactSecretsInText(text)).toBe(text)
+  })
+
+  // Under six characters only the URL pass hides a key, and it splits the URL as written.
+  it.each([
+    [
+      'its slashes',
+      String.raw`GET https:\/\/a.test\/v1?x=1&key=12345 refused`,
+      String.raw`GET https:\/\/a.test\/v1?x=1&key=*** refused`,
+    ],
+    [
+      'the separator of its parameters',
+      String.raw`GET https://a.test/v1?x=1\u0026key=12345 refused`,
+      String.raw`GET https://a.test/v1?x=1\u0026key=*** refused`,
+    ],
+    [
+      'its slashes, in JSON inside JSON up to the quote',
+      String.raw`{\"url\":\"https:\\/\\/user:12345@a.test\\/v1\"}`,
+      String.raw`{\"url\":\"https:\\/\\/user:***@a.test\\/v1\"}`,
+    ],
+    [
+      'nothing but the quote that closes it',
+      String.raw`{\"url\":\"https://a.test/v1?key=12345\"}`,
+      String.raw`{\"url\":\"https://a.test/v1?key=***\"}`,
+    ],
+  ])(
+    'finds a short key in a URL with JSON escapes for %s, where asked to',
+    (_name, text, hidden) => {
+      registerKeys('12345')
+      expect(redactEscapedSecretsInText(text)).toBe(hidden)
+    },
+  )
+
+  it('leaves a URL with JSON escapes as written when it holds no key', () => {
+    registerKeys('12345')
+    const text = String.raw`see https:\/\/a.test\/v1?x=1\u0026page=123456 for more`
+    expect(redactEscapedSecretsInText(text)).toBe(text)
+  })
+
   it('does not hang on a huge trailing-punctuation run (bounded scan, not a full backtracking search)', () => {
     const text = `https://a.test/v1?x=${':'.repeat(200000)}X`
     const start = Date.now()
@@ -485,6 +562,38 @@ describe('http redaction', () => {
     expect(redactKnownSecretSubstrings(`headers: {"authorization":"${REALISTIC_SECRET}"}`)).toBe(
       'headers: {"authorization":"***"}',
     )
+  })
+
+  it('hides the whole of a key that holds a separator and begins with another', () => {
+    registerKeys('short1', 'short1&scope=private-long-key')
+    const plain = 'GET https://a.test/?key=short1&scope=private-long-key refused'
+    expect(redactSecretsInText(plain)).toBe('GET https://a.test/?key=*** refused')
+    const escaped = String.raw`GET https:\/\/a.test\/?key=short1\u0026scope=private-long-key refused`
+    expect(redactEscapedSecretsInText(escaped)).toBe(
+      String.raw`GET https:\/\/a.test\/?key=*** refused`,
+    )
+  })
+
+  it('hides a short key in a URL whose start is a registered value', () => {
+    registerProviderSecrets({ apiKey: '12345', customHeaders: { origin: 'https://example.test' } })
+    const plain = 'GET https://example.test/v1?key=12345 refused'
+    expect(redactSecretsInText(plain)).toBe('GET ***/v1?key=*** refused')
+    expect(redactEscapedSecretsInText(plain)).toBe('GET ***/v1?key=*** refused')
+    expect(redactStoredUrl('https://example.test/v1?key=12345')).toBe('***/v1?key=***')
+  })
+
+  it('hides the whole of two keys that overlap', () => {
+    registerKeys('first-half', 'half-second')
+    expect(redactSecretsInText('at first-half-second, first-half')).toBe('at ***, ***')
+  })
+
+  it('finds a percent-encoded key whose percent sign is a JSON escape, where asked to', () => {
+    registerKeys('12345', 'private/token')
+    const text = String.raw`GET https:\/\/a.test\/?key=12345&note=x-private\u00252Ftoken refused`
+    expect(redactEscapedSecretsInText(text)).toBe(
+      String.raw`GET https:\/\/a.test\/?key=***&note=x-*** refused`,
+    )
+    expect(redactEscapedSecretsInText(String.raw`no private\u00252ftoken here`)).toBe('no *** here')
   })
 
   it('redactSecretsInText composes the URL pass and the substring pass', () => {
@@ -532,10 +641,28 @@ describe('redactStoredUrl', () => {
     expect(redactStoredUrl(url)).toBe(stored)
   })
 
+  it('hides a key a newline splits, as the parser joins it', () => {
+    registerKeys(REALISTIC_SECRET)
+    const split = `${REALISTIC_SECRET.slice(0, 8)}\n${REALISTIC_SECRET.slice(8)}`
+    expect(redactStoredUrl(`https://gw.test/v1?key=${split}&n=1`)).toBe(
+      'https://gw.test/v1?key=***&n=1',
+    )
+  })
+
   it('hides a key under six characters only as a whole query value or userinfo part', () => {
     registerKeys('12345')
     expect(redactStoredUrl('https://12345@a.test/12345/v1?key=12345&n=x12345')).toBe(
       'https://***@a.test/12345/v1?key=***&n=x12345',
+    )
+  })
+
+  it.each([
+    ['parses', 'https://a.test'],
+    ['fails to parse', 'https://a.test:99999'],
+  ])('hides the whole of a key that begins with another in a URL that %s', (_name, origin) => {
+    registerKeys('short1', 'short1&scope=private-long-key')
+    expect(redactStoredUrl(`${origin}/?key=short1&scope=private-long-key&n=1`)).toBe(
+      `${origin}/?key=***&n=1`,
     )
   })
 
@@ -553,6 +680,11 @@ describe('redactStoredUrl', () => {
   it('hides a key through the host beside another key that is part of it', () => {
     registerKeys('gateway', 'way/defghi0123')
     expect(redactStoredUrl('https://gateway/defghi0123/v1')).toBe('https://gate***/v1')
+  })
+
+  it('hides a key that is the whole host of a URL that fails to parse', () => {
+    registerKeys('ollama')
+    expect(redactStoredUrl('https://ollama:99999/v1')).toBe('https://***:99999/v1')
   })
 
   // Its first slash ends the authority, so what stands for a host there is the key's own start.
@@ -862,5 +994,58 @@ describe('registerProviderSecrets', () => {
 
     expect(redactHeaderValue('sk-before-reset-1')).toBe('sk-before-reset-1')
     expect(redactHeaders({ 'x-proxy-auth': 'abc' })).toEqual({ 'x-proxy-auth': 'abc' })
+  })
+})
+
+describe('a URL the parser reads', () => {
+  const KEYS = ['12345', 'k/1', 'k\\1', 'k@1', 'k:2', 'a+b', 'short1', 'short1&scope=private-key']
+  const PARTS = [
+    ...KEYS,
+    ...KEYS.map(encodeURIComponent),
+    'user',
+    'x',
+    '@',
+    ':',
+    '\\',
+    '%2',
+    'é',
+    '',
+  ]
+
+  function decoded(part: string): string {
+    try {
+      return decodeURIComponent(part)
+    } catch {
+      return part
+    }
+  }
+
+  /** The keys that are its user, its password or a query value. */
+  function keysHeld(url: string): string[] {
+    if (!URL.canParse(url)) return []
+    const { username, password, searchParams } = new URL(url)
+    const values = [decoded(username), decoded(password), ...searchParams.values()]
+    return values.filter((value) => KEYS.includes(value))
+  }
+
+  it('holds no key it held, in any of 3000 random ones', () => {
+    registerKeys(...KEYS)
+    let seed = 1
+    const part = () => {
+      seed = (seed * 48271) % 2147483647
+      return PARTS[seed % PARTS.length]
+    }
+    let held = 0
+    for (let n = 0; n < 3000; n++) {
+      const user = `${part()}${part()}:${part()}${part()}@`
+      const url = `https://${part()}${user}a.test${part()}/v1?a=${part()}${part()}&b=${part()}&c=x`
+      const keys = keysHeld(url)
+      if (keys.length > 0) held += 1
+      for (const redact of [redactSecretsInText, redactEscapedSecretsInText, redactStoredUrl]) {
+        const left = keysHeld(redact(url)).filter((key) => keys.includes(key))
+        expect(left, `${redact.name} of ${url}`).toEqual([])
+      }
+    }
+    expect(held).toBeGreaterThan(1000)
   })
 })

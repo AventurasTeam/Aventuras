@@ -126,8 +126,8 @@ an error-severity axis only if that cell reads wrong in practice.
 
 Returning `null` when both inputs are absent matches
 [`principles.md → Universal in-story chrome`](../principles.md#universal-in-story-chrome)'s
-"hides when idle." Parent chrome reserves no space; adjacent chrome
-shifts into the gap on transitions.
+"hides when idle." Parent chrome reserves no space but the slot's own 8 px gap;
+adjacent chrome shifts into the rest on transitions.
 
 ## Copy mapping
 

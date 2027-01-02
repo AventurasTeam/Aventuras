@@ -184,6 +184,9 @@ export type BlockingKind =
   | 'suggestion-refresh'
   | 'translation-retry'
 
+/** Every kind with a pipeline, for the tables that must name each (RunState.kind is a string). */
+export type PipelineKind = Exclude<BlockingKind, 'translation-retry'>
+
 export type ConcurrencyPolicy = {
   blockedBy?: readonly BlockingKind[]
   yieldsTo?: readonly string[]

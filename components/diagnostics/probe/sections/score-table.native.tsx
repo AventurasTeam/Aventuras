@@ -114,7 +114,6 @@ function NameCell({
   )
   return (
     <Animated.View style={[styles.name, { width, transform: [{ translateX }] }]}>
-      {/* A class on the animated view itself would be dropped. */}
       <View className="flex-1 border-r border-border bg-bg-base">{children}</View>
     </Animated.View>
   )

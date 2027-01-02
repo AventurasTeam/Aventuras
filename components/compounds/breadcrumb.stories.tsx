@@ -2,6 +2,7 @@ import type { Decorator, Meta, StoryObj } from '@storybook/react-native-web-vite
 import { View } from 'react-native'
 import { expect, fn, screen, userEvent, waitFor } from 'storybook/test'
 
+import { GenerationStatusPill } from '@/components/compounds/generation-status-pill'
 import { ScreenShell } from '@/components/shells/screen-shell'
 import { TextClassContext } from '@/components/ui/text'
 
@@ -118,7 +119,7 @@ export const CurrentSegmentNeverLink: Story = {
   },
 }
 
-/** Only the story title shrinks; middle segment stays at natural width. */
+/** The story title shrinks before the current segment does. */
 export const LongTitle: Story = {
   args: {
     segments: [
@@ -181,7 +182,7 @@ export const LongTitleLongCurrent: Story = {
   },
 }
 
-/** Three segments: only the first (story title) shrinks; World stays at natural width. Includes a non-link middle parent. */
+/** Three segments: while the story title has room to give, World stays whole. Its middle parent is no link. */
 export const ThreeSegmentsLongFirst: Story = {
   args: {
     segments: [
@@ -319,6 +320,71 @@ export const InShellTopBar: Story = {
     expect(storyTitle.scrollWidth, 'story title truncates').toBeGreaterThan(storyTitle.clientWidth)
     const world = screen.getByText('World')
     expect(world.scrollWidth, 'World stays whole').toBeLessThanOrEqual(world.clientWidth)
+  },
+}
+
+const openTab = (width: number) => (
+  <View testID="shell-frame" style={{ width }}>
+    <ScreenShell
+      variant="in-story"
+      title={
+        <Breadcrumb
+          testID="shell-title"
+          segments={[
+            { key: 'story', label: LONG_STORY_TITLE, onPress: fn() },
+            { key: 'surface', label: 'Story Settings', onPress: fn() },
+            { key: 'tab', label: 'About' },
+          ]}
+        />
+      }
+      statusSlot={
+        <GenerationStatusPill
+          error={{ code: 'memory-incomplete', pendingRows: 27 }}
+          onErrorTap={fn()}
+        />
+      }
+      onBack={fn()}
+      onOpenActions={fn()}
+    >
+      <View />
+    </ScreenShell>
+  </View>
+)
+
+const cut = (text: HTMLElement) => text.scrollWidth > text.clientWidth
+
+/**
+ * Story Settings with a tab open and the memory error up: the trail gives way head-first and ends
+ * before the pill, which stays whole.
+ */
+export const OpenTabBesideThePill: Story = {
+  args: { segments: [] },
+  globals: { viewport: { value: 'phone360' } },
+  render: () => openTab(360),
+  play: async () => {
+    const pill = await screen.findByRole('button', { name: /Memory incomplete/ })
+    await waitFor(() => {
+      const trail = screen.getByText('About').getBoundingClientRect()
+      expect(trail.right, 'the trail ends before the pill').toBeLessThanOrEqual(
+        pill.getBoundingClientRect().left,
+      )
+    })
+    expect(cut(screen.getByText('About')), 'the tab stays whole').toBe(false)
+    expect(cut(screen.getByText('Story Settings')), 'then the middle gives way').toBe(true)
+    expect(screen.getByText(LONG_STORY_TITLE).clientWidth, 'the title went first').toBeLessThan(12)
+  },
+}
+
+/** With more room only the story title is cut. */
+export const OpenTabCutsTheTitleFirst: Story = {
+  args: { segments: [] },
+  globals: { viewport: { value: 'phone360' } },
+  render: () => openTab(460),
+  play: async () => {
+    await screen.findByRole('button', { name: /Memory incomplete/ })
+    await waitFor(() => expect(cut(screen.getByText(LONG_STORY_TITLE))).toBe(true))
+    expect(cut(screen.getByText('Story Settings')), 'the middle stays whole').toBe(false)
+    expect(cut(screen.getByText('About')), 'the tab stays whole').toBe(false)
   },
 }
 

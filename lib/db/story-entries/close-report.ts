@@ -142,7 +142,7 @@ const storedReportSchema = z.object({
       reason: z.enum(['budget', 'window', 'cut-off']),
     }),
   ),
-  /** A step was sent and no task called a tool; true too where no task slot was filled. */
+  /** A reply came back whole and no task called a tool; true too where no task slot was filled. */
   noToolCalls: z.boolean(),
   /** A re-run's: the first log position its own writes take, where the review reads from. */
   firstLogPosition: z.number().int().optional(),

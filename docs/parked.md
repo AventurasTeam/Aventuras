@@ -1588,7 +1588,7 @@ docs say models from Claude 4.5 accept such a request and stop at the
 window (`model_context_window_exceeded`, read as a `length` cut-off),
 so only earlier models reject it. Gemini's OpenAI-compatible endpoint may wrap its
 error body in an array, which still matches by keyword but quotes the
-whole JSON as the provider's message. An overflow sent inside the
+JSON as the provider's message. An overflow sent inside the
 stream after an HTTP 200 isn't recognized past the first chunk, where
 `@ai-sdk/anthropic` rethrows an error as an `APICallError`:
 `@ai-sdk/openai-compatible` hands over the chunk's error object, which
@@ -2852,13 +2852,6 @@ story's own language, so both phases translate from and to
   entry's `content_tokens`.
 - A retry's run summary needs its own shape: it covers many targets, and
   the table names them by `target_kind`.
-- The reader and the other in-story screens pick the run their status
-  pill names by two rules, `pillRunOf` (`components/reader/send-run.ts`)
-  and `pillRun` (`components/story-settings/generation-run.ts`). They
-  agree on a summary regeneration only because the reader's fallback,
-  `selectBannerRun`, names its kind. Nothing names
-  `translation-retry`, so a retry would get a Cancel on World and Plot
-  and none in the reader: they need one branch-scoped pick.
 
 Smaller pieces that wait with it:
 
@@ -4488,7 +4481,9 @@ locale.
 The per-row `.avts` import schemas (`lib/avts`) route only their own
 issue messages through `t()`; Zod's built-in ones ("Invalid input:
 expected string, received number") reach the import dialog's issue list
-in English. When a second locale ships, switch Zod's locale with the app
+in English, as they do the detail of a reply that missed its schema
+(`issuesText` in `lib/ai/reply-fault.ts`, which also cuts that English
+prefix). When a second locale ships, switch Zod's locale with the app
 language in `lib/i18n` (`z.config(z.locales.<lang>())`) rather than
 schema by schema. Only `locales/en` ships today.
 
@@ -4697,12 +4692,17 @@ Steps: fork a branch, return to the hub and pick another branch before
 the list has updated. Read, not run. **Revisit signal:** a fork missing
 from the hub's picker. Routed from triage 2026-12-29.
 
-#### The Delta log filter's placeholder is cut at large font scale
+#### A native `Textarea` counts its rows in 20 px lines
 
-At a system font scale of 1.8 the filter field's placeholder loses its
-top on Android. Seen once, in passing, on the emulator: Diagnostics Hub,
-Delta log tab. **Revisit signal:** seen again, or a pass over large
-text. Routed from triage 2026-12-29.
+`computeTextareaEnvelope` (`components/ui/textarea-envelope.ts`) takes a
+line for 20 px, while Android draws 17.5 dp times the font scale: a field
+with `maxRows={10}` shows about 11 lines at scale 1.0 and under 6 at 2.0,
+then scrolls. Nothing is cut. Read and worked out, not measured. A cure
+multiplies by the font scale and has to know the reader's edit field, whose
+font is its own
+([forms.md → Auto-grow across platforms](./ui/patterns/forms.md#auto-grow-across-platforms)).
+**Revisit signal:** a pass over large text, or a tester who finds a long
+field too low.
 
 ### Code structure (parked)
 

@@ -6,6 +6,7 @@ import {
   CHAPTER_SUMMARY_REGEN_KIND,
   chapterSummaryRegenInputs,
   CLOSE_PHASE,
+  type PipelineKind,
 } from '@/lib/pipeline'
 import {
   awaitRunTerminal,
@@ -85,14 +86,22 @@ function summaryRegenLabel(run: RunState, chapter: StoreChapter | undefined): st
     : t('chrome.memoryBanner.regeneratingPart', { number, part, total })
 }
 
-function bannerLabel(run: RunState, regenChapter: StoreChapter | undefined): string | null {
-  if (run.kind === PERIODIC_CLASSIFIER_KIND)
-    return run.beforeTurn
+/** The kinds `selectBannerRun` gives the banner. */
+type BannerKind = Exclude<PipelineKind, 'per-turn' | 'suggestion-refresh'>
+
+type BannerLabel = (run: RunState, regenChapter: StoreChapter | undefined) => string | null
+
+const BANNER_LABEL: Record<string, BannerLabel | undefined> = {
+  [PERIODIC_CLASSIFIER_KIND]: (run) =>
+    run.beforeTurn
       ? t('chrome.memoryBanner.updatingBeforeTurn')
-      : t('chrome.memoryBanner.updating')
-  if (run.kind === CHAPTER_CLOSE_KIND) return closeBannerLabel(run)
-  if (run.kind === CHAPTER_SUMMARY_REGEN_KIND) return summaryRegenLabel(run, regenChapter)
-  return null
+      : t('chrome.memoryBanner.updating'),
+  [CHAPTER_CLOSE_KIND]: closeBannerLabel,
+  [CHAPTER_SUMMARY_REGEN_KIND]: summaryRegenLabel,
+} satisfies Record<BannerKind, BannerLabel>
+
+function bannerLabel(run: RunState, regenChapter: StoreChapter | undefined): string | null {
+  return BANNER_LABEL[run.kind]?.(run, regenChapter) ?? null
 }
 
 function closedLabel(

@@ -19,26 +19,6 @@ slice-planning gate forces its resolution before that slice is planned.
 
 ## Inbox
 
-- **Nothing is exhaustive over run kinds.** Give the pipeline a new kind:
-  everything compiles, and five places do the wrong thing. The reader's
-  pill reads as generating narrative (`PILL_PHASE_BY_RUN_KIND` in
-  `components/reader/generation-phase.ts`), or for a kind that isn't
-  interruptible doesn't show at all, its Cancel included (`pillRunOf` falls
-  back on `selectBannerRun`); Story Settings' always reads as generating
-  narrative (`storySettingsGenerationPhase` in
-  `components/story-settings/generation-run.ts`); a disabled control's
-  tooltip names no run (`generationGateReason`, the same file); the banner
-  stays hidden (`bannerLabel` in
-  `components/compounds/use-memory-run-banner.ts`, and for a kind that
-  isn't interruptible `selectBannerRun` before it); and a start it refuses
-  reads as one that failed (`RUN_BLOCKERS` in
-  `components/reader/system-entry-actions.tsx`). `RunState.kind` is
-  `string`, and `RUN_BLOCKERS` is a plain set. Found at Slice 7c.7's review
-  (2027-01-01). **Settled by** a closed kind type on `RunState`, or for the
-  pill's map alone
-  `satisfies Record<Exclude<BlockingKind, 'per-turn' | 'suggestion-refresh' | 'translation-retry'>, GenerationPhase>`,
-  which was tried: it compiles, and goes red for a missing kind.
-
 - **The open threads in a close's prompt change order after a restart.**
   Create thread Zeta, then Alpha, close a chapter, restart the app and
   regenerate the chapter's summary: the prompt can list Alpha first. Only
@@ -80,46 +60,6 @@ slice-planning gate forces its resolution before that slice is planned.
   the screen's story and finds none (`useStoryGenerationGate`). Seen in the
   app at Slice 7c.7's review (2027-01-01). **Settled by** the banner naming
   the story when it isn't the screen's, and the gate naming the run.
-
-- **The leave dialog outlives the run it asks about.** Leave the story
-  during a run, and let the run end while the dialog is up: it still says
-  "Leaving will cancel the in-flight generation and revert any changes",
-  beside the toast that the run is done, and `Cancel & leave` reverts
-  nothing. `useStoryLeaveGuard` (`hooks/use-story-leave-guard.ts`) holds
-  the leave until it is answered and doesn't look at the run again. Seen at
-  Slice 7c.7's review with a summary regeneration (2027-01-01); the dialog
-  is older. **Settled by** re-reading whether a run is in flight while the
-  dialog is up.
-
-- **A reply that misses its schema gives a reason nobody can read.** Have
-  the model answer a structured call with prose, or without a required
-  field, until the retries run out: the failure's detail is the
-  `ZodError`'s message, pretty-printed JSON that opens with `[`
-  (`callWithRetry` in `lib/ai/transport/call-with-retry.ts`). Two toasts
-  leave their reason out for it, a summary regeneration's and a close
-  re-run's, since `components/chapters/failure-reason.ts` shows no line
-  without a letter or digit; a filtered reply that is whole but misses the
-  schema still ends in `content filter stopped the reply: [`. The whole
-  detail is in the log (`pipeline.phase_failed`) and the Diagnostics Hub,
-  with diagnostics on. The fixture `title: Invalid string` in
-  `lib/pipeline/definitions/chapter-close-metadata-call.test.ts` is a
-  shape the parser never gives. Found at Slice 7c.7's reviews (2027-01-01).
-  **Settled by** wording the issues where the detail is made, such as
-  `summary: expected a string`, for every structured call.
-
-- **A provider's error opens with an SDK class name, and a plain-text body
-  is lost.** Let a provider answer 400 with a JSON error: a summary
-  regeneration's toast reads `(APICallError: upstream connect error: …)`.
-  With a plain-text body it reads `(APICallError: Bad Request)`, and the
-  provider's own text shows only in the Hub's call log, with diagnostics
-  on. A timeout reads `(lore-mgmt: timeout after 300000ms)`, the agent's
-  id and milliseconds. `labelOf`
-  (`lib/ai/transport/classify-provider-error.ts`) puts the error's name
-  before the SDK's message, which for a body it can't parse is the status
-  text; `providerMessage` beside it does read the body. Seen on desktop
-  with the mock at Slice 7c.7's smoke (2027-01-01). **Settled by** the
-  provider's message alone, the body's text included, and a timeout in
-  words.
 
 - **A new toast lands under the older ones.** On the Chapter Timeline edit
   a closed chapter's title, then press `Regenerate summary`, `Save` and
@@ -164,14 +104,6 @@ slice-planning gate forces its resolution before that slice is planned.
   under a summary regeneration at Slice 7c.7's smoke, the rest in the code
   (2027-01-01). **Settled by** passing them the reason the others take.
 
-- **The Chapter Timeline's phone text describes confirms it doesn't have.**
-  [`chapter-timeline.md → Mobile expression`](../ui/screens/chapter-timeline/chapter-timeline.md#mobile-expression)
-  says that the actions that confirm keep their confirmation inside the
-  `⋯` Sheet. The app closes the Sheet and opens a centred dialog, as
-  [`alert-dialog.md → Modal-on-every-tier`](../ui/patterns/alert-dialog.md#modal-on-every-tier)
-  says. Found at Slice 7c.7's smoke (2027-01-01). **Settled by** correcting
-  that sentence.
-
 - **Ending a run from a banner or a pill is written out three times:**
   interrupt what is `interruptible`, else wait for the run's end with a
   cancel. It is in `components/compounds/use-memory-run-banner.ts`,
@@ -187,14 +119,6 @@ slice-planning gate forces its resolution before that slice is planned.
   Slice 7c.7's reviews (2027-01-01). **Settled by** a case for each that
   passes changed callbacks through a rerender, as
   `use-chapter-regenerate-confirm.test.tsx` has one.
-
-- **No test holds the progress setters' lint in two places.** The lint
-  keeps `setCloseProgress` and `setMetadataProgress` out of
-  `lib/embedder-swap/` and the settings-save files, but dropping
-  `CLOSE_PROGRESS_MUTATORS` from either block of `eslint.config.js` leaves
-  `generation-mutators-lint.test.ts` green. Found at Slice 7c.7's task
-  reviews (2027-01-01). **Settled by** a case
-  for each, and a name for the list that isn't a close's alone.
 
 - **The embedding upgrade prompt's `Upgrade` stacks two dialogs over an
   unsaved Story Settings tab.** Steps, with an installed app default
@@ -236,20 +160,6 @@ info`; edit the title before the "newer model" prompt comes up; press
   (2027-01-01). **Settled by** the core waiting for the sections to publish
   again, as after a good save, on a surface whose save hands over what it
   wrote.
-- **On a phone the status pill covers the end of the breadcrumb.** With a
-  Story Settings tab open at 360 and 400 px, `Memory incomplete` lies over
-  the tab's name (`Abou`, `Advan`) and the story's title shrinks to
-  nothing. `components/compounds/breadcrumb.tsx` gives every segment but
-  the first `shrink-0`. Seen on the emulator and in a narrow desktop
-  window (2027-01-01); 7c.1 didn't change the top bar. Canon has the pill
-  give way on a phone: a label the bar has no room for "ends in an
-  ellipsis"
-  ([`generation-status-pill.md → Tier-aware render`](../ui/patterns/generation-status-pill.md#tier-aware-render)).
-  Canon covers a cut title too: a sub-screen breadcrumb truncates head-first,
-  and a cut current segment gets tap-to-reveal
-  ([`navigation.md → Title truncation on phone`](../ui/foundations/mobile/navigation.md#title-truncation-on-phone)).
-  **Settled by** whichever of the two is wrong, the pill's width or the
-  breadcrumb's.
 - **The draft-only comparison of a Models row isn't pinned.**
   `ROW_RULES.same` (`components/story-settings/models-panel.tsx`) compares
   an edit's draft and leaves its baseline out. Comparing the whole row
@@ -334,15 +244,6 @@ info`; edit the title before the "newer model" prompt comes up; press
   create a session; the core's own tests still run without them. Left as
   options because 7c.1 ruled out core changes. **Settled by** making both
   the core's one behaviour.
-- **A local embed that never settles keeps its model in use.**
-  `withLocalModelHold` (`lib/embedder/local/removal-mark.ts`) holds a
-  model until the call itself settles, even when its caller has stopped
-  waiting, so after a hung embed `Remove…` is refused for that model until
-  the app restarts. Read in the code, not seen: no such hang is known.
-  Found at Slice 7c.6's final review (2027-01-01); the slice bounds the
-  wait and leaves the hold as it was. **Settled by** a hold that a stuck
-  call can't keep, or by accepting it.
-
 - **A suggestion category's row doesn't fit a narrow desktop window.** At
   390 px on web the label field is squeezed to 26 px, and the colour
   swatches run past the card's right edge, under the delete icon.
@@ -355,30 +256,6 @@ info`; edit the title before the "newer model" prompt comes up; press
   too.
   Seen in Storybook at Slice 7c.9's planning (2027-01-01). **Settled by**
   choosing the row by the container's width.
-
-- **A close whose steps were all cut off can still say the model may not
-  support tool calling.** A step whose reply is cut off or filtered twice
-  ends `stopped` with no calls, and `runCloseTask`
-  (`lib/pipeline/definitions/close-agent/run-task.ts`) returns there,
-  before `noteToolCall`, having counted the step as sent. When every step
-  of a close ends so, its Review shows the no-tool note beside
-  `Stopped early`, and can blame a model that did call a tool in the cut
-  reply. Found at Slice 7c.9 (2027-01-02), and run at its final review: a
-  close at a cap of 0 with one lore row and a cut-off step recorded
-  `stopped: [cut-off]` with `noToolCalls: true`. **Settled by** the note
-  needing a reply that came back whole, with
-  [chapter-close.md → Tool calling](../memory/chapter-close.md#tool-calling)
-  saying so.
-
-- **The no-tool note can say a close wrote only the chapter when it wrote
-  more.** `review.noToolCalls` (`locales/en/chapters.json`) reads "this
-  close wrote only the chapter itself". A code step writes outside any
-  task: `normalizeStackablesStep`
-  (`lib/pipeline/definitions/close-agent/close-stackables.ts`) folds
-  characters' stackables before the first task. When it changed a row and
-  the model then answered every step in plain text, the note still shows.
-  Read in the code, not run. Found at Slice 7c.9 (2027-01-02). **Settled
-  by** a note that claims only what the tasks did.
 
 - **Small things beside Slice 7c.9's code.** `suggestionCount` in
   `lib/db/stories/story-config-schema.ts` has no `.int()`, so 2.5 parses.
@@ -430,17 +307,6 @@ info`; edit the title before the "newer model" prompt comes up; press
   `returnFocusTo` naming the editor's `+ Add category`, which
   `SuggestionCategoriesEditor` would hand out.
 
-- **On Android the keyboard covers the wizard's last step.** Open step 5 on
-  a phone and tap `Description`: the keyboard covers the field, and dragging
-  the step doesn't bring it up, nor the `Open Memory settings` button of a
-  failed Finish below it, until the keyboard is closed.
-  [`wizard.md → Mobile expression`](../ui/screens/wizard/wizard.md#mobile-expression)
-  says the step reflows above the keyboard. Seen once on a slot's emulator
-  (a dev client built 2026-12-17) at Slice 7c.9's review (2027-01-02); the
-  cause wasn't looked into, and the wizard's layout isn't this slice's.
-  **Settled by** a look on a phone with a current build, then a fix or a
-  corrected canon line.
-
 - **Slice 7c.9 left three pieces written twice.** `planPatch`
   (`lib/actions/settings/story-defaults.ts`) repeats the patch rules of
   `checkedPatch` and `withPatch` (`element-patch.ts`, beside it). The two
@@ -455,34 +321,6 @@ info`; edit the title before the "newer model" prompt comes up; press
   `HeadroomWarning` (`components/story-settings/memory-headroom.tsx`).
   Found at Slice 7c.9 (2027-01-02). **Settled by** one patch check, a
   confirm both panels share, and an exported `HeadroomWarning`.
-
-- **A lesson says a class on `Animated.View` does nothing; a phone draws
-  one.** [`nativewind-classname-on-animated-view.md`](./lessons-learned/nativewind-classname-on-animated-view.md)
-  has NativeWind drop `className` on any Reanimated view, on web and
-  native. `PhoneList` in
-  `components/compounds/suggestion-categories-editor.tsx` puts its box's
-  border and corners on an `Animated.View`; the slot's emulator draws
-  them, and they go once the classes do (Slice 7c.9, 2027-01-02). Canon
-  repeats the lesson
-  ([`accordion.md → Card vs strip`](../ui/patterns/accordion.md#card-vs-strip--composition)),
-  and so do comments in `components/ui/accordion.tsx`,
-  `components/ui/keyboard-inset-column.native.tsx`,
-  `components/reader/rail/rail-column.tsx`,
-  `components/diagnostics/pulse-dot.native.tsx` and
-  `components/diagnostics/delta-log/focus-tint.native.tsx` with its test.
-  `components/diagnostics/probe/sections/score-table.native.tsx` says the
-  same of React Native's own `Animated`.
-  Why it works there wasn't looked into. **Settled by** finding that out
-  and correcting the lesson and each of those places.
-
-- **The review window's phone story can miss the touch floor by a rounding
-  step.** `Phone390Sheet`
-  (`components/chapters/review-window.stories.tsx`) measures its links'
-  heights before it waits for the Sheet to settle. While the Sheet slides
-  in, a link can sit past 1,024 px at a fractional position, where a
-  32-bit float steps by 1/8192, and its height reads 43.99988, not 44.
-  Failed once in CI at Slice 7c.9's review (2027-01-02); it passed in
-  every local run. **Settled by** measuring after `settledTop`.
 
 - **A settings landing can scroll after the user has moved on.** Two
   causes, neither seen in use. (1) On native `PaneScroller`'s
@@ -592,18 +430,6 @@ info`; edit the title before the "newer model" prompt comes up; press
   task reviews (2027-01-01). **Settled by** a `b1` roster with a row in
   it, and a user half with history.
 
-- **An Android build writes into pnpm's shared store.**
-  `@react-native-community/slider` 5.1.2 ships files under
-  `android/build/generated/`. Gradle's codegen overwrites them in place,
-  and they are hard links into the store, so every other worktree's copy
-  changes with them, and the next `pnpm install --offline` anywhere fails
-  with `ERR_PNPM_NO_OFFLINE_TARBALL`. A plain
-  `pnpm install --frozen-lockfile` fetches the package again, which mends
-  the store. Seen at Slice 7c.8's emulator check (2027-01-01). **Settled
-  by** a line in `dev-environment.md`, or by copying instead of linking:
-  for this package alone with the pnpmfile hook `importPackage`, since
-  `packageImportMethod` covers the whole install.
-
 - **The structural floor is composed twice.** `readStructuralFloor`
   (`lib/retrieval/floor-read.ts`) repeats about ten lines of
   `runRetrieval`'s (`lib/retrieval/run.ts`), and `floor-read.test.ts`
@@ -614,14 +440,6 @@ info`; edit the title before the "newer model" prompt comes up; press
   also each group awareness rows by happening and build the name map.
   **Settled by** sharing the three.
 
-- **At a large font scale a field's own text is cut on Android.** At 2.0
-  on the emulator, every number field on Story Settings · Memory shows
-  the lower half of its value; at 1.3 it is whole. The control's height
-  is fixed (`h-control-*`, `components/ui/input.tsx`). Parked as
-  [The Delta log filter's placeholder is cut at large font scale](../parked.md#the-delta-log-filters-placeholder-is-cut-at-large-font-scale)
-  with "seen again" as its signal, so that has come, and for every
-  `Input`, not one placeholder. Seen at Slice 7c.8's review
-  (2027-01-01). **Settled by** a height that grows with the text.
 - **The include check counts an include inside `{% comment %}` as real, so a commented-out include can stop a pack loading.**
   `extractIncludes` (`lib/prompts/validate-includes.ts`) matches include
   tags with a regex over the raw source. For

@@ -470,18 +470,18 @@ describe('runCloseRerun', () => {
     expect(logWarn).not.toHaveBeenCalled()
   })
 
-  it('toasts no reason for a reply that missed the schema', async () => {
+  it('toasts the missed fields of a reply that missed the schema', async () => {
     actions.start.mockResolvedValue({
       kind: CHAPTER_CLOSE_KIND,
       result: {
         ...RUN,
         outcome: 'failed',
-        error: { kind: 'phase-logic', detail: schemaMissDetail() },
+        error: { kind: 'phase-logic', detail: await schemaMissDetail() },
       },
     })
     await rerun()
     expect(warning).toHaveBeenCalledExactlyOnceWith(
-      "Re-run failed. Chapter 2's close is as it was.",
+      "Re-run failed (the reply doesn't fit its schema: summary: expected string, received undefined; theme: expected string, received undefined; keywords: expected array, received undefined). Chapter 2's close is as it was.",
     )
   })
 

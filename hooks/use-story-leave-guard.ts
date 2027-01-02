@@ -31,7 +31,7 @@ function storyBusy(txState: TxState, storyId: string | null, branchId: string | 
  * While the story is busy (a run on it, a pending turn on `branchId`, or a reversal), a back
  * that leaves none of the story's screens on the stack waits behind the dialog, and so does a
  * push passed through `guardLeave`. Cancel & leave cancels the story's runs, waits until it is
- * idle, then replays the leave.
+ * idle, then replays the leave. A story that goes idle first drops the leave, as Stay does.
  */
 export function useStoryLeaveGuard(
   storyId: string | null,
@@ -95,10 +95,11 @@ export function useStoryLeaveGuard(
     [storyId, branchId],
   )
 
-  // Replayed later, a leave held on a screen that lost focus would navigate unasked.
+  // Replayed later, a leave held on a screen that lost focus would navigate unasked; over a story
+  // gone idle the dialog would warn of a run that has ended.
   useEffect(() => {
-    if (!isFocused && !leaving) setPending(null)
-  }, [isFocused, leaving])
+    if ((!isFocused || !inFlight) && !leaving) setPending(null)
+  }, [isFocused, inFlight, leaving])
 
   const stay = useCallback(() => setPending(null), [])
   const confirmLeave = useCallback(() => {

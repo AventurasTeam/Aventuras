@@ -448,7 +448,8 @@ convention, and the expectation that subsystems route through
   `close_tool_action_noop` (one action's noop, with its reason and
   mark), `close_tool_call_invalid` (a malformed call or an unknown
   tool, which the SDK answered itself, with the task, part, tool and
-  the SDK's detail), `close_tool_outside_task` (debug: under `shared`
+  what was wrong, a missed schema by field path),
+  `close_tool_outside_task` (debug: under `shared`
   tools or `single` conversation, a call to a tool offered in the
   per-part list that is outside the active task's tools, with `task`,
   `part` and `tool`), `close_conversation_reset` (debug: under `single`
@@ -1349,9 +1350,11 @@ function redactHeaderValue(value: string): string {
 header whose name is a registered custom header's is stored as
 `'***'`, and any other value goes through `redactHeaderValue`, a
 response's `set-cookie` aside. The same approach extends to the stored
-URL (`redactStoredUrl`): parse it, exact-match each query parameter
-value and userinfo part, redact in place, then run the substring pass,
-which leaves a match alone only when it lies wholly inside the host. The
+URL (`redactStoredUrl`): exact-match each query parameter value and
+userinfo part, and search for a key of 6+ characters anywhere, which
+leaves a match alone only when it lies wholly inside the host. Both look
+at the URL as written and redact at once, here and in a text: one
+redacted first could hide half of what the other looks for. The
 host is spared because `ollama` is a usual local key and a usual host
 name, and a key is never a host; a key with a slash in it can start
 where the parser sees one, and is hidden. A URL the parser refuses has
@@ -1852,7 +1855,8 @@ The in-memory-only stance changes the privacy profile materially.
   in that case, but a shorter one reaches the store as-is. Also
   unprotected either way: a secret present only JSON-escaped, since
   nothing is unescaped before matching — `JSON.parse` recovers the raw
-  value from what's stored. The substring pass matches a key with any of
+  value from what's stored; a provider's error text alone is searched
+  under those escapes as well (below). The substring pass matches a key with any of
   its characters percent-encoded, in either letter case, so an encoded
   key is missed only under 6 characters, and only outside an
   `http(s)://` URL's query and userinfo. A
@@ -1886,9 +1890,13 @@ The in-memory-only stance changes the privacy profile materially.
   `describeProviderError` and `recognizeOverflow`
   (`lib/ai/transport/classify-provider-error.ts`) build that text for
   every generation and embed call, and pass it through
-  `redactSecretsInText`, with the limits above. What kind of failure it
-  was is read from the raw error. A catalog fetch and `Test` keep a
-  failure's kind and status, and none of its text.
+  `redactEscapedSecretsInText`, which finds a secret under JSON's escapes
+  too, with the other limits above. A refusal's body, or a reply in a shape the SDK doesn't
+  know, is quoted when it holds no message of its own, up to 500
+  characters: redacted before the cut, which could leave half a key.
+  What kind of failure it was is read from the raw error. A catalog
+  fetch and `Test` keep a failure's kind and status, and none of its
+  text.
 - Prompt bodies (assembled story context, entity descriptions,
   retrieval results) live in RAM only. Vaporize on app quit.
 - `probe_captures` remains the only diagnostic data that touches

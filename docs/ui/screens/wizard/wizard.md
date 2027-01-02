@@ -1284,9 +1284,9 @@ phone-tier specifics below.
   [Save / cancel / draft semantics](#save--cancel--draft-semantics))
   preserves state independently; navigate-away protection survives
   the hidden footer.
-- **Keyboard avoidance.** On Android the root's claimed resize mode
-  reflows the step body above the keyboard; iOS, which never resizes,
-  pads it with an iOS-only `KeyboardAvoidingView`
+- **Keyboard avoidance.** The step body and the footer stand in
+  `KeyboardInsetColumn`, which ends them above the keyboard: a focused
+  field scrolls into view and the whole step stays within reach
   ([platform.md → Keyboard avoidance](../../foundations/mobile/platform.md#keyboard-avoidance)).
 - **AI-assist surface** (the `✨` guidance and result surfaces per
   [AI-assist pattern](#ai-assist-pattern)) is a desktop / tablet

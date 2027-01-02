@@ -452,10 +452,11 @@ generation pipeline is in flight:
     [whose setting it is](../../../generation-pipeline.md#cut-off-replies),
     the lore management profile's or the story override's. A prompt over
     the window names its estimate and the window, or says that the
-    provider rejected it. Any other reason is the error's first line, cut
-    at 240 characters. A close re-run's failed toast words its reason the
-    same way. A config issue that shows only once the run has started
-    warns with the pre-flight's line instead.
+    provider rejected it. A timeout reads
+    `the provider didn't answer in time`. Any other reason is the error's
+    first line, cut at 240 characters. A close re-run's failed toast words
+    its reason the same way. A config issue that shows only once the run
+    has started warns with the pre-flight's line instead.
 
 ## In-progress chapter card
 
@@ -784,9 +785,11 @@ end-entry picker in-flow inside it.
   [`mobile/layout.md → Surface bindings`](../../foundations/mobile/layout.md#surface-bindings--existing-app-surfaces).
   Same pattern as the
   [World detail-head's `⋯` overflow menu](../world/world.md#detail-head-structure);
-  the actions that confirm keep their confirmation flows inside the
-  Sheet. Desktop and tablet keep every button inline (the
-  row fits naturally).
+  an action that confirms closes the Sheet and opens its confirm over it
+  as it slides out, a centered modal at every tier
+  ([`alert-dialog.md → Modal-on-every-tier`](../../patterns/alert-dialog.md#modal-on-every-tier));
+  `Review changes`, a Sheet itself, waits until the menu's has gone.
+  Desktop and tablet keep every button inline (the row fits naturally).
 - **Save bar** leaves the card on phone and sits at the surface's
   bottom edge when a card is dirty, below the card list, per
   [`patterns/save-sessions.md`](../../patterns/save-sessions.md) and

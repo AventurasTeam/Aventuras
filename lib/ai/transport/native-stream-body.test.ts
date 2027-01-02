@@ -56,7 +56,7 @@ describe('a response with no body stream (React Native fetch shape)', () => {
 
     // The envelope alone is what issue #394 surfaced; the cause names the fault.
     expect(describeProviderError(error)).toBe(
-      'APICallError: Failed to process successful response ← EmptyResponseBodyError: Empty response body',
+      'Failed to process successful response ← Empty response body',
     )
   })
 

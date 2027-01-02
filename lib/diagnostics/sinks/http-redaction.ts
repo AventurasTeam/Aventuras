@@ -137,7 +137,7 @@ export function redactUrl(url: string): string {
   }
 
   // Not from `url`: the parser drops a tab or newline that would split a key there.
-  const search = redactRawQuery(parsed.search)
+  const search = maskSpans(parsed.search, querySpans(parsed.search))
   if (search !== parsed.search) {
     parsed.search = search
     changed = true
@@ -156,39 +156,75 @@ export function redactUrl(url: string): string {
     : `${parsed.pathname}${parsed.search}${parsed.hash}`
 }
 
-// Greedy to the last `@` of the authority: a raw one in a password belongs to it.
-const USERINFO_PATTERN = /^([a-z][a-z\d+.-]*:\/\/)([^/?#]*)@/i
+type Span = readonly [start: number, end: number]
 
-function redactRawUserinfo(url: string): string {
-  return url.replace(USERINFO_PATTERN, (_match, scheme: string, userinfo: string) => {
+/** Every span hidden, those that overlap as one. Each is a span of `text` as written. */
+function maskSpans(text: string, spans: readonly Span[]): string {
+  const merged: [start: number, end: number][] = []
+  for (const [start, end] of [...spans].sort((a, b) => a[0] - b[0])) {
+    const last = merged.at(-1)
+    if (last !== undefined && start < last[1]) last[1] = Math.max(last[1], end)
+    else merged.push([start, end])
+  }
+  let result = ''
+  let from = 0
+  for (const [start, end] of merged) {
+    result += text.slice(from, start) + REDACTED
+    from = end
+  }
+  return result + text.slice(from)
+}
+
+// Greedy to the last `@` of the authority: a raw one in a password belongs to it. The parser skips
+// any slash more than the two, and ends the authority at a backslash; where it refuses the URL, a
+// backslash may belong to the password too.
+const USERINFO_PATTERNS = [
+  /^([a-z][a-z\d+.-]*:\/\/[/\\]*)([^/\\?#]+)@/i,
+  /^([a-z][a-z\d+.-]*:\/\/[/\\]*)([^/\\?#][^/?#]*)@/i,
+]
+
+function userinfoSpans(url: string): Span[] {
+  return USERINFO_PATTERNS.flatMap((pattern) => {
+    const [, scheme = '', userinfo = ''] = pattern.exec(url) ?? []
+    const start = scheme.length
+    const end = start + userinfo.length
     const colon = userinfo.indexOf(':')
-    const parts = colon === -1 ? [userinfo] : [userinfo.slice(0, colon), userinfo.slice(colon + 1)]
-    const redacted = parts.map((part) => (isSecretUserinfo(part) ? REDACTED : part))
-    return `${scheme}${redacted.join(':')}@`
+    const parts: Span[] =
+      colon === -1
+        ? [[start, end]]
+        : [
+            [start, start + colon],
+            [start + colon + 1, end],
+          ]
+    return parts.filter(([from, to]) => isSecretUserinfo(url.slice(from, to)))
   })
 }
 
-function redactRawQuerySegment(segment: string): string {
-  const valueStart = segment.indexOf('=') + 1
-  if (valueStart === 0) return segment
-  // Decoded as the form value a server reads; a malformed % sequence stays as written.
-  const value = new URLSearchParams(`v=${segment.slice(valueStart)}`).get('v') ?? ''
-  return knownSecrets.has(value) ? `${segment.slice(0, valueStart)}${REDACTED}` : segment
+// Decoded as the form value a server reads; a malformed % sequence stays as written.
+function isSecretFormValue(value: string): boolean {
+  return knownSecrets.has(new URLSearchParams(`v=${value}`).get('v') ?? '')
 }
 
-// Only a matched value changes: re-encoded, a raw key in another would escape the substring pass.
-function redactRawQuery(url: string): string {
+function querySpans(url: string): Span[] {
   const [beforeFragment] = url.split('#', 1)
   const queryStart = beforeFragment.indexOf('?') + 1
-  if (queryStart === 0) return url
+  if (queryStart === 0) return []
 
-  const query = beforeFragment.slice(queryStart).split('&').map(redactRawQuerySegment).join('&')
-  return `${url.slice(0, queryStart)}${query}${url.slice(beforeFragment.length)}`
+  const spans: Span[] = []
+  let start = queryStart
+  for (const segment of beforeFragment.slice(queryStart).split('&')) {
+    const end = start + segment.length
+    const valueStart = segment.indexOf('=') + 1
+    if (valueStart > 0 && isSecretFormValue(segment.slice(valueStart)))
+      spans.push([start + valueStart, end])
+    start = end + 1
+  }
+  return spans
 }
 
-// For a URL `new URL` refuses.
-export function redactUnparsedUrl(url: string): string {
-  return redactRawQuery(redactRawUserinfo(url))
+/** The userinfo parts and query values that are a secret, split by hand: any URL, parsed or not. */
+function urlSpans(url: string): Span[] {
+  return [...userinfoSpans(url), ...querySpans(url)]
 }
 
 const EMBEDDED_URL_PATTERN = /https?:\/\/[^\s)"'>]+/gi
@@ -200,21 +236,24 @@ const TRAILING_NOISE = /(:\d+:\d+|[,.;:\]}])+$/
 // safe; real trailing noise never nears 32.
 const MAX_TRAILING_NOISE_SCAN = 32
 
-// URL-shaped spans only, redacted through redactUrl's exact-match check — a blind
-// substring scan would false-positive on short keys (see this file's test).
-export function redactUrlsInText(text: string): string {
-  return text.replace(EMBEDDED_URL_PATTERN, (match) => {
-    const tail = match.slice(-MAX_TRAILING_NOISE_SCAN)
-    const noise = tail.match(TRAILING_NOISE)?.[0] ?? ''
-    const url = noise ? match.slice(0, -noise.length) : match
+function embeddedUrlSpans(text: string): Span[] {
+  return Array.from(text.matchAll(EMBEDDED_URL_PATTERN)).flatMap(({ 0: match, index }) => {
+    const noise = match.slice(-MAX_TRAILING_NOISE_SCAN).match(TRAILING_NOISE)?.[0] ?? ''
+    const url = match.slice(0, match.length - noise.length)
     try {
-      return redactUrl(url) + noise
+      new URL(url)
     } catch {
       // Logged: a key the split by hand misses goes unredacted under MIN_SUBSTRING_SECRET_LENGTH.
       logger.warn('provider.url_redaction_failed', { length: match.length })
-      return redactUnparsedUrl(url) + noise
     }
+    return urlSpans(url).map(([start, end]): Span => [index + start, index + end])
   })
+}
+
+// URL-shaped spans only, by an exact match of each part — a blind substring scan would
+// false-positive on short keys (see this file's test).
+export function redactUrlsInText(text: string): string {
+  return maskSpans(text, embeddedUrlSpans(text))
 }
 
 // Floor of 6: local openai-compatible servers use short conventional keys ('ollama'
@@ -222,51 +261,113 @@ export function redactUrlsInText(text: string): string {
 // text. Keys under 6 stay unprotected — see docs/observability.md, Privacy.
 const MIN_SUBSTRING_SECRET_LENGTH = 6
 
-type Span = readonly [start: number, end: number]
-
 const secretPatterns = new Map<string, RegExp>()
 
-/** Matches the secret with any of its characters percent-encoded, in either letter case. */
-function secretPattern(secret: string): RegExp {
-  const known = secretPatterns.get(secret)
+/** The number in hex, either letter case matching. */
+function hexPattern(value: number, digits: number): string {
+  return Array.from(value.toString(16).padStart(digits, '0'), (digit) =>
+    /[a-f]/.test(digit) ? `[${digit}${digit.toUpperCase()}]` : digit,
+  ).join('')
+}
+
+// Three levels of JSON inside JSON, each doubling the backslashes of the one within.
+const BACKSLASHES = String.raw`\\{1,8}`
+
+/** What follows the backslash in the short escape of a character a key or a header can hold. */
+const SHORT_ESCAPES: Readonly<Record<string, string>> = { '"': '"', '/': '/', '\t': 't' }
+
+/** JSON's escapes of the character. */
+function jsonEscapesPattern(char: string): string {
+  const units = Array.from({ length: char.length }, (_, i) => hexPattern(char.charCodeAt(i), 4))
+  const escaped = units.map((unit) => `${BACKSLASHES}u${unit}`).join('')
+  if (char === '\\') return `${escaped}|${BACKSLASHES}`
+  const short = SHORT_ESCAPES[char]
+  return short === undefined ? escaped : `${escaped}|${BACKSLASHES}${short}`
+}
+
+/**
+ * Matches the secret with any of its characters percent-encoded, in either letter case, or escaped
+ * as JSON where `jsonEscapes` says so.
+ */
+function secretPattern(secret: string, jsonEscapes: boolean): RegExp {
+  const id = `${jsonEscapes ? 'json' : 'text'}:${secret}`
+  const known = secretPatterns.get(id)
   if (known !== undefined) return known
+  const percent = jsonEscapes ? `(?:%|${jsonEscapesPattern('%')})` : '%'
   const source = Array.from(secret, (char) => {
-    const encoded = Array.from(new TextEncoder().encode(char), (byte) =>
-      Array.from(byte.toString(16).padStart(2, '0'), (digit) =>
-        /[a-f]/.test(digit) ? `[${digit}${digit.toUpperCase()}]` : digit,
-      ).join(''),
-    )
-    return `(?:${escapeRegExp(char)}|%${encoded.join('%')})`
+    const bytes = Array.from(new TextEncoder().encode(char), (byte) => hexPattern(byte, 2))
+    const forms = [bytes.map((byte) => percent + byte).join(''), escapeRegExp(char)]
+    return `(?:${[...(jsonEscapes ? [jsonEscapesPattern(char)] : []), ...forms].join('|')})`
   }).join('')
   const pattern = new RegExp(source, 'g')
-  secretPatterns.set(secret, pattern)
+  secretPatterns.set(id, pattern)
   return pattern
 }
 
-/** `keptSpan` finds the part of the text, as it stands, in which a match may stay. */
-export function redactKnownSecretSubstrings(
+type SubstringOptions = { keptSpan?: Span; jsonEscapes?: boolean }
+
+/**
+ * Where a secret of six characters or more stands, in `text` as written. A match wholly inside
+ * `keptSpan` stays. `jsonEscapes` finds a secret under JSON's escapes too.
+ */
+function substringSpans(
   text: string,
-  keptSpan?: (text: string) => Span,
-): string {
-  let result = text
-  // Longest first: a shorter key that's a prefix of a longer one would
-  // otherwise redact only its own span and leave the longer key's tail.
-  const secrets = Array.from(knownSecrets)
+  { keptSpan: [keptStart, keptEnd] = [0, 0], jsonEscapes = false }: SubstringOptions = {},
+): Span[] {
+  // Runs over whole reply bodies, so the pattern waits for a text that can need it.
+  const encoded = text.includes('%') || (jsonEscapes && text.includes('\\'))
+  return Array.from(knownSecrets)
     .filter((secret) => secret.length >= MIN_SUBSTRING_SECRET_LENGTH)
-    .sort((a, b) => b.length - a.length)
-  for (const secret of secrets) {
-    // Runs over whole reply bodies, so the pattern waits for a text that can need it.
-    if (!result.includes(secret) && !result.includes('%')) continue
-    const [start, end] = keptSpan?.(result) ?? [0, 0]
-    result = result.replace(secretPattern(secret), (match: string, at: number) =>
-      at >= start && at + match.length <= end ? match : REDACTED,
-    )
-  }
-  return result
+    .filter((secret) => encoded || text.includes(secret))
+    .flatMap((secret) => Array.from(text.matchAll(secretPattern(secret, jsonEscapes))))
+    .map(({ 0: match, index }): Span => [index, index + match.length])
+    .filter(([start, end]) => start < keptStart || end > keptEnd)
 }
 
+export function redactKnownSecretSubstrings(text: string, options?: SubstringOptions): string {
+  return maskSpans(text, substringSpans(text, options))
+}
+
+// Both searches read the text as written and mask at once: a match of one, hidden first, would
+// split a longer key or a URL that the other has yet to find.
 export function redactSecretsInText(text: string): string {
-  return redactKnownSecretSubstrings(redactUrlsInText(text))
+  return maskSpans(text, [...substringSpans(text), ...embeddedUrlSpans(text)])
+}
+
+const ESCAPED_URL_PATTERN = /https?:(?:\\{0,8}\/){2}[^\s)"'>]+/gi
+const URL_ESCAPE = /\\{1,8}(?:\/|u([\da-f]{4}))/gi
+
+/** `embeddedUrlSpans`, with each URL split as it reads once its slashes and separators are unescaped. */
+function escapedUrlSpans(text: string): Span[] {
+  return Array.from(text.matchAll(ESCAPED_URL_PATTERN)).flatMap(({ 0: match, index }) => {
+    // The escape of the quote that closes the URL's string.
+    let end = match.length
+    while (match[end - 1] === '\\') end--
+    const written = match.slice(0, end)
+
+    let url = ''
+    // Where each character of `url` is written, then where the URL ends.
+    const writtenAt: number[] = []
+    const keep = (from: number, to: number) => {
+      for (let at = from; at < to; at++) writtenAt.push(index + at)
+      url += written.slice(from, to)
+    }
+    let from = 0
+    for (const { 0: escape, 1: unit, index: at } of written.matchAll(URL_ESCAPE)) {
+      keep(from, at)
+      writtenAt.push(index + at)
+      url += unit === undefined ? '/' : String.fromCharCode(Number.parseInt(unit, 16))
+      from = at + escape.length
+    }
+    keep(from, end)
+    writtenAt.push(index + end)
+    return embeddedUrlSpans(url).map(([start, stop]): Span => [writtenAt[start], writtenAt[stop]])
+  })
+}
+
+/** As `redactSecretsInText`, under JSON's escapes too: for a short text, as the search costs more. */
+export function redactEscapedSecretsInText(text: string): string {
+  return maskSpans(text, [...substringSpans(text, { jsonEscapes: true }), ...escapedUrlSpans(text)])
 }
 
 // The scheme with any userinfo, then the host and port. A `\` ends the authority as a `/` does.
@@ -278,16 +379,17 @@ function hostSpan(url: string): Span {
 }
 
 /**
- * A URL as the app stores or logs it: `redactUrl`'s exact matches, then a key of six characters or
+ * A URL as the app stores or logs it: `redactUrl`'s exact matches, and a key of six characters or
  * more wherever else it stands but inside the host, as `ollama` is a usual key and a usual host.
  * Never throws.
  */
 export function redactStoredUrl(url: string): string {
+  const spans = [...urlSpans(url), ...substringSpans(url, { keptSpan: hostSpan(url) })]
   try {
-    return redactKnownSecretSubstrings(redactUrl(url), hostSpan)
+    // Once more parsed: the parser joins a key that a tab or a newline splits.
+    return redactUrl(maskSpans(url, spans))
   } catch {
-    // By hand first: outside an http(s):// span the text pass misses a short or encoded key. The
-    // host's place too, since here it may hold the start of a key with a slash in it.
-    return redactSecretsInText(redactUnparsedUrl(url))
+    // The host's place too, since here it may hold the start of a key with a slash in it.
+    return maskSpans(url, [...urlSpans(url), ...substringSpans(url), ...embeddedUrlSpans(url)])
   }
 }

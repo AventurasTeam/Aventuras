@@ -1,5 +1,6 @@
 export {
   __resetHttpCallKnownSecrets,
+  redactEscapedSecretsInText,
   redactHeaderValue,
   redactHeaders,
   redactResponseHeaders,

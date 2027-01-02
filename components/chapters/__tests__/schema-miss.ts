@@ -1,13 +1,14 @@
-import { parseStructured } from '@/lib/ai'
+import { callWithRetry, parseStructured } from '@/lib/ai'
 import { chapterMetadataSchema } from '@/lib/pipeline'
-import { messageOf } from '@/lib/thrown'
 
-/** The parse detail of a reply the chapter metadata schema refuses: a `ZodError`'s JSON. */
-export function schemaMissDetail(): string {
-  try {
-    parseStructured('{"title":"The Ford"}', chapterMetadataSchema)
-  } catch (error) {
-    return messageOf(error)
-  }
-  throw new Error('the reply parsed')
+/** The failure detail of a call whose reply the chapter metadata schema refuses. */
+export async function schemaMissDetail(): Promise<string> {
+  const result = await callWithRetry(
+    async () => '{"title":"The Ford"}',
+    (reply) => parseStructured(reply, chapterMetadataSchema),
+    { maxProviderAttempts: 1, maxParseAttempts: 1, signal: new AbortController().signal },
+  )
+  if (result.status !== 'failed' || result.error.tier !== 'parse')
+    throw new Error('the reply parsed')
+  return result.error.detail
 }

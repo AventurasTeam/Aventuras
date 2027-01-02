@@ -408,9 +408,10 @@ and a toast when it fails the close modal's confirm, a toast otherwise
 App Settings warns on the `lore-mgmt` assignment long before that. A
 close on a model that takes the tool list and answers in plain text
 finishes every task with no writes; the review says no task called a
-tool. That note needs a step that was sent: a close whose tasks had
-nothing to start from sends none, and its review says nothing of the
-model.
+tool. That note needs a reply that came back whole. A close whose tasks
+had nothing to start from sends no step, and one whose every step
+outgrew the window or came back cut off or filtered lists those stops
+instead; neither review says anything of the model.
 
 ## What chapter-close no longer owns
 
@@ -901,7 +902,9 @@ The close first embeds the happenings in its range: the catch-up passes'
 rows have no vectors until the next sync stage, and only a re-run of the
 close revisits a closed range, so their duplicates would otherwise stay.
 The embed takes the 300 s bound per-turn retrieval's embeds take, and an
-embedder failure, the bound's expiry included, fails the close. It then
+embedder failure, the bound's expiry included, fails the close; a local
+embed has to answer the bound for that
+([model-management.md → Removal](./model-management.md#removal)). It then
 clusters happenings within the closed chapter range by:
 
 - Embedding similarity ≥ 0.80 (cosine).
