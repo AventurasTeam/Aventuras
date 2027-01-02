@@ -1,4 +1,4 @@
-import { useState, type ReactElement, type ReactNode } from 'react'
+import { useLayoutEffect, useRef, useState, type ComponentType, type ReactElement } from 'react'
 import { View } from 'react-native'
 
 import { useTier } from '@/hooks/use-tier'
@@ -77,8 +77,8 @@ export function SliderField({
   disabledReason,
   'aria-invalid': ariaInvalid,
   testID,
-  renderTrack,
-}: SliderProps & { renderTrack: (track: SliderTrackProps) => ReactNode }): ReactElement {
+  Track,
+}: SliderProps & { Track: ComponentType<SliderTrackProps> }): ReactElement {
   const wide = useTier() === 'desktop'
   // A host that moves the value elsewhere (a native Discard tap leaves the input focused) makes
   // the draft stale: the value shows.
@@ -88,11 +88,20 @@ export function SliderField({
   const hint = disabled ? disabledReason : undefined
   const showMark = allowPastRange && isPastRange(value, bounds)
 
+  // On Android two events can come before a redraw: the second has to be held against what the
+  // first reported, and `value` is still the one drawn. Against both, as a host's reset in the same
+  // redraw leaves no change of `value` to set the ref back by.
+  const reported = useRef(value)
+  useLayoutEffect(() => {
+    reported.current = value
+  }, [value])
   const report = (next: number | undefined) => {
-    if (next !== value) onValueChange(next)
+    if (next === value && next === reported.current) return
+    reported.current = next
+    onValueChange(next)
   }
   const handleChangeText = (text: string) => {
-    const next = commitSliderText(text, value, bounds, comma)
+    const next = commitSliderText(text, reported.current, bounds, comma)
     setDraft({ text, value: next, before: typed === null ? value : typed.before })
     report(next)
   }
@@ -112,19 +121,19 @@ export function SliderField({
     <ReasonTooltip reason={hint}>
       <View testID={testID} className="flex-row items-center gap-2">
         <View className="min-w-0 flex-1 justify-center">
-          {renderTrack({
-            thumb: thumbValueOf(value, bounds),
-            min,
-            max,
-            step,
-            muted: value === undefined,
-            disabled,
-            label,
-            hint,
-            valueText: sliderValueText(value, placeholder),
-            onTrackChange: handleTrackChange,
-            testID: testID === undefined ? undefined : `${testID}-track`,
-          })}
+          <Track
+            thumb={thumbValueOf(value, bounds)}
+            min={min}
+            max={max}
+            step={step}
+            muted={value === undefined}
+            disabled={disabled}
+            label={label}
+            hint={hint}
+            valueText={sliderValueText(value, placeholder)}
+            onTrackChange={handleTrackChange}
+            testID={testID === undefined ? undefined : `${testID}-track`}
+          />
         </View>
         <Input
           testID={testID === undefined ? undefined : `${testID}-input`}

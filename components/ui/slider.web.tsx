@@ -7,7 +7,7 @@ import { SliderField, type SliderProps, type SliderTrackProps } from './slider-f
 export type { SliderProps } from './slider-field'
 
 export function Slider(props: SliderProps): ReactElement {
-  return <SliderField {...props} renderTrack={(track) => <RangeTrack {...track} />} />
+  return <SliderField {...props} Track={RangeTrack} />
 }
 
 // A native range input brings Tab focus, arrow-key steps and the slider role; only its look changes.
