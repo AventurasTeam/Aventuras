@@ -30,6 +30,7 @@ import { embedderSwapStore } from './ui/embedder-swap'
 import { embeddingStatusStore } from './ui/embedding-status'
 import { installedModelRunsStore } from './ui/installed-model-runs'
 import { installedModelsStore } from './ui/installed-models'
+import { leadPickerStore } from './ui/lead-picker'
 import { listCollapseStore } from './ui/list-collapse'
 import { readerHoldStore } from './ui/reader-hold'
 import { readerRailStore } from './ui/reader-rail'
@@ -64,6 +65,7 @@ export function resetAllStores(): void {
   chapterOverlaysStore.__reset()
   diagnosticsHubStore.reset()
   diagnosticsHubStore.__setReads()
+  leadPickerStore.__reset()
   listCollapseStore.__reset()
   readerHoldStore.__reset()
   readerRailStore.__reset()
@@ -94,6 +96,7 @@ export {
   hydrateAppSettings,
   installedModelRunsStore,
   installedModelsStore,
+  leadPickerStore,
   listCollapseStore,
   loreStore,
   navigationStore,
@@ -128,6 +131,7 @@ export {
 } from './branches/branches'
 
 export { openEmbedderSwapDialog } from './ui/embedder-swap'
+export type { LeadPickerRequest } from './ui/lead-picker'
 export { readerHoldStore, type ReaderHoldToken } from './ui/reader-hold'
 export {
   CALL_LOG_SLOT_DEFAULTS,
