@@ -113,6 +113,11 @@ vi.mock('react-native-reanimated', async () => {
 vi.mock('react-native-worklets', () => ({
   scheduleOnRN: (run: (...args: unknown[]) => void, ...args: unknown[]) => run(...args),
 }))
+vi.mock('@/components/ui/dialog', () => ({
+  Dialog: () => null,
+  DialogContent: () => null,
+  DialogTitle: () => null,
+}))
 vi.mock('@/components/ui/sheet', () => ({
   Sheet: ({ open, children }: { open: boolean; children: ReactNode }) => (open ? children : null),
   SheetContent: ({ children }: { children: ReactNode }) => children,

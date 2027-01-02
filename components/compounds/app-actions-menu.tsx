@@ -5,26 +5,33 @@ import { buildGoToGroup, type InStoryContext } from '@/components/compounds/go-t
 import { buildStoryToolsGroup } from '@/components/compounds/story-tools-group'
 import { BRANCH_ROUTES, DIAGNOSTICS_HUB_ROUTE, STORY_SETTINGS_ROUTE } from '@/hooks/story-stack'
 import { useAboveStoryNavigate, type AboveStoryHref } from '@/hooks/use-above-story-navigate'
+import { useBranchLead, useRefetchBranchLeadOnFocus } from '@/hooks/use-branch-lead'
 import { useDiagnosticsGate } from '@/hooks/use-diagnostics-gate'
 import { useIsRouteFocused } from '@/hooks/use-is-route-focused'
 import { useRouteName, useRouteParams } from '@/hooks/use-route-name'
 import { useSurfaceNavigate } from '@/hooks/use-surface-navigate'
 import { singleParam, type RouteParam } from '@/lib/route-param'
-import { chapterOverlaysStore } from '@/lib/stores'
+import { chapterOverlaysStore, leadPickerStore } from '@/lib/stores'
 
-type AppActionsMenuProps = {
+type InStoryProps =
+  | {
+      /**
+       * Present on in-story surfaces, the story open or not: renders the `GO TO` group for this
+       * story and branch, self-omitting `surface`, and `STORY TOOLS`. Off-story screens omit it.
+       */
+      story: InStoryContext | undefined
+      /** Why the run gate holds this story's edits; every `STORY TOOLS` entry disables with it. */
+      gateReason: string | undefined
+    }
+  | { story?: never; gateReason?: never }
+
+type AppActionsMenuProps = InStoryProps & {
   contextual?: ActionGroup
   /**
-   * Present on in-story surfaces: renders the `GO TO` group for this story and
-   * branch, self-omitting `surface`. Off-story screens omit it.
+   * `Close chapter…`'s inputs: the route's `useChapterProgress` `canClose` and the branch it was
+   * read for, which the entry opens the modal on. Omitted for a story that isn't open.
    */
-  story?: InStoryContext
-  /**
-   * `Close chapter…`'s inputs: the route's `useChapterProgress` `canClose`, the branch it was read
-   * for, which the entry opens the modal on, and the run gate's reason. With `story`, builds
-   * `STORY TOOLS`; omitted, that group is absent.
-   */
-  closeChapter?: { branchId: string; canClose: boolean; gateReason: string | undefined }
+  closeChapter?: { branchId: string; canClose: boolean }
   /**
    * Wraps every route jump this menu owns. A surface with a save session
    * passes its `requestLeave` so the jump routes through the unsaved-changes
@@ -74,6 +81,7 @@ export function diagnosticsHubHref(
 export function AppActionsMenu({
   contextual,
   story,
+  gateReason,
   closeChapter,
   beforeNavigate,
   blocked,
@@ -87,6 +95,11 @@ export function AppActionsMenu({
   const diagnosticsEnabled = useDiagnosticsGate().effectiveEnabled
   const routeName = useRouteName()
   const routeParams = useRouteParams()
+  const storyBranchId = story?.branchId ?? null
+  // From the database, not the loaded rows: a screen shows this menu before its branch has loaded,
+  // and Story Settings shows it over a story that isn't open.
+  const hasCharacter = useBranchLead(storyBranchId).characters.length > 0
+  useRefetchBranchLeadOnFocus(storyBranchId)
   // actions-menu.md → Curated core: an `APP` entry self-omits on its own surface.
   const onSettingsSurface = routeName != null && APP_SETTINGS_ROUTE_NAMES.has(routeName)
   const onHub = routeName === DIAGNOSTICS_HUB_ROUTE
@@ -96,12 +109,19 @@ export function AppActionsMenu({
   }
   const navigateGoTo = (path: string) => jump(() => surfaceNavigate(path))
   const hubHref = diagnosticsHubHref(routeName, routeParams)
-  // Not through beforeNavigate: openCloseModal runs the surface's registered guard itself (C7).
+  // Neither opener goes through beforeNavigate: openCloseModal runs the surface's registered guard
+  // itself (C7), and the lead picker leaves nothing.
   const storyTools =
-    story != null && closeChapter != null
+    story != null
       ? buildStoryToolsGroup({
-          ...closeChapter,
-          openCloseModal: chapterOverlaysStore.openCloseModal,
+          branchId: story.branchId,
+          gateReason,
+          hasCharacter,
+          openLeadPicker: leadPickerStore.openLeadPicker,
+          close: closeChapter && {
+            ...closeChapter,
+            openCloseModal: chapterOverlaysStore.openCloseModal,
+          },
         })
       : undefined
   return (

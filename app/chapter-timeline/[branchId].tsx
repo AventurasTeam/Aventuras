@@ -159,7 +159,8 @@ export default function ChapterTimelineRoute(): ReactElement {
       actions={
         <AppActionsMenu
           story={storyId != null ? { storyId, branchId, surface: 'chapter-timeline' } : undefined}
-          closeChapter={{ branchId, canClose: chapterProgress.canClose, gateReason }}
+          gateReason={gateReason}
+          closeChapter={{ branchId, canClose: chapterProgress.canClose }}
           beforeNavigate={guard}
           beforeLeaveStory={guardLeave}
         />

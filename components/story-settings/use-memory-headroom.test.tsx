@@ -35,6 +35,7 @@ const SHOWN: MemoryHeadroomHookInput = {
   branchId: 'br_1',
   settings: SETTINGS,
   definition: DEFINITION,
+  leadId: 'char_kael',
   draft: DRAFT,
   active: true,
 }
@@ -211,6 +212,8 @@ describe('when the line reads', () => {
     ['a run that ended', () => settleRun()],
     ['stored settings that changed', (line) => line.set({ settings: { ...SETTINGS } })],
     ['a definition that changed', (line) => line.set({ definition: {} as StoryDefinition })],
+    ['another lead', (line) => line.set({ leadId: 'char_mira' })],
+    ['a lead taken away', (line) => line.set({ leadId: null })],
   ])('reads both again, once and at once, for %s', async (_what, change) => {
     const line = mount()
     await landEstimate(0, 100)

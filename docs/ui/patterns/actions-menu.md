@@ -106,24 +106,30 @@ commands and has no create row).
 
 Three groups.
 
-**`GO TO`** — story-scoped navigation. Present only when a story is
-open. Each entry self-omits on its own surface.
+**`GO TO`** — story-scoped navigation. Present on every in-story
+surface, whether its story is open or not: Story Settings can show one
+that isn't, reached from App Settings. Each entry self-omits on its own
+surface.
 
 - Open Reader · Open World · Open Plot · Open Chapter Timeline ·
   Open Story Settings
 
-**`STORY TOOLS`** — story-scoped commands. Present only when a
-story is open.
+**`STORY TOOLS`** — story-scoped commands. Present on every in-story
+surface, whether its story is open or not, while at least one entry has
+something to act on ([Gating](#gating)).
 
-- **Set lead character…** — opens the character picker. Gated:
-  ≥ 1 character entity exists.
+- **Set lead character…** — opens the character picker, mounted at the
+  app's root, for the surface's branch. No leave guard runs: a pick
+  writes at once and leaves nothing, and an unsaved mode can be what the
+  lead is for. On phone the picker's Sheet opens once the menu's Sheet
+  has finished leaving. Gated: ≥ 1 character entity exists.
 - **Flip era…** — opens the era-flip modal. Gated: the active
   calendar has `eras !== null`.
 - **Close chapter…** — opens the chapter-close modal. Gated:
   `canClose`, the open region holds a reply a chapter can end on
   ([`chapter-close.md → Phase 1`](../../memory/chapter-close.md#phase-1--boundary-selection));
-  absent when false. Disabled with the uniform tooltip while a run
-  holds the gate.
+  absent when false, and for a story that isn't open. Disabled with the
+  uniform tooltip while a run holds the gate.
 
 **`APP`** — always present wherever the menu renders. Each entry
 self-omits on its own surface.
@@ -148,8 +154,8 @@ off-story, by design.
 
 `Close chapter` and `Flip era` are story-wide mutations (Chapter
 Timeline closes chapters too; era-flip is a universal route), so
-they are core `STORY TOOLS` available on every in-story surface —
-not reader-contextual.
+they are core `STORY TOOLS` available on every in-story surface of the
+open story — not reader-contextual.
 
 ### Contextual zone
 

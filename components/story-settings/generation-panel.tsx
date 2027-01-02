@@ -57,14 +57,14 @@ export type GenerationPanelProps = {
   storyStatus: StoryInfo['status']
   /** A turn has been taken on some branch, or the read is pending or failed. */
   hasTurns: boolean
-  /** The tab is shown and the screen focused; every overlay the tab opened closes when it turns false. */
+  /** The tab is shown on a focused screen; false closes its overlays, but for `ColorPicker`'s. */
   active: boolean
-  disabled?: boolean
-  disabledReason?: string
+  disabled: boolean
+  disabledReason: string | undefined
 }
 
 /** What the tab takes over a definition it can read, and over none. */
-type SectionsProps = Pick<GenerationPanelProps, 'branchId' | 'settings' | 'active'> & {
+type SectionsProps = Pick<GenerationPanelProps, 'settings' | 'active'> & {
   /** Read once, for the lead field and the save's reason alike. */
   read: BranchLeadRead
   /** Its definition and lead can't change here; its authoring aids can. */
@@ -83,14 +83,13 @@ export function GenerationPanel({
   storyStatus,
   hasTurns,
   active,
-  disabled = false,
+  disabled,
   disabledReason,
 }: GenerationPanelProps): ReactElement {
   const read = useBranchLead(branchId)
   useRefetchBranchLeadOnFocus(branchId)
   const isDraftStory = storyStatus === 'draft'
   const shared: SectionsProps = {
-    branchId,
     settings,
     active,
     read,
@@ -122,7 +121,6 @@ export function GenerationPanel({
 
 /** No definition section: a patch built here would be over a definition nobody could read. */
 function UnreadableSections({
-  branchId,
   settings,
   definition,
   active,
@@ -141,7 +139,6 @@ function UnreadableSections({
             : t('storySettings:generation.definitionCorrupt')}
         </Text>
         <LeadField
-          branchId={branchId}
           read={read}
           offersNone={false}
           needed={false}
@@ -169,7 +166,6 @@ const NARRATIONS = [
 
 function DefinitionSections({
   storyId,
-  branchId,
   settings,
   definition,
   active,
@@ -183,7 +179,7 @@ function DefinitionSections({
   const dirtyKeys = definitionDirtyKeys(edits, stored)
   const leadless = useLeadlessBranchCount({
     storyId,
-    branchId,
+    branchId: read.branchId,
     enabled: startsNeedingLead(stored, draft),
   })
 
@@ -220,7 +216,6 @@ function DefinitionSections({
           disabledReason={disabledReason}
         />
         <LeadField
-          branchId={branchId}
           read={read}
           // The unset reads the stored definition, so the draft has no say in what is offered.
           offersNone={!needsLead(stored.mode, stored.narration)}

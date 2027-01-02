@@ -8,7 +8,7 @@ import { startsNeedingLead } from '@/lib/world'
 import type { FlaggedChange } from './flagged-fields'
 
 /** In the tab's order, which the save bar lists them in. */
-export const DEFINITION_KEYS = ['mode', 'narration', 'genre', 'tone', 'setting'] as const
+const DEFINITION_KEYS = ['mode', 'narration', 'genre', 'tone', 'setting'] as const
 export type DefinitionKey = (typeof DEFINITION_KEYS)[number]
 export type DefinitionDraft = Pick<StoryDefinition, DefinitionKey>
 export type DefinitionEdits = Readonly<Partial<DefinitionDraft>>
@@ -75,9 +75,9 @@ export function definitionFlaggedChanges(
 export function leadSaveRefusal(
   stored: DefinitionDraft,
   draft: DefinitionDraft,
-  read: Pick<BranchLeadRead, 'status' | 'lead'>,
+  read: Pick<BranchLeadRead, 'lead'>,
 ): boolean {
-  return read.status === 'ready' && read.lead === null && startsNeedingLead(stored, draft)
+  return read.lead === null && startsNeedingLead(stored, draft)
 }
 
 /**

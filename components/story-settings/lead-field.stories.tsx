@@ -25,21 +25,27 @@ const MIRA = character('char_mira', 'Mira')
 
 const shown = externalCell(true)
 
-type HarnessProps = Partial<Omit<LeadFieldProps, 'branchId' | 'active'>>
+type HarnessProps = Partial<Omit<LeadFieldProps, 'active'>>
 
-function Harness({ read, offersNone = true, needed = false, ...gate }: HarnessProps) {
+function Harness({
+  read,
+  offersNone = true,
+  needed = false,
+  disabled = false,
+  disabledReason,
+}: HarnessProps) {
   const live = useBranchLead('b1')
   const active = useSyncExternalStore(shown.subscribe, shown.get)
   return (
     <View className="gap-4 rounded-md bg-bg-base p-4" style={{ width: 720 }}>
       <StorySettingsSaveSessionProvider onCommit={async () => {}} confirmFlagged={false}>
         <LeadField
-          branchId="b1"
           read={read ?? live}
           offersNone={offersNone}
           needed={needed}
           active={active}
-          {...gate}
+          disabled={disabled}
+          disabledReason={disabledReason}
         />
         <StorySettingsSaveBar enabled />
       </StorySettingsSaveSessionProvider>
@@ -47,6 +53,9 @@ function Harness({ read, offersNone = true, needed = false, ...gate }: HarnessPr
     </View>
   )
 }
+
+/** The line asking for a lead, with or without someone to pick: for a check that none shows. */
+const ANY_LEAD_LINE = /^This story needs a lead/
 
 const COPY = {
   hint: t('storySettings:generation.leadHint'),
@@ -161,7 +170,7 @@ export const NoLeadClears: Story = {
 
     await expectLanded([null], COPY.none)
     // This draft needs no lead, so an empty field is no problem to report.
-    expect(screen.queryByText(COPY.needed)).not.toBeInTheDocument()
+    expect(screen.queryByText(ANY_LEAD_LINE)).not.toBeInTheDocument()
     expect(screen.queryByTestId('save-bar')).not.toBeInTheDocument()
   },
 }
@@ -237,6 +246,19 @@ export const ALineAsksForTheLeadTheDraftNeeds: Story = {
     await userEvent.click((await openList(2))[0]!)
 
     await expectLanded(['char_kael'], 'Kael')
+    expect(screen.queryByText(ANY_LEAD_LINE)).not.toBeInTheDocument()
+  },
+}
+
+export const TheLineSaysWhenThereIsNoOneToPick: Story = {
+  args: { needed: true, offersNone: true },
+  beforeEach: () => seed([character('char_ghost', 'Ghost', { status: 'staged' })], null),
+  play: async () => {
+    expect(
+      await screen.findByText(
+        'This story needs a lead on this branch, and it has no active character. Add or activate one in World.',
+      ),
+    ).toBeInTheDocument()
     expect(screen.queryByText(COPY.needed)).not.toBeInTheDocument()
   },
 }
@@ -253,7 +275,8 @@ export const SaysWhenNoCharacterIsActive: Story = {
 
 const unread = (status: 'pending' | 'failed', retry = () => {}): BranchLeadRead => ({
   status,
-  lead: null,
+  branchId: 'b1',
+  lead: undefined,
   characters: [],
   retry,
 })
@@ -264,7 +287,7 @@ export const PendingReadsAsLoading: Story = {
   play: async () => {
     expect(field()).toBeDisabled()
     expect(field()).toHaveTextContent(COPY.loading)
-    expect(screen.queryByText(COPY.needed)).not.toBeInTheDocument()
+    expect(screen.queryByText(ANY_LEAD_LINE)).not.toBeInTheDocument()
   },
 }
 
@@ -275,7 +298,7 @@ export const AFailedReadOffersAnotherTry: Story = {
   play: async () => {
     expect(screen.getByText(COPY.failed)).toBeInTheDocument()
     expect(screen.queryByTestId('story-lead')).not.toBeInTheDocument()
-    expect(screen.queryByText(COPY.needed)).not.toBeInTheDocument()
+    expect(screen.queryByText(ANY_LEAD_LINE)).not.toBeInTheDocument()
 
     await userEvent.click(screen.getByRole('button', { name: COPY.retry }))
     expect(retryRead).toHaveBeenCalledTimes(1)

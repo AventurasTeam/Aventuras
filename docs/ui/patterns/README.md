@@ -30,10 +30,10 @@ The split heuristic + when-to-add rules live in
   chips. Single-value sibling of the Select primitive.
 - [`searchable-overlay-list.md`](./searchable-overlay-list.md) —
   shared substrate for searchable overlays: per-tier Popover/Sheet
-  dispatch, substrate-owned search input, virtualized sectioned
+  dispatch, or a centered Dialog off phone for a list with no trigger,
+  substrate-owned search input, virtualized sectioned
   list, keyboard nav. One structural mode (`searchPlacement`);
-  consumed by Autocomplete, the provider-model-picker, and the
-  Actions menu.
+  consumed by Autocomplete, the pickers, and the Actions menu.
 - [`provider-model-picker.md`](./provider-model-picker.md) —
   searchable, grouped, rich-row picker for `{providerId, modelId}`
   composite. Trigger + popover/Sheet open surface with type-to-filter,

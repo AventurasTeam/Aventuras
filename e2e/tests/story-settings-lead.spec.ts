@@ -14,8 +14,10 @@ import {
   setStoryDefinition,
 } from '../harness/seed'
 import { chrome } from '../locators/chrome'
+import { closeChapter } from '../locators/close-chapter'
 import { home } from '../locators/home'
 import { reader, undoText } from '../locators/reader'
+import { appSettings } from '../locators/settings'
 import { storySettings } from '../locators/story-settings'
 import { toast } from '../locators/toast'
 
@@ -208,7 +210,8 @@ test.describe('story settings — the lead field and the saves around it', () =>
     ).toBeVisible()
     await expect(storySettings.leadRequiredReason(page)).toBeVisible()
     await expect(storySettings.save(page)).toBeDisabled()
-    await expect(toast.withText(page, knownCopy('storySettings:save.failed'))).toHaveCount(0)
+    // Counted once, not awaited: an error toast leaves on its own, inside a retried assertion.
+    expect(await toast.withText(page, knownCopy('storySettings:save.failed')).count()).toBe(0)
     expect(await definitionOf(page, HERO_STORY)).toEqual(before)
 
     await storySettings.discard(page).click()
@@ -252,6 +255,107 @@ test.describe('story settings — the lead field and the saves around it', () =>
     await expect(storySettings.save(page)).toBeHidden()
     // The line informs; the sibling stays as it was.
     expect(await leadNames(page, siblingBranch)).toEqual([])
+    await settingsToLibrary(page)
+  })
+})
+
+// The picker behind ⚲ → `Set lead character…`. Its own launch: both stories start with no lead, and
+// the first test needs an app that has opened no story.
+test.describe("story settings — the lead from the Actions menu's picker", () => {
+  const HERO_BRANCH = 'br_hero_main'
+  // Adventure and second, with one character.
+  const SABLE_STORY = 'story_active2'
+  const SABLE_BRANCH = 'br_active2_main'
+
+  let app: LaunchedApp
+  let userDataDir: string | undefined
+
+  test.beforeAll(async () => {
+    const seeded = createSeededUserDataDir()
+    userDataDir = seeded.userDataDir
+    setStoryDefinition(seeded.dbPath, HERO_STORY, { mode: 'creative', narration: 'third' })
+    clearSeededLead(seeded.dbPath, HERO_BRANCH)
+    clearSeededLead(seeded.dbPath, SABLE_BRANCH)
+    app = await launchApp({ userDataDir, cleanupUserData: true })
+    await expect(home.newStory(app.window)).toBeVisible({ timeout: 20_000 })
+  })
+
+  test.afterAll(async () => {
+    await app?.close()
+    removeUserDataDir(userDataDir)
+  })
+
+  /** Opening a story stamps this, so an unchanged value says nothing opened it. */
+  async function lastOpenedAt(page: Page): Promise<unknown> {
+    const [[at]] = await queryApp(page, `SELECT last_opened_at FROM stories WHERE id = ?`, [
+      SABLE_STORY,
+    ])
+    return at
+  }
+
+  // First: no story has been opened yet. The library card's `Edit info` would open one on its way.
+  test('sets the lead of a story that is not open, from its Story Settings', async () => {
+    const page = app.window
+    const openedAt = await lastOpenedAt(page)
+    expect(await leadNames(page, SABLE_BRANCH)).toEqual([])
+    // What makes the missing entry below mean something: open, this story could close a chapter.
+    const [[replies]] = await queryApp(
+      page,
+      `SELECT count(*) FROM story_entries
+        WHERE branch_id = ? AND kind = 'ai_reply' AND chapter_id IS NULL`,
+      [SABLE_BRANCH],
+    )
+    expect(Number(replies)).toBeGreaterThan(0)
+
+    await appSettings.openFromHome(page).click()
+    await appSettings.embeddingModelsTab(page).click()
+    await appSettings.storyStatusOpenSettings(page, SABLE_STORY).click()
+    await page.waitForURL(new RegExp(`/story-settings/${SABLE_STORY}`))
+
+    await chrome.actionsTrigger(page).click()
+    await expect(chrome.setLeadRow(page)).toBeVisible()
+    await expect(closeChapter.storyToolsEntry(page)).toHaveCount(0)
+    await chrome.setLeadRow(page).click()
+    await chrome.leadPickerOption(page, 'Sable').click()
+
+    await expect.poll(() => leadNames(page, SABLE_BRANCH), { timeout: 15_000 }).toEqual(['Sable'])
+    await expect(chrome.leadPicker(page)).toBeHidden()
+    await storySettings.generationTab(page).click()
+    await expect(storySettings.leadField(page)).toHaveAccessibleName(/Sable/)
+    expect(await lastOpenedAt(page)).toBe(openedAt)
+
+    await chrome.back(page).click()
+    await page.waitForURL(/\/settings/)
+    await chrome.back(page).click()
+    await expect(home.newStory(page)).toBeVisible()
+  })
+
+  test('an unsaved mode that needs a lead waits for the pick, and nothing asks to discard it', async () => {
+    const page = app.window
+    expect(await leadNames(page, HERO_BRANCH)).toEqual([])
+    await openGeneration(page, HERO_TITLE)
+
+    await storySettings.modeOption(page, 'adventure').click()
+    await expect(storySettings.leadRequiredReason(page)).toBeVisible()
+    await expect(storySettings.save(page)).toBeDisabled()
+
+    await chrome.actionsTrigger(page).click()
+    await chrome.setLeadRow(page).click()
+    await expect(chrome.leadPicker(page)).toBeVisible()
+    await expect(chrome.anyAlertDialog(page)).toHaveCount(0)
+    await chrome.leadPickerOption(page, 'Mira').click()
+
+    await expect.poll(() => leadNames(page, HERO_BRANCH), { timeout: 15_000 }).toEqual(['Mira'])
+    await expect(chrome.leadPicker(page)).toBeHidden()
+    // The mode was never written, and its draft is still there to save.
+    expect((await definitionOf(page, HERO_STORY)).mode).toBe('creative')
+    await expect(storySettings.modeOption(page, 'adventure')).toBeChecked()
+    await expect(storySettings.save(page)).toBeEnabled()
+
+    await storySettings.save(page).click()
+    await storySettings.confirmSaveAnyway(page).click()
+    await expect.poll(async () => (await definitionOf(page, HERO_STORY)).mode).toBe('adventure')
+    await expect(storySettings.save(page)).toBeHidden()
     await settingsToLibrary(page)
   })
 })

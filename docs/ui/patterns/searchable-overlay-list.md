@@ -3,9 +3,11 @@
 The shared substrate for searchable overlays: a trigger that opens a
 per-tier overlay — anchored Popover on desktop/tablet, bottom Sheet
 on phone — hosting a search field and a virtualized,
-optionally-sectioned result list with keyboard navigation. Three
-patterns reduce to a search-and-pick-from-an-overlay interaction;
-this primitive is the part they share.
+optionally-sectioned result list with keyboard navigation. A host
+with no trigger to anchor on takes the
+[centered form](#per-tier-dispatch), a Dialog in the Popover's place.
+Several patterns reduce to a search-and-pick-from-an-overlay
+interaction; this primitive is the part they share.
 
 Sister patterns: [`forms.md`](./forms.md) (the Input primitive the
 search field is built on; `Select`, a pick-a-value sibling that is
@@ -23,6 +25,10 @@ Used by:
   with a sticky-footer custom-add composer.
 - [`Actions menu`](./actions-menu.md) — `searchPlacement: 'in-overlay'`.
   A two-zone command menu opened by `⚲` / `Cmd-K`.
+- [`Actions menu`'s lead picker](./actions-menu.md#curated-core) —
+  `searchPlacement: 'in-overlay'` with `centered`. The character list
+  behind `Set lead character…`, mounted at the app's root with no
+  trigger.
 
 ## Identity & boundary
 
@@ -34,24 +40,25 @@ with two values:
   field itself. Autocomplete uses this.
 - **`'in-overlay'`** — the consumer supplies the trigger; the search
   field lives inside the opened overlay. The provider-model-picker
-  and the Actions menu use this.
+  and the Actions menu use this. A `centered` list is always
+  `'in-overlay'` and has no trigger.
 
 Everything else divides cleanly into substrate-owned and
 consumer-owned:
 
-| Concern                                     | Owner                                            |
-| ------------------------------------------- | ------------------------------------------------ |
-| Trigger element (visual)                    | `as-trigger`: substrate · `in-overlay`: consumer |
-| Per-tier overlay dispatch (Popover ↔ Sheet) | substrate                                        |
-| Search input and `query` state              | substrate                                        |
-| Filter predicate (`query` → results)        | consumer                                         |
-| Result data (`sections`), row rendering     | consumer                                         |
-| Virtualized list, highlight, `Enter`/`Esc`  | substrate                                        |
-| No-results state                            | substrate (renders the consumer's `renderEmpty`) |
-| Sticky footer                               | consumer (`renderFooter`)                        |
-| Activation and the domain commit shape      | consumer (`onActivate`)                          |
-| Open/close lifecycle, close-on-activate     | substrate                                        |
-| ARIA shape                                  | substrate                                        |
+| Concern                                               | Owner                                                               |
+| ----------------------------------------------------- | ------------------------------------------------------------------- |
+| Trigger element (visual)                              | `as-trigger`: substrate · `in-overlay`: consumer · `centered`: none |
+| Per-tier overlay dispatch (Popover or Dialog ↔ Sheet) | substrate                                                           |
+| Search input and `query` state                        | substrate                                                           |
+| Filter predicate (`query` → results)                  | consumer                                                            |
+| Result data (`sections`), row rendering               | consumer                                                            |
+| Virtualized list, highlight, `Enter`/`Esc`            | substrate                                                           |
+| No-results state                                      | substrate (renders the consumer's `renderEmpty`)                    |
+| Sticky footer                                         | consumer (`renderFooter`)                                           |
+| Activation and the domain commit shape                | consumer (`onActivate`)                                             |
+| Open/close lifecycle, close-on-activate               | substrate                                                           |
+| ARIA shape                                            | substrate                                                           |
 
 The substrate has **no "create" concept**. Autocomplete's
 `+ Add new` row is the last `Row` in its `sections` data; the
@@ -103,6 +110,9 @@ type TriggerProps = {
 type SearchableOverlayListProps<T> = {
   // — mode (required) —
   searchPlacement: 'as-trigger' | 'in-overlay'
+  // A Dialog off phone (see Per-tier dispatch). With it the type requires 'in-overlay', open,
+  // onOpenChange and ariaLabel, and refuses renderTrigger.
+  centered?: boolean
 
   // — open lifecycle —
   open?: boolean // controlled; omit → uncontrolled
@@ -128,7 +138,7 @@ type SearchableOverlayListProps<T> = {
   scrollRequest?: { sectionId: string; key: number } // either shape: while open, each new key scrolls that header to the top once
 
   // — 'in-overlay' mode —
-  renderTrigger?: (p: TriggerProps) => ReactNode // required when searchPlacement='in-overlay'
+  renderTrigger?: (p: TriggerProps) => ReactNode // 'in-overlay' needs it, a centered list takes none
 
   // — 'as-trigger' mode (substrate renders the trigger-as-input) —
   valueLabel?: string // committed value shown when idle
@@ -217,13 +227,17 @@ three.
   render `role="dialog"` containing the search input
   (`role="combobox"`) pinned at the top, a `role="listbox"` results
   region, and the optional sticky footer.
+- With `centered`, desktop/tablet → a [`Dialog`](./overlays.md#dialog--height-and-scroll)
+  in the middle of the window, with no trigger, `ariaLabel` drawn as
+  its title and the Dialog's own corner `×`; phone keeps the Sheet. The
+  search input, the results region and the footer are the same.
 - The search input holds DOM focus; `↓`/`↑` move
   `aria-activedescendant`. **The Sheet traps focus**, as every Sheet
   does, so on phone Tab cycles the search field, any control a
-  consumer puts in a section header, and the footer fields. **The
-  desktop and tablet popover doesn't**: it is the non-modal
-  rn-primitives Popover, whose web root takes no `modal` option (the
-  content-rich opt-in in
+  consumer puts in a section header, and the footer fields. So does the
+  centered Dialog, its `×` included. **The desktop and tablet popover
+  doesn't**: it is the non-modal rn-primitives Popover, whose web root
+  takes no `modal` option (the content-rich opt-in in
   [`overlays.md → Popover — ARIA contract`](./overlays.md#popover--aria-contract)
   isn't reachable through it), so Tab past the footer leaves the
   overlay, as in Shape 1.
@@ -248,6 +262,21 @@ programmatically (`Cmd-K`), the substrate implements the
 describes, so its controlled `open` works on the desktop Popover
 branch.
 
+**The centered form.** A Popover needs a trigger on screen, and a host
+mounted at the app's root has none: the Actions menu's lead picker
+opens over whichever screen is up. With `centered` the off-phone branch
+renders the same content in a `Dialog` with `scrollable={false}`, since
+the list is the Dialog's own scroll region. On web it stands at most as
+tall as the Popover (480 px) and never past the Dialog's own cap; on
+native that cap stands alone, since it makes room for the soft
+keyboard. The Dialog registers itself as a blocking overlay, so
+`suppressOverlayRegistration` doesn't reach it. It is driven through the
+controlled `open`, and a list that is open while the window narrows to
+phone closes, as the anchored one does. It opens at the size of its
+list and then keeps the tallest height it has had until it closes, so
+the search field holds still while the results narrow; the cap still
+wins when the window or the soft keyboard takes the room.
+
 ### The two shapes differ in only three switches
 
 Both shapes share the rest: the search input is `role="combobox"`,
@@ -255,11 +284,11 @@ keeps DOM focus, and `↓`/`↑` drive `aria-activedescendant` over the
 `role="option"` rows. The entire delta, switched deterministically
 off `searchPlacement` and the tier:
 
-| Delta              | Shape 1                             | Shape 2                                               |
-| ------------------ | ----------------------------------- | ----------------------------------------------------- |
-| Outer overlay role | presentational (popover = position) | `role="dialog"`                                       |
-| Focus trap         | none (Tab exits, closes)            | Sheet only (Tab cycles search ↔ footer); popover none |
-| Trigger identity   | the combobox input itself           | a separate element                                    |
+| Delta              | Shape 1                             | Shape 2                                                              |
+| ------------------ | ----------------------------------- | -------------------------------------------------------------------- |
+| Outer overlay role | presentational (popover = position) | `role="dialog"`                                                      |
+| Focus trap         | none (Tab exits, closes)            | Sheet and centered Dialog (Tab cycles search ↔ footer); popover none |
+| Trigger identity   | the combobox input itself           | a separate element, or none when centered                            |
 
 Web `role=` and native best-effort role mapping follow the approach
 [`actions-menu.md → Keyboard & ARIA`](./actions-menu.md#keyboard--aria)
@@ -335,13 +364,16 @@ since the Sheet whose exit it waits for is gone. Off phone the row
 acts at once, like any other.
 
 **Open/close behavior.** On close, focus returns to the trigger and
-`query` resets to the empty string — the overlay always opens fresh.
-On open, behavior keys off `searchPlacement`: `in-overlay` opens
-with an empty query (a pure picker browses the full list);
-`as-trigger` seeds `query` from `valueLabel`, text-selected and
-editable, because a combobox field must open showing its committed
-value, not blank. When `valueLabel` is empty the `as-trigger` field
-opens empty too.
+`query` resets to the empty string — the overlay always opens fresh. A
+centered list has no trigger: its Dialog returns focus as every Dialog
+does ([Close focus](./overlays.md#close-focus)), and its phone Sheet
+has nowhere to return it, as any
+[Sheet](./overlays.md#sheet--aria-contract) opened without one. On
+open, behavior keys off `searchPlacement`: `in-overlay` opens with an
+empty query (a pure picker browses the full list); `as-trigger` seeds
+`query` from `valueLabel`, text-selected and editable, because a
+combobox field must open showing its committed value, not blank. When
+`valueLabel` is empty the `as-trigger` field opens empty too.
 
 **`initialScrollRowId`.** On open, the substrate scrolls that row
 into view, mid-viewport. This keeps three concepts separate:
@@ -391,7 +423,8 @@ shrink to leave it room, so the check lands past the row's edge.
 **Single-element output.** The substrate always emits exactly one
 React element to its parent — `Shape1Inline`'s outer wrapper, the
 phone-tier wrap inside `Shape2Dialog`, and `Shape2Dialog`'s
-desktop `PopoverPrimitive.Root` each satisfy this. Consumers can
+desktop `PopoverPrimitive.Root`, or the centered form's Dialog root,
+each satisfy this. Consumers can
 drop the menu into any flex container without an intermediary
 wrapping View. The phone wrap is the load-bearing one:
 `@rn-primitives/dialog`'s Root renders a default `View` on native,
@@ -461,9 +494,9 @@ therefore not a substrate consumer either.
   `Section.header` — is consumer-supplied. Consumers route their own
   copy through the translation surface; the substrate has nothing to
   translate.
-- **Baseline:** composed from the existing `Popover`, `Sheet`, and
-  `Input` primitives plus the virtualizer — no react-native-reusables
-  scaffold of its own. Per
+- **Baseline:** composed from the existing `Popover`, `Sheet`, `Dialog`
+  and `Input` primitives plus the virtualizer — no
+  react-native-reusables scaffold of its own. Per
   [`components.md`](../components.md), it lives in `components/ui/`
   as a primitive.
 
@@ -475,7 +508,8 @@ Per the [`components.md` axes-driven rule](../components.md#storybook-story-conv
 - **Modes** — `as-trigger` (combobox, Shape 1) · `in-overlay`
   (Shape 2).
 - **States** — closed · open · no-results (`renderEmpty`) ·
-  with-sticky-footer · disabled (`as-trigger`) ·
+  with-sticky-footer · centered (the Dialog off phone, the Sheet on
+  phone) · disabled (`as-trigger`) ·
   long-list-virtualized (200+ rows, sticky headers) · initial-scroll
   (a long list opening on a mid-list row, desktop and phone; an
   absent row id opening at the top) · scroll-request (a far section's

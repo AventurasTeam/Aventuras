@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-native-web-vite'
-import { expect, fn, screen, userEvent, waitFor } from 'storybook/test'
+import { expect, fn, screen, userEvent, waitFor, within } from 'storybook/test'
 
 import { AppActionsMenuPure } from './app-actions-menu-pure'
 import { buildGoToGroup } from './go-to-group'
@@ -142,6 +142,7 @@ export const InStoryWorld: Story = {
 
 // actions-menu.md → Anatomy: the curated core runs GO TO, STORY TOOLS, APP.
 const openCloseModalFromWorld = fn()
+const openLeadPickerFromWorld = fn()
 
 export const InStoryCoreGroups: Story = {
   args: {
@@ -150,13 +151,15 @@ export const InStoryCoreGroups: Story = {
     goTo: buildGoToGroup({ storyId: 'story_1', branchId: 'br_1', surface: 'world' }, fn()),
     storyTools: buildStoryToolsGroup({
       branchId: 'br_1',
-      canClose: true,
       gateReason: undefined,
-      openCloseModal: openCloseModalFromWorld,
+      hasCharacter: true,
+      openLeadPicker: openLeadPickerFromWorld,
+      close: { branchId: 'br_1', canClose: true, openCloseModal: openCloseModalFromWorld },
     }),
   },
   play: async () => {
-    await userEvent.click(screen.getByRole('button', { name: /Actions/ }))
+    const trigger = screen.getByRole('button', { name: /Actions/ })
+    await userEvent.click(trigger)
     await screen.findByPlaceholderText('Search actions…')
     // The headers render uppercase through CSS; the DOM keeps the copy as written.
     const goTo = screen.getByText('Go to')
@@ -165,9 +168,42 @@ export const InStoryCoreGroups: Story = {
     expect(goTo.compareDocumentPosition(storyTools) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(storyTools.compareDocumentPosition(app) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
 
-    await userEvent.click(await screen.findByRole('option', { name: 'Close chapter…' }))
+    const setLead = await screen.findByRole('option', { name: 'Set lead character…' })
+    const close = screen.getByRole('option', { name: 'Close chapter…' })
+    expect(setLead.compareDocumentPosition(close) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    await userEvent.click(close)
     await waitFor(() => expect(openCloseModalFromWorld).toHaveBeenCalledTimes(1))
     expect(openCloseModalFromWorld).toHaveBeenCalledWith({ branchId: 'br_1' })
+    expect(openLeadPickerFromWorld).not.toHaveBeenCalled()
+
+    // The overlay closes on activation; reopen it for the other entry.
+    await userEvent.click(trigger)
+    await userEvent.click(await screen.findByRole('option', { name: 'Set lead character…' }))
+    await waitFor(() => expect(openLeadPickerFromWorld).toHaveBeenCalledTimes(1))
+    expect(openLeadPickerFromWorld).toHaveBeenCalledWith({ branchId: 'br_1' })
+    expect(openCloseModalFromWorld).toHaveBeenCalledTimes(1)
+  },
+}
+
+/** A new story, or one that isn't open: no chapter to close, and the lead can still be set. */
+export const StoryToolsWithNoClosableChapter: Story = {
+  args: {
+    diagnosticsEnabled: false,
+    onOpenDiagnosticsHub: fn(),
+    storyTools: buildStoryToolsGroup({
+      branchId: 'br_1',
+      gateReason: undefined,
+      hasCharacter: true,
+      openLeadPicker: fn(),
+      close: { branchId: 'br_1', canClose: false, openCloseModal: fn() },
+    }),
+  },
+  play: async () => {
+    await userEvent.click(screen.getByRole('button', { name: /Actions/ }))
+    const group = await screen.findByRole('group', { name: 'Story tools' })
+    const [only, ...rest] = within(group).getAllByRole('option')
+    expect(only).toHaveAccessibleName('Set lead character…')
+    expect(rest).toEqual([])
   },
 }
 
@@ -180,15 +216,18 @@ export const StoryToolsWhileARunHolds: Story = {
     onOpenDiagnosticsHub: fn(),
     storyTools: buildStoryToolsGroup({
       branchId: 'br_1',
-      canClose: true,
       gateReason: GATE_REASON,
-      openCloseModal: fn(),
+      hasCharacter: true,
+      openLeadPicker: fn(),
+      close: { branchId: 'br_1', canClose: true, openCloseModal: fn() },
     }),
   },
   play: async () => {
     await userEvent.click(screen.getByRole('button', { name: /Actions/ }))
-    const entry = await screen.findByRole('option', { name: 'Close chapter…' })
-    await expect(entry).toHaveAttribute('aria-disabled', 'true')
-    await expect(screen.getByTitle(GATE_REASON)).toBeInTheDocument()
+    for (const name of ['Set lead character…', 'Close chapter…']) {
+      const entry = await screen.findByRole('option', { name })
+      await expect(entry).toHaveAttribute('aria-disabled', 'true')
+      await expect(within(entry).getByTitle(GATE_REASON)).toBeInTheDocument()
+    }
   },
 }

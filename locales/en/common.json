@@ -180,6 +180,7 @@
     },
     "storyTools": {
       "header": "Story tools",
+      "setLead": "Set lead character…",
       "closeChapter": "Close chapter…"
     },
     "generationStatusPill": {

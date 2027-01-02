@@ -11,6 +11,7 @@ import {
   interruptMemoryRuns,
   isHeadReversalBlocked,
   isStoryBusy,
+  leadPickerStore,
   navigationStore,
   recoveryReportStore,
   resetAllStores,
@@ -74,6 +75,13 @@ describe('lib/stores public surface', () => {
     expect(typeof recoveryReportStore.publish).toBe('function')
     expect(typeof recoveryReportStore.claim).toBe('function')
     expect(typeof recoveryReportStore.acknowledge).toBe('function')
+  })
+
+  it('exposes the lead picker selector + mutators', () => {
+    expect(typeof leadPickerStore.useRequest).toBe('function')
+    expect(typeof leadPickerStore.getState).toBe('function')
+    expect(typeof leadPickerStore.openLeadPicker).toBe('function')
+    expect(typeof leadPickerStore.closeLeadPicker).toBe('function')
   })
 
   it('resetAllStores clears every store', () => {
@@ -145,8 +153,10 @@ describe('lib/stores public surface', () => {
       activeRecoveryReport: claimedReport,
     })
 
+    leadPickerStore.openLeadPicker({ branchId: 'br_1' })
     resetAllStores()
 
+    expect(leadPickerStore.getState().request).toBeNull()
     expect(generationStore.getTxState().runs.size).toBe(0)
     expect(generationStore.getTxState().deferred.size).toBe(0)
     expect(navigationStore.getNavigation().currentStoryId).toBeNull()

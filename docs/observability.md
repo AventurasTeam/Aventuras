@@ -315,7 +315,8 @@ convention, and the expectation that subsystems route through
   flagged rows it reads to turn off number more than one, and a
   chapter close's reads do at each task's start and each `read_turns`
   call, which then read the branch as having no lead: the task names
-  none, and its marks count from none),
+  none, and its marks count from none. A Story Settings save that makes
+  the story need a lead logs it too, and is then refused),
   `entity_delete_rejected` /
   `lore_delete_rejected` / `thread_delete_rejected` /
   `happening_delete_rejected` (warn: a confirmed delete refused —

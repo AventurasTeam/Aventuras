@@ -14,6 +14,7 @@ import { settingsWindowEditHref } from '@/components/app-settings/settings-links
 import { ChapterOverlaysHost } from '@/components/chapters/chapter-overlays-host'
 import { EmbeddingUpgradeHost } from '@/components/embedder/embedding-upgrade-host'
 import { SwapResumeHost } from '@/components/embedder/swap-resume-host'
+import { LeadPickerHost } from '@/components/entity/lead-picker-host'
 import { GatedStack } from '@/components/onboarding/gated-stack'
 import { RailViewportWatcher } from '@/components/reader/rail/rail-viewport-watcher'
 import { openSetWindow } from '@/components/reader/set-window'
@@ -183,6 +184,7 @@ export default function RootLayout() {
                     <Toaster />
                     <MemoryRunToasts />
                     <ChapterOverlaysHost />
+                    <LeadPickerHost />
                     <PortalHost />
                     <DrizzleStudioDevTools />
                   </BottomSheetModalProvider>

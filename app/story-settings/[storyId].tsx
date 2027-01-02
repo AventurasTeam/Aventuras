@@ -320,7 +320,7 @@ function StorySettingsSurface({
                     settings={data.settings}
                     definition={data.definition}
                     draft={draft}
-                    // Focus too: a covered screen reads nothing, and a return to it reads again.
+                    // Focus too: a covered screen estimates nothing; a return to it estimates again.
                     active={activeTab === 'memory' && isFocused}
                   />
                 )}
@@ -407,13 +407,10 @@ function StorySettingsSurface({
               ? { storyId, branchId: currentBranchId, surface: 'story-settings' }
               : undefined
           }
+          gateReason={disabledReason}
           closeChapter={
             openBranchId != null
-              ? {
-                  branchId: openBranchId,
-                  canClose: chapterProgress.canClose,
-                  gateReason: disabledReason,
-                }
+              ? { branchId: openBranchId, canClose: chapterProgress.canClose }
               : undefined
           }
           beforeNavigate={session.requestLeave}

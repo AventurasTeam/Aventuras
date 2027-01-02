@@ -5,6 +5,7 @@ import type { ModelRef } from '@/components/compounds/provider-model-picker'
 import { InlineLink } from '@/components/ui/inline-link'
 import { Tag } from '@/components/ui/tag'
 import { Text } from '@/components/ui/text'
+import { useBranchLead } from '@/hooks/use-branch-lead'
 import type { StorySettings } from '@/lib/db'
 import { t } from '@/lib/i18n'
 
@@ -195,7 +196,7 @@ export type MemoryHeadroomLineProps = {
   settings: StorySettings
   definition: StoryDefinitionState
   draft: MemoryKnobsDraft
-  /** The Memory tab is shown on a focused screen; nothing is read otherwise. */
+  /** The Memory tab is shown on a focused screen; only the lead is read otherwise. */
   active: boolean
 }
 
@@ -207,13 +208,17 @@ export function MemoryHeadroomLine({
   draft,
   active,
 }: MemoryHeadroomLineProps): ReactElement | null {
+  const { status: leadStatus, lead } = useBranchLead(branchId)
   const { state, rowsWarnings } = useMemoryHeadroom({
     branchId,
     settings,
     // The object itself: the hook reads again on a definition it hasn't seen.
     definition: definition.status === 'ok' ? definition.definition : null,
+    leadId: lead === null ? null : lead?.id,
     draft,
-    active,
+    // Waits for the lead, or the first show would estimate twice. With no branch the lead is never
+    // read, and the hook shows its error note whether active or not.
+    active: active && leadStatus !== 'pending',
   })
   const onSetWindow = useSetWindowPush()
   return state === null ? null : (

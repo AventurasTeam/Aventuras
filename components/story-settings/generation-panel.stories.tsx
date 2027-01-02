@@ -158,6 +158,9 @@ function Harness({
   )
 }
 
+/** The line asking for a lead, with or without someone to pick: for a check that none shows. */
+const ANY_LEAD_LINE = /^This story needs a lead/
+
 const COPY = {
   mode: t('storySettings:generation.mode'),
   narration: t('storySettings:generation.narration'),
@@ -329,7 +332,7 @@ export const RefusesASwitchThatNeedsALead: Story = {
   args: { characters: withNoLead },
   play: async ({ args }) => {
     await leadRead()
-    expect(screen.queryByText(COPY.leadNeeded)).not.toBeInTheDocument()
+    expect(screen.queryByText(ANY_LEAD_LINE)).not.toBeInTheDocument()
 
     await userEvent.click(modeOption('adventure'))
     expect(await screen.findByText(COPY.leadNeeded)).toBeInTheDocument()
@@ -339,7 +342,7 @@ export const RefusesASwitchThatNeedsALead: Story = {
 
     await userEvent.click(modeOption('creative'))
     await sessionClean()
-    expect(screen.queryByText(COPY.leadNeeded)).not.toBeInTheDocument()
+    expect(screen.queryByText(ANY_LEAD_LINE)).not.toBeInTheDocument()
 
     await userEvent.click(narrationOption('1st'))
     expect(await screen.findByText(COPY.leadNeeded)).toBeInTheDocument()
@@ -349,7 +352,7 @@ export const RefusesASwitchThatNeedsALead: Story = {
 
     await userEvent.click(narrationOption('3rd'))
     await sessionClean()
-    expect(screen.queryByText(COPY.leadNeeded)).not.toBeInTheDocument()
+    expect(screen.queryByText(ANY_LEAD_LINE)).not.toBeInTheDocument()
     expect(args.onCommit).not.toHaveBeenCalled()
   },
 }
@@ -536,7 +539,7 @@ export const AFailedLeadReadComesBackWithItsReason: Story = {
     const bar = await saveBar()
     // Nobody knows yet whether the branch has a lead: the action is what refuses.
     expect(saveButton(bar)).toBeEnabled()
-    expect(screen.queryByText(COPY.leadNeeded)).not.toBeInTheDocument()
+    expect(screen.queryByText(ANY_LEAD_LINE)).not.toBeInTheDocument()
 
     leadReadFails = false
     await userEvent.click(screen.getByRole('button', { name: COPY.leadRetry }))
@@ -683,7 +686,7 @@ export const ACorruptDefinitionWithAReadableMode: Story = {
     expectNoDefinitionFields()
     await leadRead()
     // The mode would need a lead, but nothing here is a draft the line could be about.
-    expect(screen.queryByText(COPY.leadNeeded)).not.toBeInTheDocument()
+    expect(screen.queryByText(ANY_LEAD_LINE)).not.toBeInTheDocument()
     expect(screen.getByRole('switch', { name: COPY.composerModes })).not.toHaveAttribute(
       'aria-disabled',
       'true',

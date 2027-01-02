@@ -360,7 +360,8 @@ The two screens share that copy, so a change to it changes both.
   Where neither holds in the stored definition, the picker also offers
   `No lead`, which unsets it. Under the field, while the draft needs a
   lead and the branch has none, a line says the story needs a lead on
-  this branch.
+  this branch; when it has no active character to pick, the line says
+  that too and points to World.
   - **While it reads and writes.** Until the branch's characters are
     first read, the field is disabled and says
     `Reading this branch's characters…`. When a read fails,
@@ -911,7 +912,8 @@ five pass numeric validation), Story Settings compares the budget sum
 against the narrative model's context window after subtracting a live
 dry-run estimate of the active branch's non-retrieval prompt. The line
 runs only while the Memory tab is shown on a focused screen: every
-tab's panel stays mounted, and a hidden one reads nothing.
+tab's panel stays mounted, and a hidden one reads nothing but the
+branch's lead, which the screen's Actions menu reads too.
 
 - **Dry-run baseline estimator.** A read-only async helper in `lib/`
   reads the prompt buffer via `readPromptBuffer` and selects the real
@@ -933,8 +935,14 @@ tab's panel stays mounted, and a hidden one reads nothing.
   when the line turns active (the tab shown, or the screen focused
   again), on a `branchId` change or a branch head-entry change, when a
   run or a reversal settles (a classifier pass or a close changes the
-  floor without moving the head), and when the stored settings or
-  definition change, as a save on any tab does. It fires debounced
+  floor without moving the head), when the branch's lead changes or
+  reading it again fails (the prompt names the lead, a happening's
+  knowers are counted with it, and a lead set from the Actions menu
+  settles no run), and when the stored
+  settings or definition change, as a save on any tab does. The first
+  estimate waits for the lead to be read, so a first show estimates
+  once; a failed read holds nothing back, since the estimate reads the
+  lead itself. The render fires debounced
   (~200 ms) when prompt-affecting draft fields change. No estimate
   starts, from any trigger, while `partialChapterBuffer` or
   `protectedBuffer` is temporarily invalid, and the last figure holds;

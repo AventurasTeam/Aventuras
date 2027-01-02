@@ -32,8 +32,13 @@ export type MemoryHeadroomHookInput = {
   settings: StorySettings
   /** Null while the stored definition is missing or unreadable. By identity: a new object re-reads. */
   definition: StoryDefinition | null
+  /**
+   * The branch's lead, whose knowledge prices a happening: a change re-reads at once. Undefined when
+   * it can't be read, apart from null, so a first lead whose own read failed counts as a change.
+   */
+  leadId: string | null | undefined
   draft: MemoryKnobsDraft
-  /** The Memory tab is shown on a focused screen; nothing is read otherwise. */
+  /** The Memory tab is shown on a focused screen, its lead read or failed; else nothing is read. */
   active: boolean
 }
 
@@ -50,7 +55,7 @@ const BUFFER_KEYS = [
 type BufferKnobs = Pick<StorySettings, (typeof BUFFER_KEYS)[number]>
 
 /** What an estimate started on. */
-type Started = Pick<ReadInput, 'tailId' | 'settleCount' | 'settings'> & {
+type Started = Pick<ReadInput, 'tailId' | 'settleCount' | 'settings' | 'leadId'> & {
   branchId: string
   definition: StoryDefinition
   buffers: BufferKnobs
@@ -63,7 +68,8 @@ const sameStored = (a: Started, b: Started): boolean =>
   a.tailId === b.tailId &&
   a.settleCount === b.settleCount &&
   a.settings === b.settings &&
-  a.definition === b.definition
+  a.definition === b.definition &&
+  a.leadId === b.leadId
 
 type HeldEstimate = { branchId: string | null; estimate: NarrativeBaseline | null }
 
@@ -72,6 +78,7 @@ function useBaseline({
   branchId,
   settings,
   definition,
+  leadId,
   draft,
   active,
   tailId,
@@ -102,7 +109,15 @@ function useBaseline({
       protectedBuffer,
       piggybackMode,
     }
-    const next: Started = { branchId, tailId, settleCount, settings, definition, buffers }
+    const next: Started = {
+      branchId,
+      tailId,
+      settleCount,
+      settings,
+      definition,
+      leadId,
+      buffers,
+    }
     // With what last started, not with the last render: an edit put back in time starts nothing,
     // and one that a refresh overtook goes with it.
     const last = started.current
@@ -128,6 +143,7 @@ function useBaseline({
     branchId,
     definition,
     fullChapterInBuffer,
+    leadId,
     partialChapterBuffer,
     piggybackMode,
     protectedBuffer,
@@ -175,6 +191,7 @@ function useRowsWarnings({
   branchId,
   settings,
   definition,
+  leadId,
   draft,
   active,
   tailId,
@@ -185,8 +202,8 @@ function useRowsWarnings({
   const [held, setHeld] = useState<HeldRows>(() => noRows(source))
   if (held.branchId !== source) setHeld(noRows(source))
 
-  // Apart from the estimate, since a buffer edit changes no row. `settings`, `settleCount` and
-  // `tailId` are here to re-read, not to be read.
+  // Apart from the estimate, since a buffer edit changes no row. `settings`, `settleCount`,
+  // `tailId` and `leadId` are here to re-read, not to be read.
   useEffect(() => {
     if (!active || branchId === null || definition === null) return undefined
     let live = true
@@ -197,7 +214,7 @@ function useRowsWarnings({
     return () => {
       live = false
     }
-  }, [active, branchId, definition, reads, settings, settleCount, tailId])
+  }, [active, branchId, definition, leadId, reads, settings, settleCount, tailId])
 
   // A rest starts with the render that brings the edit, so costs arriving in it wait as well.
   const [edit, setEdit] = useState<BudgetEdit>({ budgets: draft.retrievalBudgets, resting: false })

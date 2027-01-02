@@ -32,8 +32,8 @@ Cross-cutting principles that govern this screen are in
   affordance specified in the principle.
 - [Actions menu (contextual zone)](../../patterns/actions-menu.md#contextual-zone) —
   the zone is empty here. `Close chapter…` is a `STORY TOOLS` entry
-  on every in-story surface, and a card's `Jump to chapter →` is the
-  chapter jump.
+  on every in-story surface of the open story, and a card's
+  `Jump to chapter →` is the chapter jump.
 
 ## Layout
 
@@ -505,8 +505,8 @@ writing, which expands when the run ends like any fresh close.
 ## Chapter-close modal
 
 Triggered from four places: the Actions menu's `Close chapter…`, a
-`STORY TOOLS` entry on every in-story surface; this screen's
-in-progress card's `Close chapter…`; the reader's chapter popover
+`STORY TOOLS` entry on every in-story surface of the open story; this
+screen's in-progress card's `Close chapter…`; the reader's chapter popover
 `Close chapter manually`; and an AI entry's `Close chapter here` in the
 reader, which opens it with that entry picked as the end. Same modal,
 same shape — uniform UX. A trigger on a surface with a dirty draft

@@ -2301,9 +2301,10 @@ app_settings.default_suggestion_categories: {
 Per-mode dict; sibling field on `app_settings` rather than nested
 inside `default_story_settings` because the per-mode shape doesn't
 fit `Partial<StorySettings>` (`stories.settings.suggestionCategories`
-is a flat array — the story's mode is fixed at creation and only
-the mode-matched default applies). Same placement rationale as
-`default_calendar_id`. Bundled curated initial values ship in code
+is a flat array — a story holds one list, filled from its mode's
+default at creation, or from the draft mode's through
+`Reset to mode defaults`; a mode switch re-seeds nothing). Same
+placement rationale as `default_calendar_id`. Bundled curated initial values ship in code
 (genre/tone-preset-style JSON catalog); user-editable in App Settings
 → Story Defaults → Suggestion categories. Editor lives in
 [`story-settings.md → Suggestion categories`](./ui/screens/story-settings/story-settings.md#suggestion-categories);
@@ -3607,8 +3608,8 @@ branch's stack, whose snapshots can hold the re-run's values.
 **One redo stack per branch.** A delta-logged write clears its own
 branch's stack. A write on one branch can't touch another's rows or log
 positions, so another branch's stack stays exact. A story-level write
-clears no stack: the one redo a definition save can contradict leaves a
-branch without the lead a new mode or narration needs, a state
+clears no stack: the one undo or redo a definition save can contradict
+leaves a branch without the lead a new mode or narration needs, a state
 [The lead](#the-lead) already handles, since the branch's next turn
 refuses and says why. Undo on a branch, look at another branch
 or story, and Redo is still waiting on return; a fork leaves the
