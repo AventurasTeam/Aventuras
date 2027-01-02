@@ -593,7 +593,10 @@ story. An exit from them that does leave the stack, such as
 
 When the story goes idle under the modal, its run committed, failed or
 cancelled, nothing is left to warn about: the modal closes by itself as
-`Stay` does, and the next exit goes through without asking. A run that
+`Stay` does, and the next exit goes through without asking, but for the
+first half second: in that time an exit does nothing, Android's Back
+included, since an Enter or a Back meant for `Stay` lands on the screen
+beneath and would drop an unsent draft. A run that
 chains another leaves no idle moment, so the modal stays up until the
 last one ends. After `Cancel & leave` the leave goes ahead however the
 run ends.

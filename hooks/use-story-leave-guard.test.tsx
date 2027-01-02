@@ -13,6 +13,8 @@ type CancelStoryRuns = (storyId: string, branchId: string) => Promise<void>
 
 const nav = vi.hoisted(() => ({
   preventRemove: false,
+  /** What each render asked for, oldest first. */
+  prevented: [] as boolean[],
   onPrevented: null as null | ((event: { data: { action: unknown } }) => void),
   dispatch: vi.fn<(action: unknown) => void>(),
   focused: true,
@@ -31,6 +33,7 @@ vi.mock('@react-navigation/native', () => ({
     select({ routes: nav.routes }),
   usePreventRemove: (prevent: boolean, onPrevented: Prevented) => {
     nav.preventRemove = prevent
+    nav.prevented.push(prevent)
     nav.onPrevented = onPrevented
   },
 }))
@@ -118,6 +121,7 @@ beforeEach(() => {
 })
 afterEach(() => {
   cleanup()
+  vi.useRealTimers()
   vi.restoreAllMocks()
 })
 
@@ -450,6 +454,8 @@ describe('useStoryLeaveGuard', () => {
     rerender()
 
     expect(result.current.dialog?.props.open).toBe(false)
+    act(() => void generationStore.finishRun('run_story_1'))
+    expect(nav.preventRemove).toBe(false)
   })
 
   it.each([
@@ -467,6 +473,59 @@ describe('useStoryLeaveGuard', () => {
     expect(result.current.dialog?.props.open).toBe(false)
     expect(nav.dispatch).not.toHaveBeenCalled()
     expect(cancelStoryRuns).not.toHaveBeenCalled()
+  })
+
+  // An Enter or Android's Back meant for the `Stay` that was there.
+  it('lets a leave do nothing for half a second after the dialog closed by itself', () => {
+    vi.useFakeTimers()
+    const push = vi.fn()
+    let asked: unknown[] = []
+    generationStore.startRun(inFlightRun('story_1'))
+    const { result } = renderHook(() => {
+      const guard = useStoryLeaveGuard('story_1', 'br_1')
+      asked.push(guard.dialog?.props.open)
+      return guard
+    })
+    act(() => nav.onPrevented?.({ data: { action: BACK } }))
+    nav.prevented = []
+    act(() => void generationStore.finishRun('run_story_1'))
+
+    expect(nav.prevented).not.toContain(false)
+    act(() => vi.advanceTimersByTime(499))
+    expect(nav.preventRemove).toBe(true)
+    asked = []
+    act(() => nav.onPrevented?.({ data: { action: BACK } }))
+    act(() => result.current.guardLeave(push))
+    expect(asked).not.toContain(true)
+    expect(nav.dispatch).not.toHaveBeenCalled()
+
+    act(() => vi.advanceTimersByTime(1))
+    expect(nav.preventRemove).toBe(false)
+    expect(push).not.toHaveBeenCalled()
+    act(() => result.current.guardLeave(push))
+    expect(push).toHaveBeenCalledOnce()
+  })
+
+  it('asks as ever when a run starts in that half second', () => {
+    generationStore.startRun(inFlightRun('story_1'))
+    const { result } = renderHook(() => useStoryLeaveGuard('story_1', 'br_1'))
+    act(() => nav.onPrevented?.({ data: { action: BACK } }))
+    act(() => void generationStore.finishRun('run_story_1'))
+    act(() => generationStore.startRun({ ...inFlightRun('story_1'), runId: 'run_later' }))
+
+    act(() => nav.onPrevented?.({ data: { action: BACK } }))
+
+    expect(result.current.dialog?.props.open).toBe(true)
+  })
+
+  it('lets a leave go at once after a pressed Stay whose run then ends', () => {
+    generationStore.startRun(inFlightRun('story_1'))
+    const { result } = renderHook(() => useStoryLeaveGuard('story_1', 'br_1'))
+    act(() => nav.onPrevented?.({ data: { action: BACK } }))
+    act(() => result.current.dialog?.props.onStay())
+
+    act(() => void generationStore.finishRun('run_story_1'))
+
     expect(nav.preventRemove).toBe(false)
   })
 
