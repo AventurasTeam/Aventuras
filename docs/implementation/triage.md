@@ -19,26 +19,6 @@ slice-planning gate forces its resolution before that slice is planned.
 
 ## Inbox
 
-- **Nothing is exhaustive over run kinds.** Give the pipeline a new kind:
-  everything compiles, and five places do the wrong thing. The reader's
-  pill reads as generating narrative (`PILL_PHASE_BY_RUN_KIND` in
-  `components/reader/generation-phase.ts`), or for a kind that isn't
-  interruptible doesn't show at all, its Cancel included (`pillRunOf` falls
-  back on `selectBannerRun`); Story Settings' always reads as generating
-  narrative (`storySettingsGenerationPhase` in
-  `components/story-settings/generation-run.ts`); a disabled control's
-  tooltip names no run (`generationGateReason`, the same file); the banner
-  stays hidden (`bannerLabel` in
-  `components/compounds/use-memory-run-banner.ts`, and for a kind that
-  isn't interruptible `selectBannerRun` before it); and a start it refuses
-  reads as one that failed (`RUN_BLOCKERS` in
-  `components/reader/system-entry-actions.tsx`). `RunState.kind` is
-  `string`, and `RUN_BLOCKERS` is a plain set. Found at Slice 7c.7's review
-  (2027-01-01). **Settled by** a closed kind type on `RunState`, or for the
-  pill's map alone
-  `satisfies Record<Exclude<BlockingKind, 'per-turn' | 'suggestion-refresh' | 'translation-retry'>, GenerationPhase>`,
-  which was tried: it compiles, and goes red for a missing kind.
-
 - **The open threads in a close's prompt change order after a restart.**
   Create thread Zeta, then Alpha, close a chapter, restart the app and
   regenerate the chapter's summary: the prompt can list Alpha first. Only

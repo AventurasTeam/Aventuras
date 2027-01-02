@@ -118,6 +118,7 @@ export type {
   Pipeline,
   PipelineError,
   PipelineEvent,
+  PipelineKind,
   PreflightFailedStart,
   PreflightSnapshot,
   RejectedStart,

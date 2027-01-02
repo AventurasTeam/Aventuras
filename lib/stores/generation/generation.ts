@@ -1,14 +1,20 @@
 import { useStore } from 'zustand'
 import { createStore } from 'zustand/vanilla'
 
-import type { CHAPTER_SUMMARY_REGEN_KIND } from '@/lib/chapters'
 import type { CloseTask } from '@/lib/db'
+import type { PipelineKind } from '@/lib/pipeline'
 
 import { currentStoryStore } from '../current-story/current-story'
 
-// Typed to the constant, not imported: a value import would load lib/chapters in vitest's setup,
+// Literals, not the kinds' constants: a value import would load their modules in vitest's setup,
 // ahead of its tests' mocks (lessons-learned/test-setup-import-graph-breaks-mocks.md).
-const SUMMARY_REGEN: typeof CHAPTER_SUMMARY_REGEN_KIND = 'chapter-summary-regen'
+const BANNER_BY_KIND: Record<string, boolean | undefined> = {
+  'per-turn': false,
+  'suggestion-refresh': false,
+  'periodic-classifier': true,
+  'chapter-close': true,
+  'chapter-summary-regen': true,
+} satisfies Record<PipelineKind, boolean>
 
 export type DeferredWork = { readonly pass?: true; readonly close?: true }
 export type DeferredWorkKind = keyof DeferredWork
@@ -500,14 +506,15 @@ export function selectMemoryRun(txState: TxState, scope: RunScope): RunState | u
 }
 
 /**
- * The run the banner names: `selectMemoryRun`'s, else the scope's summary regeneration, which a
- * head reversal can't interrupt and so must not read as a memory run. Stable as that selector is.
+ * The run the banner names: `selectMemoryRun`'s, else the scope's first of a kind with a banner: a
+ * summary regeneration, which a head reversal can't interrupt and so must not read as a memory
+ * run. Stable as that selector is.
  */
 export function selectBannerRun(txState: TxState, scope: RunScope): RunState | undefined {
   const memoryRun = selectMemoryRun(txState, scope)
   if (memoryRun !== undefined) return memoryRun
   for (const run of txState.runs.values())
-    if (run.kind === SUMMARY_REGEN && inScope(run, scope)) return run
+    if (BANNER_BY_KIND[run.kind] && inScope(run, scope)) return run
   return undefined
 }
 
