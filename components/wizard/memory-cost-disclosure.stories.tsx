@@ -117,6 +117,11 @@ export const ExpandedWithLadder: Story = {
     expect(screen.getByText('~4.6 MB over 30 chapters')).toBeInTheDocument()
     expect(screen.getByText('~9.2 MB over 30 chapters')).toBeInTheDocument()
     expect(within(native).getByText('~14 MB over 30 chapters')).toBeInTheDocument()
+    expect(
+      screen.getByText(
+        'Storage estimate assumes a 30-chapter story at 24k tokens per chapter; scales linearly with story length.',
+      ),
+    ).toBeVisible()
   },
 }
 

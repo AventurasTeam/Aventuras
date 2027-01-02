@@ -249,6 +249,7 @@ export async function* runCloseTask(
   let step = 1
   while (step <= CLOSE_TASK_STEP_BUDGET) {
     if (ctx.phase.abortSignal.aborted) return { status: 'aborted' }
+    ledger.noteStep()
     const result = await generateToolStep(
       TARGET,
       {

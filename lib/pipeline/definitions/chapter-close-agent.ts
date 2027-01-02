@@ -174,5 +174,6 @@ export async function* closeAgentPhase(
     const stop = yield* runPlannedEntry(planned, agent, optionsFor(planned.part))
     if (stop) return stop
   }
+  ledger.settleNoToolCalls()
   return { status: 'completed' }
 }

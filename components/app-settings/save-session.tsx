@@ -42,6 +42,12 @@ function writtenKeys(op: AppSettingsOp): WrittenKey[] {
       return patchKeys(op.patch).map((key) => ({ element: `profiles[${op.profileId}]`, key }))
     case 'set-assignment':
       return [{ element: 'assignments', key: op.agent }]
+    case 'patch-default-story-settings':
+      return patchKeys(op.patch).map((key) => ({ element: 'defaultStorySettings', key }))
+    case 'set-default-suggestion-categories':
+      return [{ element: 'defaultSuggestionCategories', key: op.mode }]
+    case 'set-lore-create-cap':
+      return [{ element: 'appSettings', key: 'closeLoreCreateCap' }]
   }
 }
 
@@ -147,7 +153,10 @@ export type AppSettingsSectionRegistration = {
   dirtyFields: readonly string[]
   /** This section's ops for the save; side-effect free. */
   getOps: () => readonly AppSettingsOp[]
-  /** After-commit check's draft. Required: ops diff the live store, which the commit reloads. */
+  /**
+   * The draft the after-commit check compares, read before and after the commit. Required: the
+   * commit reloads the stored values an op was built against, so ops can't show a draft that moved.
+   */
   getDraftSnapshot: () => unknown
   invalidReason?: string
   reset: () => void

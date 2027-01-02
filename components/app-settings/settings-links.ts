@@ -42,21 +42,30 @@ export type ProfilesLinkRequest =
   | { kind: 'profile'; profileId: string }
   | { kind: 'slot'; slot: ProfilesLinkSlot }
 
+/** What a Memory link asks for: the default embedder's card. */
+export type MemoryLinkRequest = { kind: 'embedder' }
+
 /**
  * `tab` is a rail tab, else null. On `tab=providers`, `request` is the landing, else `add=1`'s
  * picker, else null; a link missing `providerId` or an `edit=window`'s `modelId`, or with an
  * unknown `edit` or `highlight`, names no landing. On `tab=profiles`, `request` is a non-empty
- * `profileId`, else a `slot` that is a `ProfilesLinkSlot`, else null (C6).
+ * `profileId`, else a `slot` that is a `ProfilesLinkSlot`, else null (C6). On `tab=memory`,
+ * `request` is `highlight=embedder`'s card, else null.
  */
 export type SettingsLink =
-  | { tab: Exclude<AppSettingsRailTabId, 'providers' | 'profiles'> | null; request: null }
+  | {
+      tab: Exclude<AppSettingsRailTabId, 'providers' | 'profiles' | 'memory'> | null
+      request: null
+    }
   | { tab: 'providers'; request: ProvidersLinkRequest | null }
   | { tab: 'profiles'; request: ProfilesLinkRequest | null }
+  | { tab: 'memory'; request: MemoryLinkRequest | null }
 
 export type SettingsWindowEditHref =
   `/settings?tab=providers&providerId=${string}&modelId=${string}&edit=window`
 export type SettingsCustomIdHref =
   `/settings?tab=providers&providerId=${string}&highlight=custom-id`
+export type SettingsEmbedderHref = '/settings?tab=memory&highlight=embedder'
 export type SettingsProfileHref = `/settings?tab=profiles&profileId=${string}`
 export type SettingsSlotHref = `/settings?tab=profiles&slot=${string}`
 export type EmbedderGateBlockReason = Extract<EmbedderGateResult, { usable: false }>['reason']
@@ -110,11 +119,16 @@ function readProfilesRequest(params: SettingsLinkParams): ProfilesLinkRequest | 
   return isProfilesLinkSlot(slot) ? { kind: 'slot', slot } : null
 }
 
+function readMemoryRequest(params: SettingsLinkParams): MemoryLinkRequest | null {
+  return firstValue(params.highlight) === 'embedder' ? { kind: 'embedder' } : null
+}
+
 /** Never throws: an unknown tab or parameter reads as absent. */
 export function readSettingsLink(params: SettingsLinkParams): SettingsLink {
   const raw = firstValue(params.tab)
   const tab = isAppSettingsRailTabId(raw) ? raw : null
   if (tab === 'profiles') return { tab, request: readProfilesRequest(params) }
+  if (tab === 'memory') return { tab, request: readMemoryRequest(params) }
   if (tab !== 'providers') return { tab, request: null }
   const landing = readProvidersLanding(params)
   if (landing !== null) return { tab, request: landing }
@@ -142,6 +156,11 @@ export function settingsCustomIdHref(providerId: string): SettingsCustomIdHref {
   return `${settingsTabHref('providers')}&providerId=${encodeURIComponent(providerId)}&highlight=custom-id`
 }
 
+/** The default embedder's card on Memory, for a link that exists to set one up. */
+export function settingsEmbedderHref(): SettingsEmbedderHref {
+  return `${settingsTabHref('memory')}&highlight=embedder`
+}
+
 /** A profile's card on Profiles, the narrative profile's included. */
 export function settingsProfileHref(profileId: string): SettingsProfileHref {
   return `${settingsTabHref('profiles')}&profileId=${encodeURIComponent(profileId)}`
@@ -155,14 +174,14 @@ export function settingsSlotHref(slot: ProfilesLinkSlot): SettingsSlotHref {
 /** Where a refused embedder gate is fixed (banners.md → Variants). */
 export function embedderGateSettingsHref(
   reason: EmbedderGateBlockReason,
-): '/settings?tab=embedding-models' | '/settings?tab=providers' | '/settings?tab=memory' {
+): '/settings?tab=embedding-models' | '/settings?tab=providers' | SettingsEmbedderHref {
   if (reason === 'model-not-installed' || reason === 'model-files-missing') {
     return settingsTabHref('embedding-models')
   }
   // The endpoint is edited on the provider's card; Memory's card would be a dead end.
   if (reason === 'provider-missing-endpoint') return settingsTabHref('providers')
   // Memory's card is the one control that picks the default embedder (R24).
-  return settingsTabHref('memory')
+  return settingsEmbedderHref()
 }
 
 /** The wizard's `Set up in Settings`: the wizard-assist slot, or Providers' add step with none. */

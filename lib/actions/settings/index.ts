@@ -96,3 +96,8 @@ export {
 } from './onboarding-values'
 export { buildProfileSeedOps, resetProfiles, type ResetProfilesResult } from './provider-defaults'
 export { resetAppSettings } from './reset'
+export {
+  DEFAULT_STORY_SETTINGS_KEYS,
+  type DefaultStorySettingsKey,
+  type DefaultStorySettingsPatch,
+} from './story-defaults'

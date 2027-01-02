@@ -13,7 +13,8 @@ Used by:
   and on Appearance in dropdown, radio and segment modes;
   Autocomplete-with-create on the default story language;
   Input primitive for the API-key field with trailing show/hide
-  eye; SwitchRow pattern on Appearance and Diagnostics)
+  eye; SwitchRow pattern on Providers, Memory, Composer,
+  Appearance and Diagnostics)
 - [Story Settings](../screens/story-settings/story-settings.md#generation-tab--definitional-fields--authoring-aids)
   (Select primitive across mode / narration / generation knobs;
   Autocomplete-with-create on the model and story language fields;

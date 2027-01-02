@@ -39,8 +39,8 @@ Three banner shapes are defined today:
   [App Settings · Providers](../screens/app-settings/app-settings.md#generation--providers);
   any other reason, no default picked among them, to
   [App Settings · Memory](../screens/app-settings/app-settings.md#memory),
-  whose card is App Settings' one control that picks the default
-  embedder.
+  where it lands on the card that is App Settings' one control that
+  picks the default embedder.
   Story creation is hard-gated until resolved, by the same check.
 - **Profile errors** — fires when at least one profile has a
   configuration error (e.g., references a model its provider's

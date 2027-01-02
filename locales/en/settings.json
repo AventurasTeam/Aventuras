@@ -628,5 +628,56 @@
   "actions": {
     "appGroup": "App",
     "openAppSettings": "Open App Settings"
+  },
+  "storyDefaults": {
+    "intro": "Defaults for new stories. Existing stories keep their own settings.",
+    "introMemory": "Defaults for new stories. Existing stories keep their own settings, but the app-wide limits at the end apply to every story.",
+    "budgets": {
+      "ofWindow": "Budgets: {{total, number}} tokens of {{window, number}} default narrative window (before scene, history & prompt overhead)"
+    },
+    "limits": {
+      "heading": "App-wide limits",
+      "hint": "Applies from the next chapter close.",
+      "loreCreates": "Lore creates per chapter",
+      "loreCreatesCaption": "0 disables automatic lore creation; existing lore can still be updated.",
+      "decrement": "Fewer lore creates per chapter",
+      "increment": "More lore creates per chapter",
+      "field": "lore creates per chapter"
+    },
+    "composer": {
+      "heading": "Composer prefs"
+    },
+    "categories": {
+      "heading": "Suggestion categories",
+      "menu": "Suggestion categories actions",
+      "mode": {
+        "adventure": "Adventure",
+        "creative": "Creative"
+      },
+      "field": {
+        "adventure": "Adventure suggestion categories",
+        "creative": "Creative suggestion categories"
+      },
+      "invalid": "{{mode}}: {{reason}}",
+      "empty": {
+        "adventure": "No categories set: new adventure stories start with the built-in ones.",
+        "creative": "No categories set: new creative stories start with the built-in ones."
+      },
+      "reset": "Reset to bundled defaults",
+      "resetTitle": {
+        "adventure": "Reset Adventure categories to the bundled defaults?",
+        "creative": "Reset Creative categories to the bundled defaults?"
+      },
+      "resetBody": "Replaces this list with the categories the app ships with. Your edits to it are discarded.",
+      "resetConfirm": "Reset",
+      "deleteBody": {
+        "adventure": "New adventure stories start without this category. Existing stories keep their list.",
+        "creative": "New creative stories start without this category. Existing stories keep their list."
+      },
+      "deleteLastBody": {
+        "adventure": "This is the last one, so new adventure stories start with the built-in categories. Existing stories keep their list.",
+        "creative": "This is the last one, so new creative stories start with the built-in categories. Existing stories keep their list."
+      }
+    }
   }
 }

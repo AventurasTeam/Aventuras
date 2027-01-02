@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import type { ProfilesPanel } from './profiles-panel'
 import type { ProvidersPanelProps } from './providers-panel'
+import type { StoryDefaultsMemoryPanelProps } from './story-defaults-memory-panel'
 import {
   APP_SETTINGS_PANELS,
   renderAppSettingsPanel,
@@ -21,6 +22,25 @@ vi.mock('./profiles-panel', () => ({
   ProfilesPanel: ({ linkRequest, active, requestTab }: Parameters<typeof ProfilesPanel>[0]) => (
     <button type="button" data-testid="panel" onClick={() => requestTab('providers')}>
       {`profiles ${linkRequest.seq} ${active ? 'shown' : 'hidden'}`}
+    </button>
+  ),
+}))
+vi.mock('./story-defaults-composer-panel', () => ({
+  StoryDefaultsComposerPanel: () => <p data-testid="panel">story defaults composer</p>,
+}))
+vi.mock('./story-defaults-memory-panel', () => ({
+  StoryDefaultsMemoryPanel: ({
+    linkRequest,
+    active,
+    requestTab,
+  }: StoryDefaultsMemoryPanelProps) => (
+    <button
+      type="button"
+      data-testid="panel"
+      data-landing={`${linkRequest.seq} ${active ? 'shown' : 'hidden'}`}
+      onClick={() => requestTab('embedding-models')}
+    >
+      story defaults memory
     </button>
   ),
 }))
@@ -42,19 +62,13 @@ vi.mock('./panels/diagnostics-tab-panel', () => ({
 vi.mock('@/components/compounds/embedding-models-panel', () => ({
   EmbeddingModelsPanel: () => <p data-testid="panel">embedding models</p>,
 }))
-vi.mock('@/components/compounds/embedder-default-card', () => ({
-  EmbedderDefaultCard: ({ onManage }: { onManage?: () => void }) => (
-    <button type="button" data-testid="panel" onClick={onManage}>
-      embedder default
-    </button>
-  ),
-}))
 
 const BODY: Record<AppSettingsRailTabId, string> = {
   providers: 'providers 3 shown',
   profiles: 'profiles 3 hidden',
   'embedding-models': 'embedding models',
-  memory: 'embedder default',
+  memory: 'story defaults memory',
+  composer: 'story defaults composer',
   appearance: 'appearance',
   language: 'language',
   data: 'data',
@@ -78,7 +92,6 @@ afterEach(() => {
 describe('APP_SETTINGS_PANELS', () => {
   it('maps every rail tab and nothing else', () => {
     expect(Object.keys(APP_SETTINGS_PANELS).sort()).toEqual([...APP_SETTINGS_RAIL_TAB_IDS].sort())
-    expect(Object.keys(APP_SETTINGS_PANELS)).not.toContain('composer')
   })
 
   it.each([...APP_SETTINGS_RAIL_TAB_IDS])('renders the %s tab body', (id) => {
@@ -112,6 +125,19 @@ describe('APP_SETTINGS_PANELS', () => {
       const linkRequest = { seq: 7, link: { tab: 'profiles', request: null } } as const
       render(renderAppSettingsPanel('profiles', data({ activeTab, linkRequest })))
       expect(screen.getByTestId('panel').textContent).toBe(`profiles 7 ${shown}`)
+    },
+  )
+
+  it.each([
+    ['memory', 'shown'],
+    ['providers', 'hidden'],
+    [null, 'hidden'],
+  ] as [AppSettingsRailTabId | null, string][])(
+    'passes the link request to the Memory panel, read as active tab %s: %s',
+    (activeTab, shown) => {
+      const linkRequest = { seq: 7, link: { tab: 'memory', request: null } } as const
+      render(renderAppSettingsPanel('memory', data({ activeTab, linkRequest })))
+      expect(screen.getByTestId('panel').dataset.landing).toBe(`7 ${shown}`)
     },
   )
 

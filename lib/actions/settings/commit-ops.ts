@@ -31,33 +31,56 @@ import {
   type References,
 } from './persist'
 import { profileNameGuard } from './profile-name-guard'
+import {
+  planStoryDefaultsOp,
+  storyDefaultsStatement,
+  type HeldStoryDefaults,
+  type PlannedStoryDefaultsOp,
+  type StoryDefaultsOp,
+} from './story-defaults'
 
 /**
- * One change a save session commits. None adds or removes an array element: adding and deleting
- * are immediate writers of their own.
+ * One change a save session commits. None adds or deletes a provider or a profile: those are
+ * immediate writers of their own.
  */
 export type AppSettingsOp =
   | { readonly kind: 'patch-provider'; readonly providerId: string; readonly patch: ProviderPatch }
   | { readonly kind: 'patch-profile'; readonly profileId: string; readonly patch: ProfilePatch }
   | { readonly kind: 'set-assignment'; readonly agent: AgentId; readonly profileId: string | null }
+  | StoryDefaultsOp
 
 type PlannedOp =
   | { kind: 'patch-provider'; providerId: string; applied: AppliedProviderPatch }
   | { kind: 'patch-profile'; profileId: string; applied: AppliedProfilePatch }
   | { kind: 'set-assignment'; agent: AgentId; profileId: string | null }
+  | PlannedStoryDefaultsOp
 
 function referencesOf(ops: readonly AppSettingsOp[]): References {
   const providerIds = new Set<string>()
   const profileIds = new Set<string>()
   for (const op of ops) {
-    if (op.kind === 'patch-provider') {
-      providerIds.add(op.providerId)
-    } else if (op.kind === 'patch-profile') {
-      profileIds.add(op.profileId)
-      const modelProviderId = op.patch.set?.modelRef?.providerId
-      if (modelProviderId !== undefined) providerIds.add(modelProviderId)
-    } else if (op.profileId !== null) {
-      profileIds.add(op.profileId)
+    switch (op.kind) {
+      case 'patch-provider':
+        providerIds.add(op.providerId)
+        break
+      case 'patch-profile': {
+        profileIds.add(op.profileId)
+        const modelProviderId = op.patch.set?.modelRef?.providerId
+        if (modelProviderId !== undefined) providerIds.add(modelProviderId)
+        break
+      }
+      case 'set-assignment':
+        if (op.profileId !== null) profileIds.add(op.profileId)
+        break
+      case 'patch-default-story-settings':
+      case 'set-default-suggestion-categories':
+      case 'set-lore-create-cap':
+        break
+      // Every kind is named: one added later can't skip the reference guard unseen.
+      default: {
+        const unreachable: never = op
+        return unreachable
+      }
     }
   }
   return { providerIds: [...providerIds], profileIds: [...profileIds] }
@@ -73,6 +96,7 @@ function planOps(ops: readonly AppSettingsOp[]): { planned: PlannedOp[]; refs: R
   if (missing !== null) throw new AppSettingsStaleReferenceError(missing)
   const providers = new Map<string, ProviderInstance>(held.providers.map((p) => [p.id, p]))
   const profiles = new Map<string, ModelProfile>(held.profiles.map((p) => [p.id, p]))
+  let defaults: HeldStoryDefaults = held
   const planned: PlannedOp[] = []
   for (const op of ops) {
     if (op.kind === 'patch-provider') {
@@ -91,8 +115,12 @@ function planOps(ops: readonly AppSettingsOp[]): { planned: PlannedOp[]; refs: R
       const applied = applyProfilePatch(current, op.patch)
       profiles.set(op.profileId, applied.element)
       planned.push({ kind: op.kind, profileId: op.profileId, applied })
-    } else {
+    } else if (op.kind === 'set-assignment') {
       planned.push(op)
+    } else {
+      const next = planStoryDefaultsOp(defaults, op)
+      defaults = next.held
+      planned.push(next.planned)
     }
   }
   return { planned, refs }
@@ -141,6 +169,10 @@ function opStatement(db: DbCtx['db'], op: PlannedOp): SqlOp {
         assignments: jsonMergeObject(appSettings.assignments, { [agent]: profileId }),
       })
     }
+    case 'patch-default-story-settings':
+    case 'set-default-suggestion-categories':
+    case 'set-lore-create-cap':
+      return storyDefaultsStatement(db, op)
   }
 }
 
