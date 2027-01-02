@@ -669,7 +669,14 @@
       },
       "resetBody": "Replaces this list with the categories the app ships with. Your edits to it are discarded.",
       "resetConfirm": "Reset",
-      "deleteBody": "New stories start without this category. Existing stories keep their list."
+      "deleteBody": {
+        "adventure": "New adventure stories start without this category. Existing stories keep their list.",
+        "creative": "New creative stories start without this category. Existing stories keep their list."
+      },
+      "deleteLastBody": {
+        "adventure": "This is the last one, so new adventure stories start with the built-in categories. Existing stories keep their list.",
+        "creative": "This is the last one, so new creative stories start with the built-in categories. Existing stories keep their list."
+      }
     }
   }
 }

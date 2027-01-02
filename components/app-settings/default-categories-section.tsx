@@ -101,7 +101,9 @@ export function DefaultCategoriesSection({
   const [shown, setShown] = useState<StoryMode>('adventure')
   const [pendingDelete, setPendingDelete] = useState<string | null>(null)
   const [resetOpen, setResetOpen] = useState(false)
-  const { change } = palettes[shown]
+  const { categories, change } = palettes[shown]
+  // Read live: the dialog unmounts in the render that closes it, so never shows the shorter list.
+  const deleteBody = categories.length === 1 ? 'deleteLastBody' : 'deleteBody'
 
   const showMode = (next: string) => {
     if (isStoryMode(next)) setShown(next)
@@ -173,7 +175,7 @@ export function DefaultCategoriesSection({
           <AlertDialogHeader>
             <AlertDialogTitle>{t('storySettings:generation.deleteTitle')}</AlertDialogTitle>
             <AlertDialogDescription>
-              {t('settings:storyDefaults.categories.deleteBody')}
+              {t(`settings:storyDefaults.categories.${deleteBody}.${shown}`)}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

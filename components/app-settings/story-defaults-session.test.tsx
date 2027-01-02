@@ -732,7 +732,7 @@ describe('the default palettes in the save session', () => {
     act(() => editor().onRequestDelete?.('adv_strike'))
     expect(
       screen.getByText(
-        'New stories start without this category. Existing stories keep their list.',
+        'New adventure stories start without this category. Existing stories keep their list.',
       ),
     ).toBeTruthy()
     expect(labels()).toEqual(['Strike', 'Talk'])
@@ -742,6 +742,30 @@ describe('the default palettes in the save session', () => {
     expect(labels()).toEqual(['Talk'])
     expect(tab.dirty()).toEqual(['Adventure suggestion categories'])
     expect(screen.queryByTestId('confirm-delete-category')).toBeNull()
+  })
+
+  it.each([
+    ['adventure', 'adv_strike', 'adv_talk'],
+    ['creative', 'cre_beat', 'cre_turn'],
+  ] as const)('say the built-in list returns once the last %s category goes', (mode, one, last) => {
+    mountComposer()
+    showMode(mode)
+    act(() => editor().onRequestDelete?.(one))
+    expect(
+      screen.getByText(
+        `New ${mode} stories start without this category. Existing stories keep their list.`,
+      ),
+    ).toBeTruthy()
+    fireEvent.click(screen.getByTestId('confirm-delete-category'))
+
+    act(() => editor().onRequestDelete?.(last))
+    expect(
+      screen.getByText(
+        `This is the last one, so new ${mode} stories start with the built-in categories. Existing stories keep their list.`,
+      ),
+    ).toBeTruthy()
+    fireEvent.click(screen.getByTestId('confirm-delete-category'))
+    expect(labels()).toEqual([])
   })
 
   it('reset the shown mode alone, once confirmed', () => {

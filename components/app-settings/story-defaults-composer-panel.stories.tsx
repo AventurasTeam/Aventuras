@@ -28,7 +28,8 @@ const COPY = {
   menu: t('settings:storyDefaults.categories.menu'),
   reset: t('settings:storyDefaults.categories.reset'),
   emptyAdventure: t('settings:storyDefaults.categories.empty.adventure'),
-  deleteBody: t('settings:storyDefaults.categories.deleteBody'),
+  deleteBody: t('settings:storyDefaults.categories.deleteBody.adventure'),
+  deleteLastBody: t('settings:storyDefaults.categories.deleteLastBody.adventure'),
   cancel: t('cancel'),
 }
 const FIELD = {
@@ -197,7 +198,11 @@ export const AnEmptiedListSaves: Story = {
   play: async () => {
     await screen.findByTestId('default-categories', {}, WAIT)
     expect(screen.queryByText(COPY.emptyAdventure)).not.toBeInTheDocument()
-    await deleteCategory('adv_strike')
+    const dialog = await askToDelete('adv_strike')
+    // The dialog fades in.
+    await waitFor(() => expect(within(dialog).getByText(COPY.deleteLastBody)).toBeVisible(), WAIT)
+    await userEvent.click(screen.getByTestId('confirm-delete-category'))
+    await dialogGone()
     expect(labelsIn('adventure')).toEqual([])
     expect(await screen.findByText(COPY.emptyAdventure, {}, WAIT)).toBeVisible()
 
