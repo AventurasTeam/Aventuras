@@ -25,6 +25,9 @@ vi.mock('./profiles-panel', () => ({
     </button>
   ),
 }))
+vi.mock('./story-defaults-composer-panel', () => ({
+  StoryDefaultsComposerPanel: () => <p data-testid="panel">story defaults composer</p>,
+}))
 vi.mock('./story-defaults-memory-panel', () => ({
   StoryDefaultsMemoryPanel: ({ requestTab }: StoryDefaultsMemoryPanelProps) => (
     <button type="button" data-testid="panel" onClick={() => requestTab('embedding-models')}>
@@ -56,6 +59,7 @@ const BODY: Record<AppSettingsRailTabId, string> = {
   profiles: 'profiles 3 hidden',
   'embedding-models': 'embedding models',
   memory: 'story defaults memory',
+  composer: 'story defaults composer',
   appearance: 'appearance',
   language: 'language',
   data: 'data',
@@ -79,7 +83,6 @@ afterEach(() => {
 describe('APP_SETTINGS_PANELS', () => {
   it('maps every rail tab and nothing else', () => {
     expect(Object.keys(APP_SETTINGS_PANELS).sort()).toEqual([...APP_SETTINGS_RAIL_TAB_IDS].sort())
-    expect(Object.keys(APP_SETTINGS_PANELS)).not.toContain('composer')
   })
 
   it.each([...APP_SETTINGS_RAIL_TAB_IDS])('renders the %s tab body', (id) => {

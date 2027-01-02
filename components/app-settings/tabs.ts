@@ -38,6 +38,13 @@ const TABS = [
     secondaryLine: false,
   },
   {
+    id: 'composer',
+    group: 'storyDefaults',
+    kind: 'form',
+    labelKey: 'settings:tabs.composer',
+    secondaryLine: false,
+  },
+  {
     id: 'appearance',
     group: 'app',
     kind: 'instant',
@@ -81,8 +88,6 @@ const TABS = [
 }[]
 
 export type AppSettingsRailTabId = (typeof TABS)[number]['id']
-/** `composer` has no panel until Milestone 7c mounts one, so it stays out of the rail. */
-export type AppSettingsTabId = AppSettingsRailTabId | 'composer'
 export type AppSettingsFormTabId = Extract<(typeof TABS)[number], { kind: 'form' }>['id']
 export type AppSettingsTabLabelKey = (typeof TABS)[number]['labelKey']
 /** The tabs `useAppSettingsSecondaryLines` must give a line, so a flag it misses fails typecheck. */
@@ -112,17 +117,12 @@ export const APP_SETTINGS_RAIL_TAB_IDS: readonly AppSettingsRailTabId[] = APP_SE
   (tab) => tab.id,
 )
 
-export const APP_SETTINGS_TAB_IDS: readonly AppSettingsTabId[] = [
-  ...APP_SETTINGS_RAIL_TAB_IDS,
-  'composer',
-]
-
 export const APP_SETTINGS_DEFAULT_TAB: AppSettingsRailTabId = 'providers'
 
 // A duplicate id silently mounts two panels, both resolving to the first's rail slot. Node (vitest)
 // leaves __DEV__ undefined, so the check runs there too.
 if (typeof __DEV__ === 'undefined' || __DEV__) {
-  if (new Set(APP_SETTINGS_TAB_IDS).size !== APP_SETTINGS_TAB_IDS.length) {
+  if (new Set(APP_SETTINGS_RAIL_TAB_IDS).size !== APP_SETTINGS_RAIL_TAB_IDS.length) {
     throw new Error('APP_SETTINGS_TABS contains a duplicate tab id.')
   }
 }
@@ -131,7 +131,7 @@ export function isAppSettingsRailTabId(value: string | undefined): value is AppS
   return value != null && (APP_SETTINGS_RAIL_TAB_IDS as readonly string[]).includes(value)
 }
 
-/** Rail position, which orders the save bar; `composer` ranks after the rail. */
-export function appSettingsTabOrder(id: AppSettingsTabId): number {
-  return APP_SETTINGS_TAB_IDS.indexOf(id)
+/** Rail position, which orders the save bar. */
+export function appSettingsTabOrder(id: AppSettingsRailTabId): number {
+  return APP_SETTINGS_RAIL_TAB_IDS.indexOf(id)
 }

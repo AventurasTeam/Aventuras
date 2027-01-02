@@ -933,7 +933,7 @@ describe('classifyAppSettingsCommitError', () => {
 describe('App Settings session hooks', () => {
   it('take form tabs only, so an instant tab can never register a section', () => {
     expectTypeOf<AppSettingsSectionRegistration['tab']>().toEqualTypeOf<
-      'providers' | 'profiles' | 'memory'
+      'providers' | 'profiles' | 'memory' | 'composer'
     >()
   })
 
@@ -1435,6 +1435,14 @@ describe('useAppSettingsTabs — links', () => {
     expect(h.params()).toEqual({})
   })
 
+  it('opens Composer for a cold tab=composer link', () => {
+    const h = mountTabs({ params: { tab: 'composer' } })
+
+    expect(h.rendered[0]).toBe('composer')
+    expect(h.tabs().activeTab).toBe('composer')
+    expect(h.clearParams).toHaveBeenCalledExactlyOnceWith(['tab'])
+  })
+
   it('opens the add picker for a cold add=1 link', () => {
     const h = mountTabs({ params: { tab: 'providers', add: '1' } })
 
@@ -1443,7 +1451,7 @@ describe('useAppSettingsTabs — links', () => {
     expect(h.clearParams).toHaveBeenCalledExactlyOnceWith(['tab', 'add'])
   })
 
-  it.each(['nope', 'composer', 'translation'])(
+  it.each(['nope', 'calendar', 'translation'])(
     'ignores tab=%s without a switch, consuming it',
     (tab) => {
       const h = mountTabs({ params: { tab } })
@@ -1455,12 +1463,12 @@ describe('useAppSettingsTabs — links', () => {
     },
   )
 
-  it('ignores a warm tab=composer link while Providers is dirty, raising no guard', () => {
+  it('ignores a warm tab=calendar link while Providers is dirty, raising no guard', () => {
     const key = draftHandle()
     const h = mountTabs({ children: keySection(PROV_A, key) })
     act(() => key.set(NEW_KEY))
 
-    h.arrive({ tab: 'composer' })
+    h.arrive({ tab: 'calendar' })
 
     expect(h.session().pendingLeave).toBe(false)
     expect(h.tabs().activeTab).toBe('providers')

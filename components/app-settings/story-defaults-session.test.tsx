@@ -4,6 +4,8 @@ import type { ComponentProps, ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { SaveOutcome } from '@/components/settings/save-session-core'
+import type { ComposerControls } from '@/components/story-settings/composer-controls'
+import type { ComposerPrefs } from '@/components/story-settings/composer-prefs'
 import type {
   ClassifierCadenceSection,
   RetrievalBudgetsSection,
@@ -21,6 +23,7 @@ import {
 } from './save-session'
 import type { SettingsLinkParams } from './settings-links'
 import type { StoryDefaultsBudgetsSummary } from './story-defaults-budgets-summary'
+import { StoryDefaultsComposerPanel } from './story-defaults-composer-panel'
 import { StoryDefaultsMemoryPanel } from './story-defaults-memory-panel'
 import type { AppSettingsRailTabId } from './tabs'
 import { useAppSettingsTabs, type AppSettingsTabs } from './use-app-settings-tabs'
@@ -41,6 +44,7 @@ const shown = vi.hoisted(() => ({
   sections: new Map<string, unknown>(),
   summary: null as unknown,
   cap: null as unknown,
+  composer: null as unknown,
   manage: () => {},
 }))
 
@@ -82,10 +86,18 @@ vi.mock('./story-defaults-budgets-summary', () => ({
 vi.mock('@/components/ui/text', () => ({
   Text: ({ children }: { children?: ReactNode }) => <span>{children}</span>,
 }))
+vi.mock('@/components/ui/heading', () => ({ Heading: () => null }))
+vi.mock('@/components/story-settings/composer-controls', () => ({
+  ComposerControls: (props: unknown) => {
+    shown.composer = props
+    return null
+  },
+}))
 
 const section = () => shown.sections.get('classifier') as SectionProps
 const summary = () => shown.summary as ComponentProps<typeof StoryDefaultsBudgetsSummary>
 const cap = () => shown.cap as ComponentProps<typeof LoreCreateCapRow>
+const composer = () => shown.composer as ComponentProps<typeof ComposerControls>
 
 const CLEAN_SAVE: SaveOutcome = { status: 'committed', stillDirty: false, storeStale: false }
 
@@ -164,6 +176,14 @@ function mountMemory() {
     ...mountTab('memory', (requestTab) => <StoryDefaultsMemoryPanel requestTab={requestTab} />),
     edit: (over: Partial<SectionProps['draft']>) =>
       act(() => section().onChange({ ...section().draft, ...over })),
+  }
+}
+
+function mountComposer() {
+  return {
+    ...mountTab('composer', () => <StoryDefaultsComposerPanel />),
+    change: (over: Partial<ComposerPrefs>) =>
+      act(() => composer().onChange({ ...composer().value, ...over })),
   }
 }
 
@@ -387,5 +407,51 @@ describe('the embedder card on the Memory tab', () => {
 
     expect(tab.session().pendingLeave).toBe(false)
     expect(tab.activeTab()).toBe('embedding-models')
+  })
+})
+
+describe('the Composer defaults in the save session', () => {
+  it('write third person alone, and drop it once it is back on first', async () => {
+    const tab = mountComposer()
+    expect(composer().value).toEqual({
+      composerModesEnabled: true,
+      composerWrapPov: 'first',
+      suggestionsEnabled: true,
+      suggestionCount: 3,
+    })
+    expect(composer().mode).toBeUndefined()
+
+    tab.change({ composerWrapPov: 'third' })
+    expect(tab.dirty()).toEqual(['wrap point of view'])
+    expect(await tab.save()).toEqual(CLEAN_SAVE)
+    expect(commitSpy).toHaveBeenLastCalledWith(
+      [{ kind: 'patch-default-story-settings', patch: { set: { composerWrapPov: 'third' } } }],
+      seeded.ctx,
+    )
+    expect(rowDefaults()).toMatchObject({ composerWrapPov: 'third' })
+    expect(tab.dirty()).toEqual([])
+
+    tab.change({ composerWrapPov: 'first' })
+    expect(await tab.save()).toEqual(CLEAN_SAVE)
+    expect(commitSpy).toHaveBeenLastCalledWith(
+      [{ kind: 'patch-default-story-settings', patch: { remove: ['composerWrapPov'] } }],
+      seeded.ctx,
+    )
+    expect(rowDefaults()).not.toHaveProperty('composerWrapPov')
+    expect(composer().value.composerWrapPov).toBe('first')
+  })
+
+  // Each call carries the whole value the screen last drew, so the second still has the modes on.
+  it('hold both of two changes made before the screen redraws', () => {
+    const tab = mountComposer()
+    const { value, onChange } = composer()
+
+    act(() => {
+      onChange({ ...value, composerModesEnabled: false })
+      onChange({ ...value, suggestionCount: 5 })
+    })
+
+    expect(composer().value).toMatchObject({ composerModesEnabled: false, suggestionCount: 5 })
+    expect(tab.dirty()).toEqual(['composer modes', 'suggestion count'])
   })
 })

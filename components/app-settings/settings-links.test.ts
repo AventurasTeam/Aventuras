@@ -44,7 +44,11 @@ describe('readSettingsLink', () => {
     })
   })
 
-  it.each(['nope', 'composer', 'translation', 'Providers', ''])(
+  it('lands the composer tab with nothing else', () => {
+    expect(readSettingsLink({ tab: 'composer' })).toEqual({ tab: 'composer', request: null })
+  })
+
+  it.each(['nope', 'calendar', 'translation', 'Providers', ''])(
     'reads the tab %j as no tab, without throwing',
     (tab) => {
       expect(readSettingsLink({ tab })).toEqual({ tab: null, request: null })

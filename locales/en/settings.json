@@ -642,6 +642,9 @@
       "decrement": "Fewer lore creates per chapter",
       "increment": "More lore creates per chapter",
       "field": "lore creates per chapter"
+    },
+    "composer": {
+      "heading": "Composer prefs"
     }
   }
 }
