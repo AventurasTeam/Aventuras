@@ -176,22 +176,28 @@ function maskSpans(text: string, spans: readonly Span[]): string {
 }
 
 // Greedy to the last `@` of the authority: a raw one in a password belongs to it. The parser skips
-// any slash more than the two.
-const USERINFO_PATTERN = /^([a-z][a-z\d+.-]*:\/\/[/\\]*)([^/\\?#][^/?#]*)@/i
+// any slash more than the two, and ends the authority at a backslash; where it refuses the URL, a
+// backslash may belong to the password too.
+const USERINFO_PATTERNS = [
+  /^([a-z][a-z\d+.-]*:\/\/[/\\]*)([^/\\?#]+)@/i,
+  /^([a-z][a-z\d+.-]*:\/\/[/\\]*)([^/\\?#][^/?#]*)@/i,
+]
 
 function userinfoSpans(url: string): Span[] {
-  const [, scheme = '', userinfo = ''] = USERINFO_PATTERN.exec(url) ?? []
-  const start = scheme.length
-  const end = start + userinfo.length
-  const colon = userinfo.indexOf(':')
-  const parts: Span[] =
-    colon === -1
-      ? [[start, end]]
-      : [
-          [start, start + colon],
-          [start + colon + 1, end],
-        ]
-  return parts.filter(([from, to]) => isSecretUserinfo(url.slice(from, to)))
+  return USERINFO_PATTERNS.flatMap((pattern) => {
+    const [, scheme = '', userinfo = ''] = pattern.exec(url) ?? []
+    const start = scheme.length
+    const end = start + userinfo.length
+    const colon = userinfo.indexOf(':')
+    const parts: Span[] =
+      colon === -1
+        ? [[start, end]]
+        : [
+            [start, start + colon],
+            [start + colon + 1, end],
+          ]
+    return parts.filter(([from, to]) => isSecretUserinfo(url.slice(from, to)))
+  })
 }
 
 // Decoded as the form value a server reads; a malformed % sequence stays as written.
