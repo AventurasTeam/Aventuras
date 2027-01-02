@@ -116,7 +116,7 @@ in `segment` render mode), then the story language:
 - **Mode** — `Adventure` / `Creative`. Two-line cells: label +
   pithy explanation.
   - Adventure: "You play a character. AI runs the world."
-  - Creative: "You write the prose. AI helps draft."
+  - Creative: "You direct or write. AI continues the story."
 - **Narration** — `First` / `Second` / `Third`. Two-line cells.
   - First: `"I drew…"`
   - Second: `"You drew…"`

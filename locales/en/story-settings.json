@@ -207,7 +207,7 @@
     "deleteConfirm": "Delete",
     "composerModes": "Composer modes",
     "composerModesHint": "Offer Do / Say / Think / Free wrapping in the composer.",
-    "composerModesCreative": "Composer modes are hidden in creative mode — you write prose directly.",
+    "composerModesCreative": "Composer modes are hidden in creative mode — you write directions or prose directly.",
     "composerModesUnavailable": {
       "missing": "Composer modes are adventure-only, and this story has no mode recorded yet.",
       "unrecognized": "Composer modes are adventure-only, and this story's mode isn't one this version recognises."

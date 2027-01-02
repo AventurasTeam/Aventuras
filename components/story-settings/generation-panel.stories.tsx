@@ -214,7 +214,7 @@ function segment(group: string, option: string): HTMLElement {
 }
 const MODE_LINES = {
   adventure: ['Adventure', 'You play a character. AI runs the world.'],
-  creative: ['Creative', 'You write the prose. AI helps draft.'],
+  creative: ['Creative', 'You direct or write. AI continues the story.'],
 } as const
 const NARRATION_LINES = {
   '1st': ['1st', '"I drew…"'],
