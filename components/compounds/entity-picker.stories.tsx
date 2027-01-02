@@ -53,6 +53,12 @@ const SAME_NAME_ENTITIES = [
   entity('char_kael_b', 'character', 'Kael'),
 ]
 
+// "No lead" holds "lea" too.
+const LEA_ENTITIES = [
+  entity('char_kael', 'character', 'Kael'),
+  entity('char_lea', 'character', 'Lea'),
+]
+
 const STATUS_ENTITIES = [
   entity('char_staged', 'character', 'Staged Kid', 'staged'),
   entity('char_retired', 'character', 'Retired Vet', 'retired'),
@@ -368,6 +374,94 @@ export const NoneRowIsNotSelectedOverAMissingEntity: Story = {
     await userEvent.click(screen.getByTestId('picker'))
     await expect(await screen.findByRole('option', { name: 'No lead' })).toBeVisible()
     await expect(screen.queryByRole('option', { selected: true })).toBeNull()
+  },
+}
+
+export const EnterTakesTheCharacterOverTheNoneRow: Story = {
+  args: {
+    kinds: ['character'],
+    entities: LEA_ENTITIES,
+    noneLabel: 'No lead',
+    initialValue: 'char_kael',
+  },
+  play: async () => {
+    await userEvent.click(screen.getByTestId('picker'))
+    await screen.findAllByRole('option')
+    await userEvent.type(screen.getByPlaceholderText(t('picker.entitySearch')), 'lea{Enter}')
+    await waitFor(async () => {
+      await expect(screen.getByTestId('picker-value')).toHaveTextContent('value: char_lea')
+    })
+  },
+}
+
+export const EnterTakesTheNoneRowWhenItIsWhatWasTyped: Story = {
+  args: {
+    kinds: ['character'],
+    entities: LEA_ENTITIES,
+    noneLabel: 'No lead',
+    initialValue: 'char_lea',
+  },
+  play: async () => {
+    await userEvent.click(screen.getByTestId('picker'))
+    await screen.findAllByRole('option')
+    await userEvent.type(screen.getByPlaceholderText(t('picker.entitySearch')), 'no lead{Enter}')
+    await waitFor(async () => {
+      await expect(screen.getByTestId('picker-value')).toHaveTextContent('value: null')
+    })
+  },
+}
+
+export const SearchMatchingOnlyTheNoneRowOffersIt: Story = {
+  args: { kinds: ['character'], entities: LEA_ENTITIES, noneLabel: 'No lead' },
+  play: async () => {
+    await userEvent.click(screen.getByTestId('picker'))
+    await screen.findAllByRole('option')
+    await userEvent.type(screen.getByPlaceholderText(t('picker.entitySearch')), 'lead')
+    await waitFor(async () => {
+      await expect(screen.getAllByRole('option')).toHaveLength(1)
+    })
+    await expect(screen.getByRole('option', { name: 'No lead' })).toBeVisible()
+    await expect(screen.queryByText(t('picker.entityNoResults'))).not.toBeInTheDocument()
+  },
+}
+
+export const NoneRowStandsLastWhileSearching: Story = {
+  args: { kinds: ['character'], entities: LEA_ENTITIES, noneLabel: 'No lead' },
+  play: async () => {
+    await userEvent.click(screen.getByTestId('picker'))
+    await screen.findAllByRole('option')
+    const search = screen.getByPlaceholderText(t('picker.entitySearch'))
+    const names = () => screen.getAllByRole('option').map((row) => row.textContent)
+    await expect(names()).toEqual(['No lead', 'Kael', 'Lea'])
+
+    await userEvent.type(search, 'lea')
+    await waitFor(async () => {
+      await expect(names()).toEqual(['Lea', 'No lead'])
+    })
+
+    await userEvent.clear(search)
+    await waitFor(async () => {
+      await expect(names()).toEqual(['No lead', 'Kael', 'Lea'])
+    })
+
+    // A lone space filters nothing, but the list still highlights its first row for Enter.
+    await userEvent.type(search, ' ')
+    await waitFor(async () => {
+      await expect(names()).toEqual(['Kael', 'Lea', 'No lead'])
+    })
+  },
+}
+
+// With nothing committed and no none row, the keyboard highlight is what reads selected.
+export const HighlightReadsSelectedWithNoValue: Story = {
+  args: { kinds: ['character'] },
+  play: async () => {
+    await userEvent.click(screen.getByTestId('picker'))
+    await screen.findAllByRole('option')
+    await expect(screen.queryByRole('option', { selected: true })).toBeNull()
+
+    await userEvent.type(screen.getByPlaceholderText(t('picker.entitySearch')), '{ArrowDown}')
+    await expect(await findSelectedOption()).toHaveAccessibleName(/Kael/)
   },
 }
 

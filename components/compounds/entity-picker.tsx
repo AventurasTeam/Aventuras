@@ -30,7 +30,10 @@ type EntityPickerProps = {
   disabled?: boolean
   disabledReason?: string
   clearable?: boolean
-  /** Adds a first row of this name, which picks null and reads selected while the value is null. */
+  /**
+   * Adds a row of this name, which picks null and reads selected while the value is null. It is
+   * first, and last once anything is typed, so that Enter takes what was searched for.
+   */
   noneLabel?: string
   /** Shown when there is nothing to pick. */
   emptyLabel?: string
@@ -152,7 +155,9 @@ export function EntityPicker({
       noneLabel !== undefined && matches(noneLabel)
         ? [{ id: 'none', rows: [{ id: NONE_ROW_ID, data: { kind: 'none', label: noneLabel } }] }]
         : []
-    return [...none, ...byKind].filter((section) => section.rows.length > 0)
+    // Anything typed highlights the first row, which is the one Enter takes.
+    const ordered = query === '' ? [...none, ...byKind] : [...byKind, ...none]
+    return ordered.filter((section) => section.rows.length > 0)
   }, [entities, kinds, excludeIds, query, value, noneLabel])
 
   const handleActivate = useCallback(
