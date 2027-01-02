@@ -464,7 +464,8 @@ behind a wrapper that holds its contribution and its merge
   while a save is out stays one. Labels and prose are trimmed on save, as
   the wizard trims them, so an edit of outer spaces alone reads clean.
 - **Mode and narration** are `Select` segments: `Adventure | Creative`,
-  `1st | 2nd | 3rd`.
+  `1st | 2nd | 3rd`, each cell with the wizard's line for that value
+  under its label.
 - **Genre and tone** each render a preset picker, a label input and the
   prose textarea; the picker is `PresetBrowser`
   (`components/wizard/preset-browser.tsx:17-22,43`), moved to
@@ -514,8 +515,9 @@ behind a wrapper that holds its contribution and its merge
   the stored definition doesn't need a lead, whatever the draft says,
   since the unset refuses otherwise (`set-lead.ts:144-146`). It is the
   first row of the picker's list, as World's placement picker lists its
-  choices (`components/world/detail/placement-field.tsx`), and the field
-  has no `×`.
+  choices (`components/world/detail/placement-field.tsx`), and the last
+  while a search is typed ([Implementation notes](#implementation-notes)).
+  The field has no `×`.
 - **`useLeadWrite(branchId)`** in `components/entity/use-lead-write.ts`,
   shared with the picker host:
   `{ pending: boolean; set: (entityId: string) => Promise<boolean>; unset: () => Promise<boolean> }`,
@@ -1155,4 +1157,54 @@ second.
 
 ## Implementation notes
 
-_Populated at finish: notable deviations from the plan and resolved developer decisions._
+Two stacked pull requests: the definition save and the Generation tab,
+then `Set lead character…` with its picker.
+
+### Developer decisions
+
+- **`SearchableOverlayList` gains a centered form (D1),** for the root
+  lead picker. Off phone the list opens only as a popover on its trigger,
+  and a host at the app's root has none.
+- **A preset pick asks before it replaces typed, unsaved text (D2),**
+  where this doc first said it wouldn't. Discard brings back what is
+  stored, never what was typed since the last save.
+- **Two stacked pull requests from the start (D3).**
+
+### Provisional, for the developer to confirm
+
+- **`No lead` is the list's first row while nothing is typed and the last
+  while a search is.** The list highlights its first row on every query,
+  so typing `lea` and pressing Enter would take `No lead` and clear the
+  lead, where the user typed Lea's name. World's placement picker has the
+  same trap and stays as it is ([triage](../../../triage.md#inbox)). The
+  alternative: first always.
+- **Mode and narration explain themselves with the wizard's own lines,**
+  one under each cell's label, through the wizard's locale keys. The
+  wireframe had a hint for each that this doc gave no copy for. `Select`
+  draws the second line, and the wizard's first step draws its cells
+  through it too. The alternative: a hint under each field, with copy of
+  its own.
+
+### Deviations
+
+- **The lead query always reads again (`staleTime: 0`).** Its key repeats:
+  World sets one lead, then another, then the first again. With the app's
+  default the field then showed the read cached under that key, which a
+  later write had already passed. A random run against a real database
+  found it, not a test. A query keyed on a signature of the store needs the
+  same.
+- **The replace confirm passes `busy`,** or a run that starts under it
+  disables Replace and drops the focus out of the dialog.
+
+### For later slices
+
+- **The lead's lock comes before a story's save turn.** A definition save
+  takes `withBranchLeadLock`, then `storySettings:<storyId>`. Nothing may
+  take the lead's lock inside a save's turn.
+- **A save checks the lead of the branch that was current as it started.**
+  A branch switch that overlaps the save can leave the new branch without
+  the lead the story now needs, as a switch to a leadless sibling does:
+  its next turn refuses.
+- [Slice 7c.9](./09-story-defaults.md) moves `ComposerModeProblem` from
+  `authoring-aids-panel.tsx` to `composer-controls.tsx` and keeps the
+  panel's `mode` prop.
