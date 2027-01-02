@@ -80,12 +80,7 @@ type ParsedOp =
       readonly set: Readonly<Partial<Pick<StorySettings, DefaultStorySettingsKey>>>
       readonly remove: readonly DefaultStorySettingsKey[]
     }
-  | {
-      readonly kind: 'set-default-suggestion-categories'
-      readonly mode: StoryMode
-      readonly categories: readonly SuggestionCategory[]
-    }
-  | { readonly kind: 'set-lore-create-cap'; readonly value: number }
+  | Exclude<StoryDefaultsOp, { kind: 'patch-default-story-settings' }>
 
 declare const planned: unique symbol
 
