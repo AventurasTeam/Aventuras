@@ -5,6 +5,7 @@ import type { View } from 'react-native'
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest'
 
 import {
+  hearWebUser,
   SettingsPaneScrollContext,
   type SettingsPaneScroll,
 } from '@/components/shells/settings-pane-scroll'
@@ -1051,6 +1052,7 @@ describe('ProvidersPanel — landings', () => {
         sectionLog.calls.push(view === (VIEWS.row as unknown as View) ? 'pane row' : 'pane control')
         sectionLog.afterScroll?.()
       }),
+      onUserAct: hearWebUser,
     }
     let request = NO_LANDING_REQUEST
     let isActive = active
@@ -1353,6 +1355,64 @@ describe('ProvidersPanel — landings', () => {
     h.land({ kind: 'edit-window', providerId: 'prov_local', modelId: 'beta' })
     await waitFor(() => expect(steps()).toContain('prov_local text open beta'))
     expect(sectionLog.calls).toContain('prov_local text clear')
+  })
+
+  const at = { bubbles: true }
+  const mousePress = (click: number) => [
+    new PointerEvent('pointerdown', { ...at, pointerType: 'mouse' }),
+    new MouseEvent('mousedown', { ...at, detail: click }),
+  ]
+  const send = (events: Event[]) =>
+    act(() => events.forEach((event) => void document.body.dispatchEvent(event)))
+
+  /** A landing held at its first wait, past the frame its listeners begin in. */
+  async function landHeld() {
+    await seed([LANDING_LOCAL])
+    const h = mountLanding()
+    const closing = Promise.withResolvers<void>()
+    sectionLog.closeGate = closing.promise
+    h.land({ kind: 'edit-window', providerId: 'prov_local', modelId: 'beta' })
+    await settle()
+    return { release: closing.resolve }
+  }
+
+  it.each([
+    ['scrolls', () => [new WheelEvent('wheel', at)]],
+    ['presses', () => mousePress(1)],
+    ['types', () => [new KeyboardEvent('keydown', { ...at, key: 'a' })]],
+  ])('ends a landing still waiting once the user %s, its card left open', async (_, events) => {
+    const held = await landHeld()
+
+    send(events())
+    held.release()
+    await settle()
+
+    expect(steps()).toEqual([])
+    expect(expanded('prov_local')).toBe('true')
+    expect(dropLogs()).toEqual([])
+  })
+
+  it('opens no editor over a user who scrolls between the scroll and the open', async () => {
+    await seed([LANDING_LOCAL])
+    const h = mountLanding()
+    sectionLog.afterScroll = () => send([new WheelEvent('wheel', at)])
+    h.land({ kind: 'edit-window', providerId: 'prov_local', modelId: 'beta' })
+    await waitFor(() => expect(steps()).toContain('pane row'))
+    await settle()
+
+    expect(steps()).toEqual(['prov_local text reveal beta', 'pane row'])
+  })
+
+  it.each([
+    ['the second press of the double click', () => mousePress(2)],
+    ['the repeats of the key', () => [new KeyboardEvent('keydown', { ...at, repeat: true })]],
+  ])('lands through %s that opened its link', async (_, events) => {
+    const held = await landHeld()
+
+    send(events())
+    held.release()
+
+    await waitFor(() => expect(steps()).toContain('prov_local text open beta'))
   })
 
   it('drops a landing that a newer one superseded while it waited', async () => {

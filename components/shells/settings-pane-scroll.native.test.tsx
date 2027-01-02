@@ -11,7 +11,10 @@ vi.mock('react-native', async (importOriginal) => {
   return { ...rn, Platform: { ...rn.Platform, OS: 'android' } }
 })
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  vi.restoreAllMocks()
+})
 
 type Measured = (x: number, y: number, width: number, height: number) => void
 
@@ -40,6 +43,7 @@ function mount() {
     pane,
     row,
     land: () => result.current.paneScroll.scrollIntoView(row.node),
+    hear: result.current.paneScroll.onUserAct,
     touch: () => result.current.onTouchStart?.(),
     scrolledTo: (y: number) =>
       result.current.onScroll?.({
@@ -89,5 +93,21 @@ describe('a settings pane on native', () => {
     screen.row.answer()
 
     expect(screen.scrollTo).toHaveBeenCalledTimes(1)
+  })
+
+  it('tells a landing of each touch until the landing ends, and reaches for no web input', () => {
+    const listen = vi.spyOn(document, 'addEventListener')
+    const screen = mount()
+    const landing = new AbortController()
+    const act = vi.fn<() => void>()
+    screen.hear(act, landing.signal)
+    expect(listen).not.toHaveBeenCalled()
+
+    screen.touch()
+    expect(act).toHaveBeenCalledTimes(1)
+    landing.abort()
+    screen.touch()
+
+    expect(act).toHaveBeenCalledTimes(1)
   })
 })

@@ -461,7 +461,9 @@ window Popover/Sheet; if the provider exists but `modelId` is not in
 informational toast naming the model and provider; if the provider no
 longer exists, it lands on the Providers tab with an informational
 toast. A link that also carries `add=1` takes the landing and opens no
-type picker.
+type picker. The landing ends where it stands once the user scrolls,
+types or presses: it neither scrolls nor opens the editor after that,
+and the card it opened stays open. A Profiles landing ends the same way.
 
 ### Override semantic — trust-the-user
 

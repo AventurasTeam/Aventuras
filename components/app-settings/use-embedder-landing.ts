@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, type RefObject } from 'react'
-import { Platform, type View } from 'react-native'
+import type { View } from 'react-native'
 
 import { useSettingsPaneScroll } from '@/components/shells/settings-pane-scroll'
 
@@ -10,8 +10,6 @@ import type { SettingsLinkRequest } from './use-app-settings-tabs'
 /** How long a landing follows what grows above the card. */
 const FOLLOW_MS = 1500
 
-const USER_ACTS = ['wheel', 'pointerdown', 'keydown'] as const
-
 export type EmbedderLanding = {
   /** The view at the card's head: the pane centres it, and it takes the focus. */
   headRef: RefObject<View | null>
@@ -19,23 +17,10 @@ export type EmbedderLanding = {
   asked: boolean
   /** For what stands above the card: a landing not yet settled scrolls again. */
   onLayoutAbove: () => void
-  /** The user has moved on. Web hears its input by itself; on native the panel reports a touch. */
-  letGo: () => void
 }
 
 function asksForEmbedder({ tab, request }: SettingsLink): boolean {
   return tab === 'memory' && request !== null
-}
-
-function onUserAct(act: () => void, signal: AbortSignal): void {
-  if (Platform.OS !== 'web') return
-  const heard = (event: Event) => {
-    // The key that pressed the link repeats while it is held.
-    if (!(event instanceof KeyboardEvent && event.repeat)) act()
-  }
-  for (const type of USER_ACTS) {
-    document.addEventListener(type, heard, { capture: true, passive: true, signal })
-  }
 }
 
 /** Lands each new link for the embedder on its card's head, once, while Memory is the shown tab. */
@@ -52,7 +37,6 @@ export function useEmbedderLanding({
   /** Aborted once the landing has settled, or the user has moved on. */
   const following = useRef<AbortController | null>(null)
 
-  const letGo = useCallback(() => following.current?.abort(), [])
   const scrollToHead = useCallback(() => {
     if (headRef.current !== null) paneScroll?.scrollIntoView(headRef.current)
   }, [paneScroll])
@@ -65,14 +49,12 @@ export function useEmbedderLanding({
     if (!asksForEmbedder(linkRequest.link)) return
     const follow = new AbortController()
     following.current = follow
+    paneScroll?.onUserAct(() => follow.abort(), follow.signal)
     const timers: ReturnType<typeof setTimeout>[] = []
     // The tab shows first, so the pane measures the card where it stands.
     const frame = requestAnimationFrame(() => {
       if (follow.signal.aborted) return
       scrollToHead()
-      // Not before the scroll: input queued while the screen rendered, such as a double click's
-      // second press, was made on the screen the link left.
-      onUserAct(() => follow.abort(), follow.signal)
       timers.push(
         // A dialog the link waited behind hands focus back in a timer set as it closed.
         setTimeout(() => {
@@ -86,7 +68,7 @@ export function useEmbedderLanding({
       for (const timer of timers) clearTimeout(timer)
       follow.abort()
     }
-  }, [linkRequest, active, scrollToHead])
+  }, [linkRequest, active, paneScroll, scrollToHead])
 
   const onLayoutAbove = useCallback(() => {
     const follow = following.current
@@ -97,5 +79,5 @@ export function useEmbedderLanding({
     })
   }, [scrollToHead])
 
-  return { headRef, asked: asksForEmbedder(linkRequest.link), onLayoutAbove, letGo }
+  return { headRef, asked: asksForEmbedder(linkRequest.link), onLayoutAbove }
 }

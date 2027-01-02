@@ -5,6 +5,7 @@ import { View } from 'react-native'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import {
+  hearWebUser,
   SettingsPaneScrollContext,
   type SettingsPaneScroll,
 } from '@/components/shells/settings-pane-scroll'
@@ -29,7 +30,10 @@ const EMBEDDER: SettingsLinkParams = { tab: 'memory', highlight: 'embedder' }
 
 /** What the pane scrolled into view, oldest first. */
 let scrolled: unknown[] = []
-const PANE: SettingsPaneScroll = { scrollIntoView: (view) => scrolled.push(view) }
+const PANE: SettingsPaneScroll = {
+  scrollIntoView: (view) => scrolled.push(view),
+  onUserAct: hearWebUser,
+}
 
 type Held = {
   tabs: AppSettingsTabs
@@ -337,13 +341,13 @@ describe('growth above the card', () => {
     expect(document.activeElement).toBe(head())
   })
 
-  it('brings no scroll ahead of the first frame, and none back after a release', () => {
+  it('brings no scroll ahead of the first frame, and none back once the tab is left', () => {
     const screenOf = mount()
     screenOf.arrive(EMBEDDER)
 
     act(() => screenOf.held.landing.onLayoutAbove())
     expect(scrolled).toEqual([])
-    act(() => screenOf.held.landing.letGo())
+    screenOf.showTab('composer')
     land()
 
     expect(scrolled).toEqual([])
@@ -377,7 +381,7 @@ describe('growth above the card', () => {
 
     act(() => {
       screenOf.held.landing.onLayoutAbove()
-      screenOf.held.landing.letGo()
+      elsewhere().dispatchEvent(new WheelEvent('wheel', { bubbles: true }))
     })
     land()
 

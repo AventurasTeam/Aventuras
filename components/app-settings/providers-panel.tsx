@@ -49,6 +49,7 @@ import { useAppSettingsSaveSession } from './save-session'
 import type { ProvidersLanding } from './settings-links'
 import type { SettingsLinkRequest } from './use-app-settings-tabs'
 import { useBatchLimitDrafts } from './use-batch-limit-drafts'
+import { useLandingSignal } from './use-landing-signal'
 import { useMountRegistry } from './use-mount-registry'
 import { useProviderDelete, type ProviderDeletionWriters } from './use-provider-delete'
 import { useProviderDrafts } from './use-provider-drafts'
@@ -227,7 +228,7 @@ function useSectionHandles() {
 }
 
 type LandingDeps = {
-  isCurrent: () => boolean
+  signal: AbortSignal
   /** The arrival's closes of every open editor; a phone Sheet resolves after its exit. */
   editorsClosed: Promise<unknown>
   cardWasOpen: boolean
@@ -270,29 +271,29 @@ async function runLanding(landing: ProvidersLanding, deps: LandingDeps): Promise
   // gorhom closes a Sheet a later one covers: the next editor waits for the last to be gone.
   await deps.editorsClosed
   await nextFrame()
-  if (!deps.isCurrent()) return
+  if (deps.signal.aborted) return
   const section = await deps.textSection(outcome.providerId)
-  if (!deps.isCurrent()) return
+  if (deps.signal.aborted) return
   if (section === null) return logLandingDropped(outcome, 'section')
   if (!deps.cardWasOpen) await cardSettled()
-  if (!deps.isCurrent()) return
+  if (deps.signal.aborted) return
   if (outcome.kind === 'highlight-custom-id') {
     const control = await section.highlightAddControl()
-    if (!deps.isCurrent()) return
+    if (deps.signal.aborted) return
     if (control === null) return logLandingDropped(outcome, 'anchor')
     deps.paneScroll?.scrollIntoView(control)
     return
   }
   const row = await section.revealRow(outcome.modelId)
-  if (!deps.isCurrent()) return
+  if (deps.signal.aborted) return
   if (row === null) return logLandingDropped(outcome, 'row')
   await nextFrame()
-  if (!deps.isCurrent()) return
+  if (deps.signal.aborted) return
   deps.paneScroll?.scrollIntoView(row)
   // The Popover measures its anchor as it opens, so the scroll lands first.
   await nextFrame()
   await nextFrame()
-  if (deps.isCurrent()) section.openEditor(outcome.modelId)
+  if (!deps.signal.aborted) section.openEditor(outcome.modelId)
 }
 
 /** The Providers tab: the add step, one card per stored provider, and their save sections. */
@@ -326,7 +327,7 @@ export function ProvidersPanel({
     embedding: embeddingSections,
     mounted: mountedSections,
   } = useSectionHandles()
-  const landingRun = useRef(0)
+  const beginLanding = useLandingSignal(active)
   const landedSeq = useRef<number | null>(null)
 
   // Applied once per arrival; the request the panel mounted with has been applied already.
@@ -345,26 +346,25 @@ export function ProvidersPanel({
   useEffect(() => {
     if (pendingLanding === null || !active || landedSeq.current === pendingLanding.seq) return
     landedSeq.current = pendingLanding.seq
-    const run = ++landingRun.current
+    const signal = beginLanding()
     // C3: a link while open closes the editor or highlight showing before its own applies.
     const sections = mountedSections()
     for (const { handle } of sections) handle.clearHighlight()
     const editorsClosed = Promise.all(sections.map(({ handle }) => handle.closeEditor()))
     const { landing } = pendingLanding
     void runLanding(landing, {
-      isCurrent: () => run === landingRun.current,
+      signal,
       editorsClosed,
       cardWasOpen: openCards.includes(landing.providerId),
       openCard: (id) => setOpenCards(withCardOpen(id)),
       textSection: (id) => textSections.waitFor(id),
       paneScroll,
     })
-  }, [pendingLanding, active, openCards, paneScroll, textSections, mountedSections])
+  }, [pendingLanding, active, beginLanding, openCards, paneScroll, textSections, mountedSections])
 
-  // Leaving the tab ends a landing still on its way as well as the highlight one left.
+  // Leaving the tab ends the highlight a landing left, as `useLandingSignal` ends the landing.
   useEffect(() => {
     if (active) return
-    landingRun.current++
     for (const { handle } of mountedSections()) handle.clearHighlight()
   }, [active, mountedSections])
 

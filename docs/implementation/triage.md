@@ -234,24 +234,6 @@ info`; edit the title before the "newer model" prompt comes up; press
   Found at Slice 7c.9 (2027-01-02). **Settled by** one patch check, a
   confirm both panels share, and an exported `HeadroomWarning`.
 
-- **A settings landing can scroll after the user has moved on.** Two
-  causes, neither seen in use. (1) On native `PaneScroller`'s
-  `scrollIntoView` (`components/shells/settings-shell.tsx`) measures the
-  pane and then the target, each asynchronously, and asks nobody before it
-  scrolls. A touch ends the default embedder's landing, and one in those
-  few milliseconds still gets the jump. On the slot's emulator a drag right
-  after that landing wasn't pulled back. (2) The Providers and Profiles
-  landings (`runLanding` in `components/app-settings/providers-panel.tsx`,
-  `landOnCard` in `profiles-panel.tsx`) listen for no input at all: only a
-  newer link or leaving the tab stops them. They wait for the card first,
-  so a scroll meanwhile is pulled back to the target, on web too. Story
-  Settings · Models' slot link and the Assignments row scroll through the
-  same handle. Found in review at Slice 7c.9 (2027-01-02), by reading.
-  **Settled by** one way for a landing to hear that the user moved on, as
-  `use-embedder-landing.ts` has, and its abort signal handed to
-  `scrollIntoView` and checked in both callbacks, with a native test that
-  delays the measuring.
-
 - **A content edit moves a cut-off turn to "fell back" in the piggyback
   record.** The edit removes `metadata.cutOff`
   (`lib/actions/story-entries/operational.ts`), and the record reads a
