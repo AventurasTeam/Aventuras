@@ -123,6 +123,7 @@
     "heading": "How is this story told?",
     "mode": {
       "label": "Mode",
+      "hint": "You can change the mode until the story has its first turn.",
       "adventure": {
         "label": "Adventure",
         "description": "You play a character. AI runs the world."

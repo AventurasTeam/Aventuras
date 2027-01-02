@@ -42,10 +42,10 @@ describe('saveRejectionError', () => {
     expect(error.message).toBe(LEAD_REQUIRED)
   })
 
-  it('toasts a locked mode and holds the drafts', () => {
+  it('toasts a locked mode, reads the turns again and holds the drafts', () => {
     const { error, invalidated } = rejectionOf('mode locked')
     expect(toasted.mock.calls).toEqual([[MODE_LOCKED]])
-    expect(invalidated).toEqual([])
+    expect(invalidated).toEqual([['story-has-turns']])
     expect(error).toBeInstanceOf(StorySettingsInvalidSaveError)
     expect(error.message).toBe(MODE_LOCKED)
   })

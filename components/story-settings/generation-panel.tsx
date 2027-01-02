@@ -56,7 +56,7 @@ export type GenerationPanelProps = {
   settings: StorySettings
   definition: StoryDefinitionState
   storyStatus: StoryInfo['status']
-  /** A turn has been taken on some branch; null while the read is pending or failed. */
+  /** A turn has been taken on some branch; null while that isn't known. */
   hasTurns: boolean | null
   /** The tab is shown on a focused screen; false closes its overlays, but for `ColorPicker`'s. */
   active: boolean
@@ -189,12 +189,9 @@ function DefinitionSections({
   const { draft, edits, edit, setEdits, reset } = useHeldEdits(stored, {
     savesSame: savesSameDefinition,
   })
-  // A turn can land under an unsaved mode, which no save can write then. Not while the read is out:
+  // A turn can land under an unsaved mode, which no save can write then. Not while that is unknown:
   // the edit of a story that turns out to have none must survive it.
-  const dropsMode = hasTurns === true && edits.mode !== undefined
-  useEffect(() => {
-    if (dropsMode) setEdits(withoutMode)
-  }, [dropsMode, setEdits])
+  if (hasTurns === true && edits.mode !== undefined) setEdits(withoutMode)
   const modeLocked = hasTurns !== false
   const dirtyKeys = definitionDirtyKeys(edits, stored)
   const leadless = useLeadlessBranchCount({

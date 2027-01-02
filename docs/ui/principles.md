@@ -903,9 +903,8 @@ wizard-authored per story (no global default, no copy-at-creation).
 Edits to genre / tone / setting prose — including post-wizard
 substantial rewrites — do **not** trigger the
 [Definitional-change confirmation modal](./screens/story-settings/story-settings.md#definitional-change-confirmations).
-Unlike `mode` / `narration` / `storyLanguage` / `composerWrapPov` (which reframe the
-user's relationship to the story or invalidate established
-patterns), prose content shifts AI output from the next turn forward
+Unlike `narration` / `storyLanguage` / `composerWrapPov` (which invalidate
+established patterns), prose content shifts AI output from the next turn forward
 without coherence breaks. A soft warn-box above the Generation tab's
 Story content ("edits propagate from the next turn") is sufficient
 guidance.

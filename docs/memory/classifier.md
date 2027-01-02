@@ -20,17 +20,17 @@ refer to rather than pointing above: first the rules every list keeps,
 then each list's rules under a heading naming it, in the order the
 reply writes the lists. The rules every list keeps include the mode
 rule, how to read a user's turn
-([`ui/principles.md → Mode`](../ui/principles.md#1-mode--users-relationship-to-the-story)),
-which holds for every turn of the story, since its mode is set from the
-first one on:
+([`ui/principles.md → Mode`](../ui/principles.md#1-mode--users-relationship-to-the-story)):
 in an adventure a user's turn is what the lead does, says or attempts,
 so where the narration after it shows the outcome the narration
 decides it, and what the lead says stands unless the narration
 contradicts it; in a creative story, and for text in an adventure that
 plainly addresses the narrator, a turn that reads as a direction
 states nothing that happened, so facts come from the narration, and a
-turn that reads as prose is classified like the narration. Its user
-half carries the
+turn that reads as prose is classified like the narration. Every turn of
+a story was sent in the mode it has: the mode
+[can't change once any branch has a turn](../ui/screens/story-settings/story-settings.md#orthogonal-axes).
+Its user half carries the
 branch's world as lists the classifier addresses by placeholder id
 ([ID handling](#id-handling-in-classifier-output)), then the turns:
 

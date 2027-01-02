@@ -114,7 +114,9 @@ Two segment pickers ([Select primitive](../../patterns/forms.md#select-primitive
 in `segment` render mode), then the story language:
 
 - **Mode** — `Adventure` / `Creative`. Two-line cells: label +
-  pithy explanation.
+  pithy explanation. A line by the picker says the choice lasts: `You
+can change the mode until the story has its first turn.`
+  ([Story Settings · mode](../story-settings/story-settings.md#orthogonal-axes)).
   - Adventure: "You play a character. AI runs the world."
   - Creative: "You direct or write. AI continues the story."
 - **Narration** — `First` / `Second` / `Third`. Two-line cells.

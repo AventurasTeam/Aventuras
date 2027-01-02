@@ -54,7 +54,7 @@ export function StepFrame() {
     <View className="gap-6">
       <Heading level={1}>{t('wizard:frame.heading')}</Heading>
 
-      <FormRow label={t('wizard:frame.mode.label')}>
+      <FormRow label={t('wizard:frame.mode.label')} hint={t('wizard:frame.mode.hint')}>
         <Select
           mode="segment"
           label={t('wizard:frame.mode.label')}

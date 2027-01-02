@@ -967,9 +967,12 @@ regenerated on top of the other. Slice 7b.5 added none.
 - **The rail and the Advanced tab.** The rail has no Pack, Calendar or
   Translation entry; Advanced shows the story's id, times, branch line
   and raw settings with copy. (7c.1: a registry test and a story.)
-- **A story's definition can be edited.** Changing mode on a story with
-  turns raises the confirm, the save lands, and the next turn's prompt
-  carries the new mode with no reload. Genre, tone and setting save
+- **A story's definition can be edited.** Changing narration on a story
+  with turns raises the confirm and the save lands. A changed mode lands
+  on a story without a turn, and the next turn's prompt carries it with
+  no reload; a story with one
+  [keeps its mode](../../../ui/screens/story-settings/story-settings.md#orthogonal-axes)
+  (developer, 2027-01-02, after the slice). Genre, tone and setting save
   with no confirm. Wrap POV unlocks under an unsaved switch to
   adventure. A story whose definition is missing or unreadable renders
   a state and refuses the save. (7c.2: E2E on desktop; unit tests on

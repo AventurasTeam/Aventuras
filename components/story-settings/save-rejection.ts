@@ -6,6 +6,7 @@ import { t } from '@/lib/i18n'
 import { toast } from '@/lib/toast'
 
 import { StorySettingsInvalidSaveError } from './save-session'
+import { refreshStoryTurns } from './use-story-has-turns'
 
 function refusedWith(copy: string): Error {
   toast.error(copy)
@@ -18,7 +19,10 @@ function refusedWith(copy: string): Error {
  * date has none.
  */
 export function saveRejectionError(reason: StorySettingsRejection, client: QueryClient): Error {
-  if (reason === 'mode locked') return refusedWith(t('storySettings:generation.modeLockedSave'))
+  if (reason === 'mode locked') {
+    void refreshStoryTurns(client)
+    return refusedWith(t('storySettings:generation.modeLockedSave'))
+  }
   if (reason !== 'needs lead') return new Error(reason)
   void refreshBranchLead(client)
   return refusedWith(t('storySettings:generation.leadRequired'))

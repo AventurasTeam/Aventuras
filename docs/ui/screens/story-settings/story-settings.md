@@ -354,9 +354,10 @@ The two screens share that copy, so a change to it changes both.
   ([When the story is empty](#when-the-story-is-empty)), and a line by
   the segment says so: `The mode can change until the story has its
 first turn.` From then on the segment shows the mode, disabled, and the
-  line reads `The mode is set once the story has its first turn.` A
-  story holds turns of one mode, so the narrator, the classifiers and
-  the chapter close read each as it was sent. Narration, genre, tone,
+  line reads `The mode can't change once any branch has a turn.` The
+  segment is disabled too while that is being read, and when it can't
+  be. A story holds turns of one mode, so the narrator, the classifiers
+  and the chapter close read each as it was sent. Narration, genre, tone,
   setting and the lead stay editable.
   - **Taking back every turn frees it.** Undo or a rollback that leaves
     no turn on any branch makes the story empty again. Saving another

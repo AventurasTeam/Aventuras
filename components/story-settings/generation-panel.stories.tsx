@@ -188,7 +188,7 @@ const COPY = {
 const LEAD_REQUIRED_ON_TAB =
   'Generation: This mode or narration needs a lead on this branch. Set one first.'
 
-const MODE_LOCKED = 'The mode is set once the story has its first turn.'
+const MODE_LOCKED = "The mode can't change once any branch has a turn."
 const MODE_OPEN = 'The mode can change until the story has its first turn.'
 
 const navigation = stubNavigation(true)

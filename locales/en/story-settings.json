@@ -171,7 +171,7 @@
       "creative": "Creative"
     },
     "modeOpen": "The mode can change until the story has its first turn.",
-    "modeLocked": "The mode is set once the story has its first turn.",
+    "modeLocked": "The mode can't change once any branch has a turn.",
     "modeLockedSave": "Not saved: this story has had its first turn, so its mode can't change any more.",
     "narration": "Narration",
     "narrationOption": {
