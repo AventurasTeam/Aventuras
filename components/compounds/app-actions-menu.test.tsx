@@ -415,6 +415,7 @@ describe('AppActionsMenu STORY TOOLS', () => {
     render(
       <AppActionsMenu
         story={STORY}
+        closeChapter={{ branchId: 'br_open', canClose: true }}
         beforeNavigate={beforeNavigate}
         beforeLeaveStory={leaveAtOnce}
       />,
@@ -468,7 +469,7 @@ describe('AppActionsMenu STORY TOOLS', () => {
     ])
   })
 
-  it('omits STORY TOOLS off-story, without closeChapter, and with nothing to close', () => {
+  it('omits STORY TOOLS off-story, and with no character and nothing to close', () => {
     render(
       <AppActionsMenu
         closeChapter={{ branchId: 'br_1', canClose: true }}

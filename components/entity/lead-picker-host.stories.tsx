@@ -4,7 +4,11 @@ import { expect, fireEvent, fn, screen, userEvent, waitFor, within } from 'story
 
 import { expectCheckInside, findSelectedOption } from '@/components/ui/selected-check-probe'
 import { TierMark, waitForTier } from '@/hooks/tier-probe'
-import { BranchLeadReadProvider, type BranchLeadReads } from '@/hooks/use-branch-lead'
+import {
+  BranchLeadReadProvider,
+  useBranchLead,
+  type BranchLeadReads,
+} from '@/hooks/use-branch-lead'
 import { currentStoryStore, generationStore, leadPickerStore, type RunState } from '@/lib/stores'
 import { toastStore, type ToastItem } from '@/lib/toast'
 import type { DbBridge } from '@/types/db-bridge'
@@ -176,6 +180,58 @@ export const PhoneSetsOnceAndLeavesWithItsRows: Story = {
     await pickerGone()
     expect(branch.writes).toEqual(['char_kael_new'])
     expect(shownToasts()).toEqual([['success', 'Kael is now the lead.']])
+  },
+}
+
+/** The pick closes the list and then writes, which must not dim the Sheet on its way out. */
+export const PhoneLeavingRowsStayLit: Story = {
+  globals: { viewport: { value: 'mobile1' } },
+  play: async () => {
+    await waitForTier('phone')
+    const release = holdWrites()
+    try {
+      await userEvent.click((await openRows()).rows[1]!)
+      // No wait: the rows read here are the leaving Sheet's, with the write still out.
+      expectEnabled(screen.getAllByRole('option', { hidden: true }))
+    } finally {
+      release()
+    }
+    // Landed before the next story reseeds the branch.
+    await waitFor(() => expect(branch.writes).toEqual(['char_kael_new']), WAIT)
+    await pickerGone()
+  },
+}
+
+const CROWD = Array.from({ length: 80 }, (_, i) =>
+  character(`char_${i + 1}`, `Extra ${String(i + 1).padStart(2, '0')}`),
+)
+
+/** Stands for the Actions menu, which has read the branch before its entry can be pressed. */
+function MenusRead() {
+  return useBranchLead(BRANCH).status === 'ready' ? <View testID="menus-read" /> : null
+}
+
+export const OpensScrolledToTheLead: Story = {
+  beforeEach: () => seed(CROWD, 'char_60'),
+  render: () => (
+    <>
+      <MenusRead />
+      <LeadPickerHost />
+    </>
+  ),
+  play: async () => {
+    await waitForTier('desktop')
+    await screen.findByTestId('menus-read', {}, WAIT)
+    const picker = await openPicker()
+    // Retried: the virtualizer settles over several frames.
+    await waitFor(async () => {
+      const list = within(picker).getByRole('listbox').getBoundingClientRect()
+      const marked = within(picker).getByRole('option', { selected: true })
+      const row = marked.getBoundingClientRect()
+      await expect(marked).toHaveTextContent('Extra 60')
+      await expect(row.top).toBeGreaterThanOrEqual(list.top)
+      await expect(row.bottom).toBeLessThanOrEqual(list.bottom)
+    }, WAIT)
   },
 }
 

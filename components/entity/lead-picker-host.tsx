@@ -53,8 +53,9 @@ function LeadPicker({ branchId, open }: { branchId: string; open: boolean }): Re
     if (open) void refreshBranchLead(client, branchId)
   }, [open, client, branchId])
 
-  // A write still out too: it would drop the press without a word.
-  const inert = blocked || pending
+  // A write still out too: it would drop the press without a word. Only while open: the pick's own
+  // write would dim a phone Sheet on its way out.
+  const inert = blocked || (pending && open)
   const sections = useMemo((): Section<Entity>[] => {
     const needle = searchTerm(query)
     const rows = characters

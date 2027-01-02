@@ -18,6 +18,7 @@ const device = vi.hoisted(() => ({
   type: (_text: string): void => {},
   mountedWith: '',
   list: null as { className?: string; style?: unknown } | null,
+  panelStyle: null as unknown,
 }))
 vi.mock('@/hooks/use-tier', () => ({ useTier: () => device.tier }))
 // This project resolves react-native to RN Web, so the native branch needs its platform pinned.
@@ -62,7 +63,10 @@ vi.mock('react-native-screens', () => ({ FullWindowOverlay: null }))
 vi.mock('@/components/ui/icon', () => ({ Icon: () => null }))
 vi.mock('@/components/ui/dialog', () => ({
   Dialog: ({ open, children }: { open: boolean; children: ReactNode }) => (open ? children : null),
-  DialogContent: ({ children }: { children: ReactNode }) => children,
+  DialogContent: ({ children, style }: { children: ReactNode; style?: unknown }) => {
+    device.panelStyle = style
+    return children
+  },
   DialogTitle: () => null,
 }))
 vi.mock('@/components/ui/sheet', () => ({ Sheet: () => null, SheetContent: () => null }))
@@ -77,10 +81,11 @@ afterEach(() => {
   __resetUiLanguages()
   device.tier = 'phone'
   device.list = null
+  device.panelStyle = null
 })
 
 describe("a native tablet's centered list", () => {
-  it('sizes by its rows and shrinks under the cap: a zero basis leaves it no height', () => {
+  function renderCentered() {
     device.tier = 'tablet'
     render(
       <SearchableOverlayList<string>
@@ -95,8 +100,16 @@ describe("a native tablet's centered list", () => {
         onActivate={() => {}}
       />,
     )
+  }
 
+  it('sizes by its rows and shrinks under the cap: a zero basis leaves it no height', () => {
+    renderCentered()
     expect(device.list).toEqual({ className: '', style: { flexGrow: 1, flexShrink: 1 } })
+  })
+
+  it('caps its panel by a share of the frame, which the soft keyboard shrinks', () => {
+    renderCentered()
+    expect(device.panelStyle).toEqual({ maxHeight: '90%' })
   })
 })
 

@@ -196,7 +196,7 @@ export type MemoryHeadroomLineProps = {
   settings: StorySettings
   definition: StoryDefinitionState
   draft: MemoryKnobsDraft
-  /** The Memory tab is shown on a focused screen; nothing is read otherwise. */
+  /** The Memory tab is shown on a focused screen; only the lead is read otherwise. */
   active: boolean
 }
 
