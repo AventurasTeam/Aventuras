@@ -71,16 +71,14 @@ npm install
 npx tauri dev
 ```
 
-| Script              | Does                                                               |
-| ------------------- | ------------------------------------------------------------------ |
-| `npm run dev`       | Vite dev server (frontend only)                                    |
-| `npx tauri dev`     | full app, with hot reload                                          |
-| `npm run build`     | production build                                                   |
-| `npm run check`     | type checking (`svelte-check`)                                     |
-| `npm test`          | `test:ts` (Vitest) and `test:rust` (`cargo test`)                  |
-| `npm run preflight` | every check of our own code a pull request has to pass             |
-| `npm run lint`      | `lint:ts` (ESLint) and `lint:rust` (rustfmt, Clippy); `:fix` fixes |
-| `npm run format`    | Prettier                                                           |
+| Script              | Does                                                   |
+| ------------------- | ------------------------------------------------------ |
+| `npx tauri dev`     | full app, with hot reload                              |
+| `npm run preflight` | every check of our own code a pull request has to pass |
+| `npm run check`     | type checking (`svelte-check`)                         |
+| `npm test`          | unit tests                                             |
+| `npm run lint`      | checks for code style issues                           |
+| `npm run format`    | Prettier                                               |
 
 Desktop builds are `npx tauri build`; Android and iOS are documented in
 [docs/development/release.md](docs/development/release.md). iOS produces an **unsigned**
