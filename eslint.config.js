@@ -52,9 +52,9 @@ const RERUN_RECORD_MUTATORS = generationStoreMutators(
   "Only the re-run's start writes pendingRerun; the store clears it as the chain ends, and a delete drops it. See docs/generation-pipeline.md → Multi-run txState.",
 )
 
-const CLOSE_PROGRESS_MUTATORS = generationStoreMutators(
+const PROGRESS_MUTATORS = generationStoreMutators(
   ['setCloseProgress', 'setMetadataProgress'],
-  "Only the orchestrator sets a close's or a summary regeneration's progress. See docs/implementation/milestones/05-chapters-chapter-close/milestone.md#c6--what-the-banners-n-of-m-counts.",
+  "Only the orchestrator sets a close's or a summary regeneration's progress. See docs/generation-pipeline.md → Multi-run txState.",
 )
 
 // A stray forget drops the count but leaves the story's count refresh in flight to publish it again.
@@ -229,7 +229,7 @@ module.exports = defineConfig([
         ...CLOSE_RECORD_MUTATORS,
         ...BRANCH_DROP_MUTATORS,
         ...RERUN_RECORD_MUTATORS,
-        ...CLOSE_PROGRESS_MUTATORS,
+        ...PROGRESS_MUTATORS,
         ...EMBEDDING_STATUS_FORGET,
         ...SAVED_SETTINGS_MUTATORS,
       ],
@@ -487,7 +487,7 @@ module.exports = defineConfig([
         ...RUN_MUTATORS,
         ...BRANCH_DROP_MUTATORS,
         ...RERUN_RECORD_MUTATORS,
-        ...CLOSE_PROGRESS_MUTATORS,
+        ...PROGRESS_MUTATORS,
         ...EMBEDDING_STATUS_FORGET,
         ...SAVED_SETTINGS_MUTATORS,
       ],
@@ -502,7 +502,7 @@ module.exports = defineConfig([
         'error',
         ...RUN_MUTATORS,
         ...BRANCH_DROP_MUTATORS,
-        ...CLOSE_PROGRESS_MUTATORS,
+        ...PROGRESS_MUTATORS,
         ...EMBEDDING_STATUS_FORGET,
         ...SAVED_SETTINGS_MUTATORS,
       ],
@@ -533,7 +533,7 @@ module.exports = defineConfig([
         ...CLOSE_RECORD_MUTATORS.filter(({ property }) => property !== 'clearPendingClose'),
         ...BRANCH_DROP_MUTATORS,
         ...RERUN_RECORD_MUTATORS,
-        ...CLOSE_PROGRESS_MUTATORS,
+        ...PROGRESS_MUTATORS,
         ...EMBEDDING_STATUS_FORGET,
         ...SAVED_SETTINGS_MUTATORS,
       ],
@@ -549,7 +549,7 @@ module.exports = defineConfig([
         ...RUN_MUTATORS,
         ...CLOSE_RECORD_MUTATORS,
         ...RERUN_RECORD_MUTATORS,
-        ...CLOSE_PROGRESS_MUTATORS,
+        ...PROGRESS_MUTATORS,
         ...EMBEDDING_STATUS_FORGET,
         ...SAVED_SETTINGS_MUTATORS,
       ],
@@ -566,7 +566,7 @@ module.exports = defineConfig([
         ...CLOSE_RECORD_MUTATORS,
         ...BRANCH_DROP_MUTATORS,
         ...RERUN_RECORD_MUTATORS,
-        ...CLOSE_PROGRESS_MUTATORS,
+        ...PROGRESS_MUTATORS,
         ...SAVED_SETTINGS_MUTATORS,
       ],
     },
@@ -582,7 +582,7 @@ module.exports = defineConfig([
         ...CLOSE_RECORD_MUTATORS,
         ...BRANCH_DROP_MUTATORS,
         ...RERUN_RECORD_MUTATORS,
-        ...CLOSE_PROGRESS_MUTATORS,
+        ...PROGRESS_MUTATORS,
         ...EMBEDDING_STATUS_FORGET,
       ],
     },
