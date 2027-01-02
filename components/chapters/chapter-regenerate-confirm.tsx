@@ -1,5 +1,6 @@
 import type { ReactElement } from 'react'
 
+import { deleteUndoHint } from '@/components/compounds/delete-confirm-copy'
 import { ReasonButton } from '@/components/compounds/reason-button'
 import {
   AlertDialog,
@@ -56,7 +57,9 @@ export function ChapterRegenerateConfirm({
             {model != null
               ? t('chapters:regenerateConfirm.framing', { ...range, model })
               : t('chapters:regenerateConfirm.framingNoModel', range)}
-            <Text size="sm">{`\n\n${t('chapters:regenerateConfirm.undoLine')}`}</Text>
+            <Text size="sm">
+              {`\n\n${t('chapters:regenerateConfirm.worldUnchanged')} ${deleteUndoHint()}`}
+            </Text>
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>

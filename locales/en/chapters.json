@@ -109,9 +109,9 @@
   },
   "regenerateConfirm": {
     "title": "Regenerate chapter {{number}}'s summary?",
-    "framing": "Re-runs metadata generation on {{model}} for chapter {{number}}'s range ({{tokens}}). This overwrites the current title, summary, theme, and keywords.",
-    "framingNoModel": "Re-runs metadata generation for chapter {{number}}'s range ({{tokens}}). This overwrites the current title, summary, theme, and keywords.",
-    "undoLine": "Lore and world state aren't changed. CTRL-Z in the reader restores the previous metadata.",
+    "framing": "{{model}} reads chapter {{number}} again ({{tokens}}) and writes a new title, summary, theme and keywords. They replace the current ones, your edits included.",
+    "framingNoModel": "The AI reads chapter {{number}} again ({{tokens}}) and writes a new title, summary, theme and keywords. They replace the current ones, your edits included.",
+    "worldUnchanged": "Lore and world state aren't changed.",
     "confirm": "Regenerate"
   },
   "regenerateNotice": {
@@ -160,7 +160,7 @@
     "rollbackWarning": "Roll back & re-run removes them for good, even if the re-run fails or you cancel it.",
     "cost": "A close is the costliest call the app makes: this one reads {{count, number}} token of story.",
     "cost_other": "A close is the costliest call the app makes: this one reads {{count, number}} tokens of story.",
-    "undoLine": "CTRL-Z brings this close back until your next turn, edit or rollback.",
+    "undoLine": "You can bring this close back from the reader's menu, or with Cmd/Ctrl-Z, until your next turn, edit or rollback.",
     "cancel": "Cancel",
     "rerun": "Re-run close",
     "rollbackAndRerun": "Roll back & re-run",

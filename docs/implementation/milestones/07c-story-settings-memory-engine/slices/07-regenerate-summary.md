@@ -476,7 +476,7 @@ Every site below compiles unchanged today and does the wrong thing.
   `AlertDialog` with props only: `open`, `chapterNumber`,
   `model: string | null`, `tokens`, `blockedReason?`, `onCancel`,
   `onConfirm`. Title `Regenerate chapter <N>'s summary?`; canon's body,
-  `on <model>` omitted when the model is null; `tokens` is the row's
+  `The AI` in the model's place when it is null; `tokens` is the row's
   `tokenCount`, in full. Canon draws the close-time count there,
   though the cut reads current sizes; this keeps canon. `Cancel`
   secondary, `Regenerate` primary and disabled with `blockedReason`;
@@ -776,8 +776,8 @@ Every site below compiles unchanged today and does the wrong thing.
     prints nothing.
 38. `components/chapters/chapter-regenerate-confirm.stories.tsx`: the
     title, the body with the model and `12,140 tok`; with no model the
-    body omits `on <model>`; `Regenerate` disabled with its reason; Esc
-    calls `onCancel`.
+    body says `The AI`; `Regenerate` disabled with its reason; Esc calls
+    `onCancel`.
 39. `components/chapters/use-chapter-regenerate-confirm.test.tsx`: losing
     focus dismisses it; `Regenerate` closes it before the start
     resolves.
@@ -964,6 +964,13 @@ Timeline.
   open threads, three of which give away later twists: none of six
   replies mentioned one. That is one scene, one model and the single
   call. The merge reads the same threads and wasn't tried.
+- **Both confirms in plain words (R49; the developer, 2027-01-02).** The
+  regenerate confirm spoke of metadata, left the user's own edits implied
+  and named CTRL-Z, which a phone lacks. It now says that the new text
+  replaces the current one, "your edits included", and ends on World's
+  undo sentence (`common:deleteUndoHint`). With no model resolved,
+  `The AI` stands in the model's place. The re-run's undo line names the
+  reader's menu too and keeps its limit.
 
 ### The brief's open questions
 

@@ -17,11 +17,11 @@ const BLOCKED_REASON = t('generationGate.inFlight')
 const COPY = {
   title: "Regenerate chapter 2's summary?",
   framing:
-    "Re-runs metadata generation on gemma-4-26b for chapter 2's range (12,140 tok). This overwrites the current title, summary, theme, and keywords.",
+    'gemma-4-26b reads chapter 2 again (12,140 tok) and writes a new title, summary, theme and keywords. They replace the current ones, your edits included.',
   framingNoModel:
-    "Re-runs metadata generation for chapter 2's range (12,140 tok). This overwrites the current title, summary, theme, and keywords.",
-  undoLine:
-    "Lore and world state aren't changed. CTRL-Z in the reader restores the previous metadata.",
+    'The AI reads chapter 2 again (12,140 tok) and writes a new title, summary, theme and keywords. They replace the current ones, your edits included.',
+  worldAndUndo:
+    "Lore and world state aren't changed. You can undo this from the reader's menu, or with Cmd/Ctrl-Z.",
   cancel: 'Cancel',
   regenerate: 'Regenerate',
 }
@@ -57,10 +57,10 @@ export const NamesModelAndSize: Story = {
   play: async () => {
     const dialog = await findDialog()
     await expect(dialog).toHaveAccessibleDescription(expect.stringContaining(COPY.framing))
-    await expect(dialog).toHaveAccessibleDescription(expect.stringContaining(COPY.undoLine))
+    await expect(dialog).toHaveAccessibleDescription(expect.stringContaining(COPY.worldAndUndo))
     const describedBy = dialog.getAttribute('aria-describedby')
     const text = document.getElementById(describedBy ?? '')?.textContent ?? ''
-    expect(text.indexOf(COPY.framing)).toBeLessThan(text.indexOf(COPY.undoLine))
+    expect(text.indexOf(COPY.framing)).toBeLessThan(text.indexOf(COPY.worldAndUndo))
 
     const buttons = within(dialog).getAllByRole('button')
     expect(buttons.map((each) => each.textContent)).toEqual([COPY.cancel, COPY.regenerate])
