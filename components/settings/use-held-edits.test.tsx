@@ -23,7 +23,7 @@ function mount(rules?: HeldEditsRules<Fields>) {
     held: () => view.result.current,
     edit: (change: Partial<Fields>) => act(() => view.result.current.edit(() => change)),
     reset: () => act(() => view.result.current.reset()),
-    /** Another write of the same values lands, or this one's. */
+    /** A save of these fields lands: another's, or this section's own. */
     store: (change: Partial<Fields>) => rerender({ stored: { ...props.stored, ...change } }),
     saving: (saving: boolean) => rerender({ saving }),
   }
@@ -66,6 +66,17 @@ describe('useHeldEditsCore', () => {
     fields.edit({ count: 3, budget: { lore: 10, threads: 4 } })
 
     expect(fields.held().edits).toEqual({})
+  })
+
+  it('drops the one edit put back, and keeps the others', () => {
+    const fields = mount()
+    fields.edit({ title: 'Cove' })
+    fields.edit({ count: 7 })
+
+    fields.edit({ title: 'Harbor' })
+
+    expect(fields.held().edits).toEqual({ count: 7 })
+    expect(fields.held().draft).toMatchObject({ title: 'Harbor', count: 7 })
   })
 
   it('drops every edit on reset', () => {

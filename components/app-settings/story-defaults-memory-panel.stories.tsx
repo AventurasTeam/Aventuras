@@ -226,6 +226,8 @@ export const SummaryGoesWithABlankBudget: Story = {
       WAIT,
     )
     expect(screen.queryByTestId('memory-budget-total')).not.toBeInTheDocument()
+    const panel = within(screen.getByTestId('story-defaults-memory'))
+    expect(panel.getByText(COPY.invalidBudget)).toBeVisible()
     const bar = await screen.findByTestId('save-bar', {}, WAIT)
     expect(within(bar).getByRole('button', { name: SAVE })).toBeDisabled()
     expect(within(bar).getByLabelText(COPY.invalidBudget)).toBeInTheDocument()

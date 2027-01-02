@@ -240,6 +240,17 @@ describe('a link for the embedder', () => {
     expect(screenOf.held.landing.asked).toBe(false)
   })
 
+  it('leaves a link for another tab alone, also once Memory is opened by hand', () => {
+    const screenOf = mount()
+    screenOf.arrive({ tab: 'providers', add: '1' })
+    settle()
+    screenOf.showTab('memory')
+    settle()
+
+    expect(screenOf.held.tabs.activeTab).toBe('memory')
+    expect(scrolled).toEqual([])
+  })
+
   it('says the last link asked for the card until another one applies', () => {
     const screenOf = mount(EMBEDDER)
     expect(screenOf.held.landing.asked).toBe(true)

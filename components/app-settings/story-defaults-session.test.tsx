@@ -353,6 +353,7 @@ describe('the Memory defaults in the save session', () => {
     })
     expect(commitSpy).not.toHaveBeenCalled()
     expect(tab.dirty()).toEqual(['classifier cadence', 'lore creates per chapter'])
+    expect(section().problem).toBe('cadence')
   })
 
   // The draft then shows the old cadence, so a write of the whole group would put it back.
@@ -414,6 +415,33 @@ describe('the Memory defaults in the save session', () => {
 
     expect(await tab.save()).toEqual(CLEAN_SAVE)
     expect(rowDefaults()).toEqual({ classifierCadence: 9 })
+    expect(tab.dirty()).toEqual([])
+  })
+
+  it('keep the lore cap put back while its Save is out, and write it back on the next one', async () => {
+    const tab = mountMemory()
+    act(() => cap().onChange(0))
+    const release = holdNextCommit()
+    let saving: Promise<SaveOutcome> | undefined
+    await act(async () => {
+      saving = tab.session().save()
+    })
+    act(() => cap().onChange(3))
+    expect(tab.dirty()).toEqual([])
+
+    let outcome: SaveOutcome | undefined
+    await act(async () => {
+      release()
+      outcome = await saving
+    })
+
+    expect(outcome).toEqual({ status: 'committed', stillDirty: true, storeStale: false })
+    expect(seeded.row().close_lore_create_cap).toBe(0)
+    expect(cap().value).toBe(3)
+    expect(tab.dirty()).toEqual(['lore creates per chapter'])
+
+    expect(await tab.save()).toEqual(CLEAN_SAVE)
+    expect(seeded.row().close_lore_create_cap).toBe(3)
     expect(tab.dirty()).toEqual([])
   })
 
@@ -526,6 +554,33 @@ describe('the Composer defaults in the save session', () => {
 
     expect(composer().value).toMatchObject({ composerModesEnabled: false, suggestionCount: 5 })
     expect(tab.dirty()).toEqual(['composer modes', 'suggestion count'])
+  })
+
+  it('keep a count put back while its Save is out, and write it back on the next one', async () => {
+    const tab = mountComposer()
+    tab.change({ suggestionCount: 5 })
+    const release = holdNextCommit()
+    let saving: Promise<SaveOutcome> | undefined
+    await act(async () => {
+      saving = tab.session().save()
+    })
+    tab.change({ suggestionCount: 3 })
+    expect(tab.dirty()).toEqual([])
+
+    let outcome: SaveOutcome | undefined
+    await act(async () => {
+      release()
+      outcome = await saving
+    })
+
+    expect(outcome).toEqual({ status: 'committed', stillDirty: true, storeStale: false })
+    expect(rowDefaults()).toMatchObject({ suggestionCount: 5 })
+    expect(composer().value.suggestionCount).toBe(3)
+    expect(tab.dirty()).toEqual(['suggestion count'])
+
+    expect(await tab.save()).toEqual(CLEAN_SAVE)
+    expect(rowDefaults()).not.toHaveProperty('suggestionCount')
+    expect(tab.dirty()).toEqual([])
   })
 })
 
