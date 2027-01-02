@@ -169,9 +169,17 @@ override it — that violates the north star. Two categories:
 - `has_keyword: source_text` — truthy when any of the filter's
   keywords appear in source_text
 
+Registered so far (`registerFilters`, `lib/prompts/filters.ts`):
+`by_kind`, `active`, `staged`, `recent`, `prose_join`, `one_line` and
+`json`. The other seven are planned, and each is registered once a
+template needs it. A template that names one before then renders as if
+the filter weren't there, without an error; `validatePackVariables`
+reports it as `unknown-filter`.
+
 Real list grows as templates demand. Implementation: each filter
-registers with LiquidJS at app init via `engine.registerFilter(name,
-fn)`. Filter function is TypeScript, typed end-to-end.
+registers with LiquidJS when a pack's engine is built, via
+`engine.registerFilter(name, fn)`. Filter function is TypeScript, typed
+end-to-end.
 
 ### Macros — reusable Liquid snippets, not code-side formatters
 

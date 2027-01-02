@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { createEngine, macroGlobals, packIdCollisions, renderWith, templateGlobals } from './engine'
+import { registerFilters } from './filters'
 import { MACRO_IDS } from './ids'
 import type { Pack } from './types'
 
@@ -21,16 +22,6 @@ describe('engine', () => {
   it('renders a template synchronously, resolving includes from the in-memory map', () => {
     const engine = createEngine(pack)
     expect(renderWith(engine, 'greet', { name: 'Aria' }).user).toBe('Hi Aria. Bye.')
-  })
-
-  it('exposes registered custom filters', () => {
-    const engine = createEngine({
-      templates: {
-        f: { group: 'generationContext', system: '', user: '{{ items | prose_join }}' },
-      },
-      macros: {},
-    })
-    expect(renderWith(engine, 'f', { items: ['a', 'b', 'c'] }).user).toBe('a, b, and c')
   })
 
   it('throws when a template and a macro share an id', () => {
@@ -77,6 +68,47 @@ describe('engine', () => {
         macros: { ...pack.macros, constructor: { group: 'staticContent' as const, source: 'M' } },
       }),
     ).toEqual([])
+  })
+})
+
+// LiquidJS skips a filter it doesn't know without an error, so a lost or misspelled name shows
+// only in what a render gives.
+describe('custom filters', () => {
+  // No two of the selectors below keep the same rows.
+  const rows = [
+    { id: 'c1', kind: 'character', status: 'active' },
+    { id: 'l1', kind: 'location', status: 'staged' },
+    { id: 'c2', kind: 'character', status: 'retired' },
+    { id: 'l2', kind: 'location', status: 'active' },
+  ]
+  const circular: Record<string, unknown> = {}
+  circular.self = circular
+  const context = { rows, broken: 'two\n\n lines', circular }
+  const idsKept = (selector: string): string => `{{ rows | ${selector} | map: 'id' | join: ' ' }}`
+
+  const CASES: readonly [name: string, source: string, text: string][] = [
+    ['by_kind', idsKept("by_kind: 'character'"), 'c1 c2'],
+    ['active', idsKept('active'), 'c1 l2'],
+    ['staged', idsKept('staged'), 'l1'],
+    ['recent', idsKept('recent: 2'), 'c2 l2'],
+    ['prose_join', "{{ rows | map: 'id' | prose_join }}", 'c1, l1, c2, and l2'],
+    ['one_line', '{{ broken | one_line }}', 'two lines'],
+    // LiquidJS has a `json` of its own, which throws on the circular value.
+    ['json', '{{ broken | json }}[{{ circular | json }}]', '"two\\n\\n lines"[]'],
+  ]
+
+  it.each(CASES)('renders %s by its name', (_name, user, text) => {
+    const engine = createEngine({
+      templates: { f: { group: 'generationContext', system: '', user } },
+      macros: {},
+    })
+    expect(renderWith(engine, 'f', context).user).toBe(text)
+  })
+
+  it('has a case for every filter it registers', () => {
+    const registered: string[] = []
+    registerFilters({ registerFilter: (name: string) => registered.push(name) } as never)
+    expect(CASES.map(([name]) => name).toSorted()).toEqual(registered.toSorted())
   })
 })
 

@@ -349,14 +349,6 @@ info`; edit the title before the "newer model" prompt comes up; press
   10.27.0; the bundled sources have none. Found at Slice 7c.4's
   reviews (2027-01-01). **Settled by** a check of the tags' and
   outputs' markup, or by a LiquidJS that throws.
-- **No test holds the `by_kind` and `recent` filters to their names.**
-  `registerFilters` (`lib/prompts/filters.ts:54`) registers both for
-  pack authors, but no bundled source and no test renders through
-  either, so unregistering `recent` or wiring `by_kind` to another
-  function leaves every prompt test green. They predate Slice 7c.4.
-  Found at its closing review (2027-01-01). **Settled by** one engine
-  test that renders through each filter in architecture.md's Custom
-  filters list that is registered.
 - **A new prompt variable or close template trips hand-kept test lists
   that don't say what to do.** Adding a close task's template fails
   `system-half-stability.test.ts` with an assertion that `closeTurns`
