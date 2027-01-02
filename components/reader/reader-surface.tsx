@@ -395,6 +395,15 @@ function ChapterBreakRule({ number, timeLabel }: ChapterBreak) {
   )
 }
 
+/** Where the reader stands in `el`, which draws `shown`. */
+const readingOf = (el: HTMLElement, { rows, streaming }: ReaderSurfaceProps) => ({
+  scrollTop: el.scrollTop,
+  distanceFromBottomPx: computeScrollMetrics(el).distanceFromBottomPx,
+  width: el.offsetWidth,
+  height: el.clientHeight,
+  ownRows: streaming != null || rows.at(-1)?.kind === 'user_action',
+})
+
 export function ReaderSurface({
   ref,
   ...incoming
@@ -641,10 +650,7 @@ export function ReaderSurface({
       return
     }
     liveContentHeightRef.current = el.scrollHeight
-    arbiterRef.current.onBeforeCommit({
-      scrollTop: el.scrollTop,
-      distanceFromBottomPx: computeScrollMetrics(el).distanceFromBottomPx,
-    })
+    arbiterRef.current.onBeforeCommit(readingOf(el, shownRef.current))
   }, [])
 
   // The anchor rule's hold loop; every other writer that moves the reader stops it.
@@ -1132,15 +1138,12 @@ export function ReaderSurface({
   const handleScroll = useCallback(
     (event: UIEvent<HTMLDivElement>) => {
       const el = event.currentTarget
-      const metrics = computeScrollMetrics(el)
-      const outcome = arbiterRef.current.onScroll({
-        scrollTop: el.scrollTop,
-        distanceFromBottomPx: metrics.distanceFromBottomPx,
-      })
+      const reading = readingOf(el, shownRef.current)
+      const outcome = arbiterRef.current.onScroll(reading)
       if (outcome.armScrollQuiesce) armScrollQuiesce()
       if (outcome.clearAnchorMemo) anchorMemoRef.current = null
       if (outcome.syncJumpButton) {
-        setShowJumpToBottom(metrics.distanceFromBottomPx > NEAR_BOTTOM_THRESHOLD_PX)
+        setShowJumpToBottom(reading.distanceFromBottomPx > NEAR_BOTTOM_THRESHOLD_PX)
       }
     },
     [armScrollQuiesce],

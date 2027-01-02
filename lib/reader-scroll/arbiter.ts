@@ -53,6 +53,16 @@ type PendingRepin = {
  * Unified scroll-policy, rest, and write-priority arbiter for the reader document
  * (reader-document.md → Entry list). Pure state machine: callers own DOM reads/writes and timers.
  */
+type ReaderReading = {
+  scrollTop: number
+  distanceFromBottomPx: number
+  /** The reader's own; at another width the rows wrap anew. */
+  width: number
+  height: number
+  /** What stands below the reply before: the turn's own row at the tail, or its streaming card. */
+  ownRows: boolean
+}
+
 export type ScrollArbiter = {
   /** Active touch contact or primary-button non-touch scrollbar drag; blocks every write. */
   readonly contactActive: boolean
@@ -73,8 +83,8 @@ export type ScrollArbiter = {
   recordProgrammaticWrite(scrollTop: number, owner: ScrollWriteOwner): void
   autoscrollApplied(distanceFromBottomPx: number): void
   /** Where the reader stands, read just before each commit that changes the content. */
-  onBeforeCommit(reading: { scrollTop: number; distanceFromBottomPx: number }): void
-  onScroll(reading: { scrollTop: number; distanceFromBottomPx: number }): ScrollEventOutcome
+  onBeforeCommit(reading: ReaderReading): void
+  onScroll(reading: ReaderReading): ScrollEventOutcome
   onScrollQuiesced(): void
 
   onTouchStart(touchCount: number): void
@@ -158,9 +168,14 @@ export function createScrollArbiter(): ScrollArbiter {
   let pendingBottom = false
   let bottomPinActive = false
   let streamActive = false
-  // Measured where the reader last moved, in the document they moved in: a scroll event comes a
-  // frame late, so by itself it would count the turn's own rows.
+  // How far off the bottom the reader stands, less what has come between the two since they last
+  // moved through nobody's act on the text: the turn's own rows, which a scroll event a frame late
+  // would count, a smaller view (the keyboard, the strip) and the rows a narrower one wrapped.
   let lastDistance = 0
+  let heightAtMove = 0
+  let lastWidth = 0
+  let lastContentPx = 0
+  let rewrapPx = 0
   // Null once the bottom it was measured against is gone: the next reading counts afresh.
   let lastDistanceTop: number | null = null
   let pendingJumpAt = Number.NEGATIVE_INFINITY
@@ -187,10 +202,22 @@ export function createScrollArbiter(): ScrollArbiter {
     autoscroll.userInterrupted()
   }
 
-  const readPosition = (scrollTop: number, distanceFromBottomPx: number) => {
+  const readPosition = (reading: ReaderReading) => {
+    const { scrollTop, distanceFromBottomPx, width, height, ownRows } = reading
+    const contentPx = scrollTop + height + distanceFromBottomPx
     const moved = lastDistanceTop == null || Math.abs(scrollTop - lastDistanceTop) >= 1
-    lastDistance = moved ? distanceFromBottomPx : Math.min(lastDistance, distanceFromBottomPx)
-    if (moved) lastDistanceTop = scrollTop
+    if (moved) {
+      lastDistanceTop = scrollTop
+      heightAtMove = height
+      rewrapPx = 0
+    } else if (width !== lastWidth) {
+      rewrapPx += Math.max(0, contentPx - lastContentPx)
+    }
+    lastWidth = width
+    lastContentPx = contentPx
+    const shrunkPx = Math.max(0, heightAtMove - height)
+    const distance = distanceFromBottomPx - shrunkPx - rewrapPx
+    lastDistance = moved || !ownRows ? distance : Math.min(lastDistance, distance)
   }
 
   return {
@@ -238,11 +265,12 @@ export function createScrollArbiter(): ScrollArbiter {
       autoscroll.autoscrollApplied({ distanceFromBottomPx })
     },
 
-    onBeforeCommit({ scrollTop, distanceFromBottomPx }) {
-      readPosition(scrollTop, distanceFromBottomPx)
+    onBeforeCommit(reading) {
+      readPosition(reading)
     },
 
-    onScroll({ scrollTop, distanceFromBottomPx }) {
+    onScroll(reading) {
+      const { scrollTop } = reading
       const expected = pendingWrite
       pendingWrite = null
       if (expected != null && Math.abs(scrollTop - expected.scrollTop) < 1) {
@@ -255,7 +283,7 @@ export function createScrollArbiter(): ScrollArbiter {
             syncJumpButton: !ownsViewport(),
           }
         }
-        readPosition(scrollTop, distanceFromBottomPx)
+        readPosition(reading)
         return {
           isEcho: true,
           echoOwner: expected.owner,
@@ -266,7 +294,7 @@ export function createScrollArbiter(): ScrollArbiter {
       }
 
       scrollQuiescent = false
-      readPosition(scrollTop, distanceFromBottomPx)
+      readPosition(reading)
       if (landingState === 'running') {
         autoscroll.userInterrupted()
       } else if (!smoothJumpCatchUp) {

@@ -4863,6 +4863,95 @@ export const SliceStreamBehindAnotherScreenHolds: Story = {
   },
 }
 
+/** The box a slice harness draws its reader in, sized by hand. */
+function sizedBoxOf(scroller: HTMLElement): HTMLElement {
+  const box = scroller.parentElement?.parentElement
+  if (box == null) throw new Error('no reader box')
+  const { offsetWidth, offsetHeight } = box
+  box.style.flex = 'none'
+  box.style.width = `${offsetWidth}px`
+  box.style.height = `${offsetHeight}px`
+  return box
+}
+
+/**
+ * The suggestion strip lets go of its chips as a reply lands and opens again with the next ones:
+ * the bottom comes near a reader above and goes away again, and the next reply leaves them there.
+ */
+export const SliceStripDipLeavesAReaderAbove: Story = {
+  render: (args) => <SliceHostHarness {...args} />,
+  play: async () => {
+    const scroller = scrollerOf('s71')
+    await settleLanding(scroller)
+    await scrollToDistance(scroller, 330)
+    const box = sizedBoxOf(scroller)
+    const height = box.offsetHeight
+    box.style.height = `${height + 258}px`
+    await waitFor(() => expect(distanceFromBottom(scroller)).toBeCloseTo(72, 0))
+    press('read session')
+    await frames(3)
+    box.style.height = `${height}px`
+    await waitFor(() => expect(distanceFromBottom(scroller)).toBeCloseTo(330, 0))
+    await frames(3)
+    // By a row on screen: the slice may let go of rows above, which moves scrollTop.
+    const rowTop = () => entryRow('s118').getBoundingClientRect().top
+    const before = rowTop()
+
+    press('Append a turn')
+    await waitFor(() => expect(isShown('s121')).toBe(true))
+    press('Next chunk')
+    await screen.findByText(REPLY_TEXT)
+    press('Next chunk')
+    await frames(3)
+    await waitRest()
+
+    expect(rowTop()).toBeCloseTo(before, 0)
+  },
+}
+
+/** Within 80 px is at the bottom, and a keyboard opening there doesn't change that. */
+export const SliceKeyboardNearTheBottomKeepsTheReplyEngaged: Story = {
+  render: (args) => <SliceHostHarness {...args} />,
+  play: async () => {
+    const scroller = scrollerOf('s71')
+    await settleLanding(scroller)
+    await scrollToDistance(scroller, 40)
+    const box = sizedBoxOf(scroller)
+    box.style.height = `${box.offsetHeight - 200}px`
+    await waitFor(() => expect(distanceFromBottom(scroller)).toBeCloseTo(240, 0))
+    await frames(3)
+
+    press('Append a turn')
+    await waitFor(() => expect(isShown('s121')).toBe(true))
+    press('Next chunk')
+    await screen.findByText(REPLY_TEXT)
+    press('Next chunk')
+
+    await waitFor(() => expect(distanceFromBottom(scroller)).toBeLessThanOrEqual(1), SLICE_WAIT)
+  },
+}
+
+/** A narrower window wraps the rows into more lines below a reader at the bottom, who did nothing. */
+export const SliceNarrowerWindowKeepsTheReplyEngaged: Story = {
+  render: (args) => <SliceHostHarness {...args} />,
+  play: async () => {
+    const scroller = scrollerOf('s71')
+    await settleLanding(scroller)
+    const box = sizedBoxOf(scroller)
+    box.style.width = `${Math.round(box.offsetWidth / 2)}px`
+    await waitFor(() => expect(distanceFromBottom(scroller)).toBeGreaterThan(300))
+    await frames(3)
+
+    press('Append a turn')
+    await waitFor(() => expect(isShown('s121')).toBe(true))
+    press('Next chunk')
+    await screen.findByText(REPLY_TEXT)
+    press('Next chunk')
+
+    await waitFor(() => expect(distanceFromBottom(scroller)).toBeLessThanOrEqual(1), SLICE_WAIT)
+  },
+}
+
 /** A viewport shrinking right after a trim's compensation still re-pins a reader at the bottom. */
 export const SliceTrimThenShrinkStaysAtTheBottom: Story = {
   args: { onTrim: fn(async () => {}) },

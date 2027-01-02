@@ -1631,9 +1631,12 @@ tolerance):
 - Not at bottom → disengaged. Streaming entry grows below the fold;
   user keeps their position.
 
-The turn's own rows don't count: a reader at the bottom when the
-user's action and the streaming card arrive below them is at the
-bottom.
+What comes between a reader and the bottom without either having moved
+doesn't count: the turn's own rows (the user's action, the streaming
+card), a smaller view (the keyboard, the suggestion strip), the lines a
+narrower window wraps the rows into. What opens below them does, as a
+reply's reasoning, and a bottom that came near for a moment and went
+away again is as far as it was.
 
 The ~80px tolerance is generous because the suggestion-panel +
 composer chrome sits below the entries.

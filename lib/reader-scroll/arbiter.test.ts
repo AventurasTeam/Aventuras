@@ -14,6 +14,25 @@ const restContext = (
   ...overrides,
 })
 
+type Reading = Parameters<ReturnType<typeof createScrollArbiter>['onBeforeCommit']>[0]
+
+const at = (
+  scrollTop: number,
+  distanceFromBottomPx: number,
+  over: Partial<Reading> = {},
+): Reading => ({
+  scrollTop,
+  distanceFromBottomPx,
+  width: 800,
+  height: 600,
+  ownRows: false,
+  ...over,
+})
+
+/** With the turn's own row or its streaming card at the tail. */
+const inTurn = (scrollTop: number, distanceFromBottomPx: number, over: Partial<Reading> = {}) =>
+  at(scrollTop, distanceFromBottomPx, { ownRows: true, ...over })
+
 describe('createScrollArbiter', () => {
   describe('two-level contact and gesture authority', () => {
     it('tracks multi-touch by active touch count and keeps touchInterrupted until the last finger lifts', () => {
@@ -81,7 +100,7 @@ describe('createScrollArbiter', () => {
 
     it('distinguishes scroll momentum (!scrollQuiescent) from active contact', () => {
       const a = createScrollArbiter()
-      const outcome = a.onScroll({ scrollTop: 400, distanceFromBottomPx: 200 })
+      const outcome = a.onScroll(at(400, 200))
       expect(outcome).toEqual({
         isEcho: false,
         echoOwner: null,
@@ -110,7 +129,7 @@ describe('createScrollArbiter', () => {
       (owner) => {
         const a = createScrollArbiter()
         a.recordProgrammaticWrite(850.4, owner)
-        const echo = a.onScroll({ scrollTop: 850, distanceFromBottomPx: 0 })
+        const echo = a.onScroll(at(850, 0))
         expect(echo).toEqual({
           isEcho: true,
           echoOwner: owner,
@@ -122,7 +141,7 @@ describe('createScrollArbiter', () => {
         expect(a.midGesture).toBe(false)
 
         // One-shot: a later scroll at the same scrollTop is treated as user movement.
-        const next = a.onScroll({ scrollTop: 850, distanceFromBottomPx: 0 })
+        const next = a.onScroll(at(850, 0))
         expect(next.isEcho).toBe(false)
         expect(a.scrollQuiescent).toBe(false)
       },
@@ -130,10 +149,10 @@ describe('createScrollArbiter', () => {
 
     it('preserves lastDistance, anchorMemo, and autoscroll on anchor-write echo', () => {
       const a = createScrollArbiter()
-      a.onScroll({ scrollTop: 900, distanceFromBottomPx: 10 })
+      a.onScroll(at(900, 10))
       a.onScrollQuiesced()
       a.recordProgrammaticWrite(1_200, 'anchor')
-      const echo = a.onScroll({ scrollTop: 1_200, distanceFromBottomPx: 300 })
+      const echo = a.onScroll(at(1_200, 300))
       expect(echo).toEqual({
         isEcho: true,
         echoOwner: 'anchor',
@@ -149,12 +168,12 @@ describe('createScrollArbiter', () => {
       const a = createScrollArbiter()
       a.onBottomPinStarted()
       a.recordProgrammaticWrite(1_000, 'bottomPin')
-      expect(a.onScroll({ scrollTop: 1_000, distanceFromBottomPx: 0 }).syncJumpButton).toBe(false)
+      expect(a.onScroll(at(1_000, 0)).syncJumpButton).toBe(false)
       a.onBottomPinStopped()
 
       a.onLandingStarted()
       a.recordProgrammaticWrite(400, 'landing')
-      expect(a.onScroll({ scrollTop: 400, distanceFromBottomPx: 600 }).syncJumpButton).toBe(false)
+      expect(a.onScroll(at(400, 600)).syncJumpButton).toBe(false)
     })
   })
 
@@ -267,7 +286,7 @@ describe('createScrollArbiter', () => {
     it('keeps smooth jumpToBottom caught up across fast streaming unless interrupted', () => {
       const a = createScrollArbiter()
       // Stream starts away from bottom -> disengaged.
-      a.onScroll({ scrollTop: 100, distanceFromBottomPx: 900 })
+      a.onScroll(at(100, 900))
       a.onScrollQuiesced()
       a.onStreamUpdate({
         streaming: true,
@@ -283,7 +302,7 @@ describe('createScrollArbiter', () => {
       a.onSmoothJumpToBottom({ now: 200 })
       expect(a.autoscrollState).toBe('engaged')
       // Smooth-scroll intermediate events with distance > 80 px do not disengage it.
-      a.onScroll({ scrollTop: 600, distanceFromBottomPx: 500 })
+      a.onScroll(at(600, 500))
       expect(a.autoscrollState).toBe('engaged')
       expect(a.midGesture).toBe(true)
       // Chunk during animation waits for rest.
@@ -317,7 +336,7 @@ describe('createScrollArbiter', () => {
         scrollTop: 1_000,
       })
       a.onSmoothJumpToBottom({ now: 200 })
-      a.onScroll({ scrollTop: 600, distanceFromBottomPx: 400 })
+      a.onScroll(at(600, 400))
       a.onWheel({ timeStamp: 220, deltaY: -20 })
       a.onScrollQuiesced()
       expect(a.autoscrollState).toBe('disengaged')
@@ -338,7 +357,7 @@ describe('createScrollArbiter', () => {
         scrollTop: 1_000,
       })
       a.onSmoothJumpToBottom({ now: 200 })
-      a.onScroll({ scrollTop: 600, distanceFromBottomPx: 400 })
+      a.onScroll(at(600, 400))
       expect(
         a.onStreamUpdate({
           streaming: false,
@@ -381,7 +400,7 @@ describe('createScrollArbiter', () => {
           scrollTop: 1_000,
         })
         a.onSmoothJumpToBottom({ now: 200 })
-        a.onScroll({ scrollTop: 600, distanceFromBottomPx: 400 })
+        a.onScroll(at(600, 400))
         a.onStreamUpdate({
           streaming: false,
           hasNewer: false,
@@ -418,7 +437,7 @@ describe('createScrollArbiter', () => {
 
       // Upward fling moving 40 px away -> drops without pinning.
       const flungAway = createScrollArbiter()
-      flungAway.onScroll({ scrollTop: 990, distanceFromBottomPx: 10 })
+      flungAway.onScroll(at(990, 10))
       expect(
         flungAway.onChapterBreakMounted({
           hasNewer: false,
@@ -426,7 +445,7 @@ describe('createScrollArbiter', () => {
           scrollTop: 990,
         }),
       ).toBe('none')
-      flungAway.onScroll({ scrollTop: 920, distanceFromBottomPx: 80 })
+      flungAway.onScroll(at(920, 80))
       flungAway.onScrollQuiesced()
       expect(
         flungAway.planRestFlush(restContext({ scrollTop: 920, distanceFromBottomPx: 80 })),
@@ -434,13 +453,13 @@ describe('createScrollArbiter', () => {
 
       // Scroll landing inside the 20 px band -> re-pins.
       const landedNear = createScrollArbiter()
-      landedNear.onScroll({ scrollTop: 985, distanceFromBottomPx: 15 })
+      landedNear.onScroll(at(985, 15))
       landedNear.onChapterBreakMounted({
         hasNewer: false,
         preBreakDistancePx: 15,
         scrollTop: 985,
       })
-      landedNear.onScroll({ scrollTop: 1_010, distanceFromBottomPx: NEAR_BOTTOM_THRESHOLD_PX })
+      landedNear.onScroll(at(1_010, NEAR_BOTTOM_THRESHOLD_PX))
       landedNear.onScrollQuiesced()
       expect(
         landedNear.planRestFlush(
@@ -613,7 +632,7 @@ describe('createScrollArbiter', () => {
       const a = createScrollArbiter()
       a.onEditorEntered()
       grow(a)
-      expect(a.onScroll({ scrollTop: 1_000, distanceFromBottomPx: 0 }).isEcho).toBe(true)
+      expect(a.onScroll(at(1_000, 0)).isEcho).toBe(true)
       expect(shrink(a)).toBe('editorReveal')
     })
   })
@@ -632,66 +651,133 @@ describe('createScrollArbiter', () => {
     it("leaves the turn's own row out when a write's event comes after it", () => {
       const a = createScrollArbiter()
       a.recordProgrammaticWrite(1_008, 'bottomPin')
-      a.onBeforeCommit({ scrollTop: 1_008, distanceFromBottomPx: 0 })
-      a.onScroll({ scrollTop: 1_008, distanceFromBottomPx: 142 })
+      a.onBeforeCommit(at(1_008, 0))
+      a.onScroll(inTurn(1_008, 142))
       expect(stream(a)).toBe('autoscrollWrite')
     })
 
     it("keeps following when a clamp's event comes after the streaming card", () => {
       const a = createScrollArbiter()
-      a.onScroll({ scrollTop: 1_000, distanceFromBottomPx: 0 })
+      a.onScroll(at(1_000, 0))
       // The composer gave its lines back, and the browser took 62 px off scrollTop.
-      a.onBeforeCommit({ scrollTop: 938, distanceFromBottomPx: 0 })
-      a.onBeforeCommit({ scrollTop: 938, distanceFromBottomPx: 142 })
+      a.onBeforeCommit(at(938, 0))
+      a.onBeforeCommit(inTurn(938, 142))
       stream(a)
-      a.onScroll({ scrollTop: 938, distanceFromBottomPx: 222 })
+      a.onScroll(inTurn(938, 222))
       expect(a.autoscrollState).toBe('engaged')
     })
 
     it('keeps a bottom reader at the bottom through an anchor write', () => {
       const a = createScrollArbiter()
-      a.onBeforeCommit({ scrollTop: 1_000, distanceFromBottomPx: 0 })
+      a.onBeforeCommit(at(1_000, 0))
       a.recordProgrammaticWrite(1_700, 'anchor')
-      a.onBeforeCommit({ scrollTop: 1_700, distanceFromBottomPx: 142 })
+      a.onBeforeCommit(inTurn(1_700, 142))
       expect(stream(a)).toBe('autoscrollWrite')
     })
 
     it('counts a reply that grew below a reader who stopped following it', () => {
       const a = createScrollArbiter()
-      a.onBeforeCommit({ scrollTop: 1_000, distanceFromBottomPx: 0 })
+      a.onBeforeCommit(at(1_000, 0))
       stream(a)
       a.onWheel({ timeStamp: 0, deltaY: -40 })
-      a.onScroll({ scrollTop: 950, distanceFromBottomPx: 50 })
-      a.onBeforeCommit({ scrollTop: 950, distanceFromBottomPx: 1_050 })
+      a.onScroll(inTurn(950, 50))
+      a.onBeforeCommit(inTurn(950, 1_050))
       stream(a, false)
-      a.onBeforeCommit({ scrollTop: 950, distanceFromBottomPx: 1_050 })
+      a.onBeforeCommit(at(950, 1_050))
       stream(a)
       expect(a.autoscrollState).toBe('disengaged')
     })
 
     it('counts the rows a slice brought when it reached the tail', () => {
       const a = createScrollArbiter()
-      a.onScroll({ scrollTop: 1_000, distanceFromBottomPx: 40 })
+      a.onScroll(at(1_000, 40))
       a.onHasNewerChange(false)
-      a.onBeforeCommit({ scrollTop: 1_000, distanceFromBottomPx: 3_040 })
+      a.onBeforeCommit(at(1_000, 3_040))
       stream(a)
       expect(a.autoscrollState).toBe('disengaged')
     })
 
     it("doesn't carry a reading into another branch", () => {
       const a = createScrollArbiter()
-      a.onScroll({ scrollTop: 300, distanceFromBottomPx: 0 })
+      a.onScroll(at(300, 0))
       a.onBranchChange()
-      a.onBeforeCommit({ scrollTop: 300, distanceFromBottomPx: 2_000 })
+      a.onBeforeCommit(at(300, 2_000))
       stream(a)
       expect(a.autoscrollState).toBe('disengaged')
     })
 
     it('counts a bottom that came nearer', () => {
       const a = createScrollArbiter()
-      a.onScroll({ scrollTop: 1_000, distanceFromBottomPx: 930 })
+      a.onScroll(at(1_000, 930))
       // A regenerated reply left.
-      a.onBeforeCommit({ scrollTop: 1_000, distanceFromBottomPx: 30 })
+      a.onBeforeCommit(at(1_000, 30))
+      stream(a)
+      expect(a.autoscrollState).toBe('engaged')
+    })
+
+    // The suggestion strip lets go of its chips as a reply lands, and opens again with the next.
+    it('forgets a bottom that came near and went away again', () => {
+      const a = createScrollArbiter()
+      a.onScroll(at(1_000, 330))
+      a.onBeforeCommit(at(1_000, 72, { height: 858 }))
+      a.onBeforeCommit(at(1_000, 326, { height: 604 }))
+      a.onBeforeCommit(inTurn(1_000, 468))
+      stream(a)
+      expect(a.autoscrollState).toBe('disengaged')
+    })
+
+    // Under 80 px is the bottom; the keyboard opens, and closes only after the turn's row is there.
+    it('leaves out the height a keyboard took from a reader near the bottom', () => {
+      const a = createScrollArbiter()
+      a.onScroll(at(1_000, 30))
+      a.onBeforeCommit(at(1_000, 330, { height: 300 }))
+      a.onBeforeCommit(inTurn(1_000, 472, { height: 300 }))
+      a.onBeforeCommit(inTurn(1_000, 172))
+      stream(a)
+      expect(a.autoscrollState).toBe('engaged')
+    })
+
+    it('counts the height a closing keyboard gives to a reader above', () => {
+      const a = createScrollArbiter()
+      a.onScroll(at(1_000, 350, { height: 300 }))
+      a.onBeforeCommit(at(1_000, 50))
+      stream(a)
+      expect(a.autoscrollState).toBe('engaged')
+    })
+
+    it('counts what opened below a reader at the bottom', () => {
+      const a = createScrollArbiter()
+      a.onScroll(at(1_000, 0))
+      a.onBeforeCommit(at(1_000, 300))
+      a.onBeforeCommit(inTurn(1_000, 442))
+      stream(a)
+      expect(a.autoscrollState).toBe('disengaged')
+    })
+
+    it('leaves out what a narrower window re-wrapped below a reader at the bottom', () => {
+      const a = createScrollArbiter()
+      a.onScroll(at(1_000, 0))
+      a.onBeforeCommit(at(1_000, 6_244, { width: 400 }))
+      a.onBeforeCommit(at(1_000, 6_244, { width: 400 }))
+      a.onBeforeCommit(at(1_000, 6_386, { width: 400, ownRows: true }))
+      stream(a)
+      expect(a.autoscrollState).toBe('engaged')
+    })
+
+    it('counts from the bottom again once the reader moves in the narrower window', () => {
+      const a = createScrollArbiter()
+      a.onScroll(at(1_000, 0))
+      a.onBeforeCommit(at(1_000, 6_244, { width: 400 }))
+      a.onScroll(at(1_100, 6_144, { width: 400 }))
+      a.onBeforeCommit(at(1_100, 6_144, { width: 400 }))
+      stream(a)
+      expect(a.autoscrollState).toBe('disengaged')
+    })
+
+    it('counts a bottom that a wider window brought near', () => {
+      const a = createScrollArbiter()
+      a.onScroll(at(1_000, 900))
+      a.onBeforeCommit(at(1_000, 60, { width: 1_200 }))
       stream(a)
       expect(a.autoscrollState).toBe('engaged')
     })
