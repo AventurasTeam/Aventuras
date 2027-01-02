@@ -25,6 +25,10 @@ Used by:
   with a sticky-footer custom-add composer.
 - [`Actions menu`](./actions-menu.md) — `searchPlacement: 'in-overlay'`.
   A two-zone command menu opened by `⚲` / `Cmd-K`.
+- [`Actions menu`'s lead picker](./actions-menu.md#curated-core) —
+  `searchPlacement: 'in-overlay'` with `centered`. The character list
+  behind `Set lead character…`, mounted at the app's root with no
+  trigger.
 
 ## Identity & boundary
 
@@ -36,24 +40,25 @@ with two values:
   field itself. Autocomplete uses this.
 - **`'in-overlay'`** — the consumer supplies the trigger; the search
   field lives inside the opened overlay. The provider-model-picker
-  and the Actions menu use this.
+  and the Actions menu use this. A `centered` list is always
+  `'in-overlay'` and has no trigger.
 
 Everything else divides cleanly into substrate-owned and
 consumer-owned:
 
-| Concern                                     | Owner                                            |
-| ------------------------------------------- | ------------------------------------------------ |
-| Trigger element (visual)                    | `as-trigger`: substrate · `in-overlay`: consumer |
-| Per-tier overlay dispatch (Popover ↔ Sheet) | substrate                                        |
-| Search input and `query` state              | substrate                                        |
-| Filter predicate (`query` → results)        | consumer                                         |
-| Result data (`sections`), row rendering     | consumer                                         |
-| Virtualized list, highlight, `Enter`/`Esc`  | substrate                                        |
-| No-results state                            | substrate (renders the consumer's `renderEmpty`) |
-| Sticky footer                               | consumer (`renderFooter`)                        |
-| Activation and the domain commit shape      | consumer (`onActivate`)                          |
-| Open/close lifecycle, close-on-activate     | substrate                                        |
-| ARIA shape                                  | substrate                                        |
+| Concern                                               | Owner                                                               |
+| ----------------------------------------------------- | ------------------------------------------------------------------- |
+| Trigger element (visual)                              | `as-trigger`: substrate · `in-overlay`: consumer · `centered`: none |
+| Per-tier overlay dispatch (Popover or Dialog ↔ Sheet) | substrate                                                           |
+| Search input and `query` state                        | substrate                                                           |
+| Filter predicate (`query` → results)                  | consumer                                                            |
+| Result data (`sections`), row rendering               | consumer                                                            |
+| Virtualized list, highlight, `Enter`/`Esc`            | substrate                                                           |
+| No-results state                                      | substrate (renders the consumer's `renderEmpty`)                    |
+| Sticky footer                                         | consumer (`renderFooter`)                                           |
+| Activation and the domain commit shape                | consumer (`onActivate`)                                             |
+| Open/close lifecycle, close-on-activate               | substrate                                                           |
+| ARIA shape                                            | substrate                                                           |
 
 The substrate has **no "create" concept**. Autocomplete's
 `+ Add new` row is the last `Row` in its `sections` data; the
