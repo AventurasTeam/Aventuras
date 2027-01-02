@@ -151,7 +151,8 @@ or a reversal — branch lifecycle operations are **paused**:
   action — the user dismisses it by waiting or by cancelling: a turn
   from the composer's `Send → Cancel` transform, a memory update or a
   chapter close from the pill's Cancel, which moves it to the next
-  turn. Switching isn't a head reversal, so it doesn't interrupt one
+  turn, or a summary regeneration from the same Cancel, which drops it.
+  Switching isn't a head reversal, so it doesn't interrupt one
   ([`principles.md → Edit restrictions during in-flight generation`](../../../principles.md#edit-restrictions-during-in-flight-generation)).
   A branch held until a restart, by a re-run whose abort couldn't take
   itself back, pauses nothing: switching away from it and back stays

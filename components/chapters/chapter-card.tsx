@@ -41,11 +41,16 @@ export type ChapterCardProps = {
   onToggle: () => void
   /** The route's session while open, else null; the body waits for its form to hold this row. */
   session: ChapterRowSession | null
-  /** Set while a run blocks edits (`generationGateReason`): fields, Save and Delete… disable with it. */
+  /**
+   * Set while a run blocks edits (`generationGateReason`): fields, Save, Regenerate summary and
+   * Delete… disable with it.
+   */
   blockedReason?: string
   /** Route focus, for Cmd/Ctrl-S on the in-card bar. */
   hotkeysEnabled: boolean
   onJump: () => void
+  /** `Regenerate summary`, on every closed chapter; the route guards it and opens the confirm. */
+  onRegenerate: () => void
   /** `Review changes`, shown when the row has a close report. */
   onReview: () => void
   /** The latest card's `Re-run close…`, on a chapter a close wrote; the route opens the confirm. */
@@ -60,8 +65,6 @@ type Gate = { blockedReason?: string }
 
 type TextFieldName = 'title' | 'theme' | 'summary'
 
-const NO_ACTION = () => {}
-
 function issueText(message: string | undefined): string | undefined {
   return message == null ? undefined : chapterIssueText(message)
 }
@@ -70,6 +73,7 @@ function issueText(message: string | undefined): string | undefined {
 function moreActions({
   latest,
   hasCloseReport,
+  onRegenerate,
   onReview,
   onRerun,
   rerunDisabledReason,
@@ -78,18 +82,21 @@ function moreActions({
 }: Gate & {
   latest: boolean
   hasCloseReport: boolean
+  onRegenerate: () => void
   onReview: () => void
   onRerun: () => void
   rerunDisabledReason?: string
   onDelete: () => void
 }): OverflowMenuEntry[] {
+  // Review changes alone opens a Sheet; a confirm is an AlertDialog, which on phone opens over the
+  // menu's dismissing Sheet.
   return [
     {
       key: 'regenerate',
       label: t('chapters:actions.regenerate'),
-      disabled: true,
-      disabledReason: t('chapters:actions.regenerateLandsLater'),
-      onPress: NO_ACTION,
+      disabled: blockedReason != null,
+      disabledReason: blockedReason,
+      onPress: onRegenerate,
     },
     // Hidden on a chapter no close wrote; never disabled, since the window writes nothing.
     ...(hasCloseReport
@@ -102,7 +109,6 @@ function moreActions({
           },
         ]
       : []),
-    // An AlertDialog, not a Sheet: on phone it opens over the menu's dismissing Sheet.
     ...(latest && hasCloseReport
       ? [
           {
@@ -131,6 +137,7 @@ export function ChapterCard({
   blockedReason,
   hotkeysEnabled,
   onJump,
+  onRegenerate,
   onReview,
   onRerun,
   rerunDisabledReason,
@@ -175,6 +182,7 @@ export function ChapterCard({
               hasCloseReport={data.row.hasCloseReport}
               isPhone={isPhone}
               onJump={onJump}
+              onRegenerate={onRegenerate}
               onReview={onReview}
               onRerun={onRerun}
               rerunDisabledReason={rerunDisabledReason}
@@ -328,6 +336,7 @@ function ActionRow({
   hasCloseReport,
   isPhone,
   onJump,
+  onRegenerate,
   onReview,
   onRerun,
   rerunDisabledReason,
@@ -338,6 +347,7 @@ function ActionRow({
   hasCloseReport: boolean
   isPhone: boolean
   onJump: () => void
+  onRegenerate: () => void
   onReview: () => void
   onRerun: () => void
   rerunDisabledReason?: string
@@ -346,6 +356,7 @@ function ActionRow({
   const more = moreActions({
     latest,
     hasCloseReport,
+    onRegenerate,
     onReview,
     onRerun,
     rerunDisabledReason,

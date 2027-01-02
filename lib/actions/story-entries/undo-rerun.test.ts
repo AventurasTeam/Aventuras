@@ -38,6 +38,7 @@ import {
   describeTobin,
   entityOf,
   entryRows,
+  holdCall,
   installChapterDeleteHooks,
   logRows,
   loreCreate,
@@ -560,19 +561,10 @@ describe('a summary regeneration beside a re-run', () => {
     const journals = await journalRows(c)
     const log = await logRows(c.fx)
     expect(journals).toHaveLength(1)
-    const sent = Promise.withResolvers<void>()
-    generateStructuredMock.mockImplementation(
-      async (_target, _prompt, _schema, _config, signal) => {
-        sent.resolve()
-        await new Promise<void>((resolve) => {
-          signal.addEventListener('abort', () => resolve(), { once: true })
-        })
-        return { status: 'aborted', recoverable: [] } as never
-      },
-    )
+    const sent = holdCall(generateStructuredMock)
 
     const running = regenerate(c)
-    await within(sent.promise, 'the metadata call')
+    await within(sent, 'the metadata call')
     await within(
       awaitRunTerminal(CHAPTER_SUMMARY_REGEN_KIND, c.fx.branchId, 'cancel'),
       'the cancelled run',

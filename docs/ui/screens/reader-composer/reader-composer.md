@@ -409,8 +409,9 @@ a close's progress and moves nothing to the next turn, since the close
 it replaces stands. An interrupt or Cancel toasts
 `Re-run cancelled. Chapter 5's close is as it was.`, and a failure the
 warning `Re-run failed. Chapter 5's close is as it was.` with its
-reason. Either one whose undo of the re-run fails without committing
-toasts the error
+[reason](../chapter-timeline/chapter-timeline.md#regenerate-summary)
+when it has words. Either one whose undo of the re-run fails without
+committing toasts the error
 `The re-run couldn't be undone. Restart the app to restore chapter 5's close; until then, this branch can't be changed.`
 instead, and the branch is held until then
 ([`chapter-close.md → Re-running a close`](../../../memory/chapter-close.md#re-running-a-close)). A commit leaves the banner's done state as a close's does,
@@ -1368,6 +1369,10 @@ its catch-up pass included, ⟳ disables with the re-run's tooltip,
 started any other way is refused. The chips stay live: a tap inserts
 text and writes nothing, so it can't log above the re-run's floor
 ([`principles.md → Affordance loci`](../../principles.md#affordance-loci)).
+A chapter summary regeneration holds the strip the same way: a refresh
+can't start beside it, so ⟳ disables with
+`Regenerating chapter summary. Cancel to edit.`, while the chips stay
+live with no spinner, since it replaces none of them.
 
 **Orphan categories.** A chip whose stored `categoryId` no longer
 resolves (user deleted the category since emission) renders with

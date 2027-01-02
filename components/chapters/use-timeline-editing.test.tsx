@@ -161,6 +161,26 @@ describe('useTimelineEditing', () => {
     expect(hook.result.current.expandedId).toBe(THREE.id)
   })
 
+  it.each([
+    ['while a run is going', true],
+    ['with no run going', false],
+  ])("takes the open card's new fields in place, %s", (_, runInFlight) => {
+    const hook = setup()
+    open(hook, ONE.id)
+    const fields = {
+      title: 'The Ford at Dusk',
+      summary: 'Kael crosses the marsh and loses the sigil.',
+      theme: 'a price paid',
+      keywords: ['ford', 'sigil'],
+    }
+
+    hook.rerender({ ready: true, rows: [{ ...ONE, ...fields }, TWO], runInFlight })
+
+    expect(hook.result.current.expandedId).toBe(ONE.id)
+    expect(hook.result.current.session.form.getValues()).toEqual(fields)
+    expect(hook.result.current.session.dirty).toBe(false)
+  })
+
   it('opens nothing for the chapters a cold open hydrates', () => {
     const hook = setup({ ready: false, rows: [], runInFlight: false })
     hook.rerender({ ready: true, rows: AFTER, runInFlight: false })

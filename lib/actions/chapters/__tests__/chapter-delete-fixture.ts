@@ -51,6 +51,19 @@ export function installChapterDeleteHooks(
   })
 }
 
+/** Holds each call open until a Cancel answers it; resolves once the first is sent. */
+export function holdCall(generateStructuredMock: Mock<typeof generateStructured>): Promise<void> {
+  const sent = Promise.withResolvers<void>()
+  generateStructuredMock.mockImplementation(async (_target, _prompt, _schema, _config, signal) => {
+    sent.resolve()
+    await new Promise<void>((resolve) => {
+      signal.addEventListener('abort', () => resolve(), { once: true })
+    })
+    return { status: 'aborted', recoverable: [] } as never
+  })
+  return sent.promise
+}
+
 // The third of six replies (position 7 of 13): turns lie on both sides of the close.
 export const END_REPLY = 2
 

@@ -1,9 +1,14 @@
 import { useStore } from 'zustand'
 import { createStore } from 'zustand/vanilla'
 
+import type { CHAPTER_SUMMARY_REGEN_KIND } from '@/lib/chapters'
 import type { CloseTask } from '@/lib/db'
 
 import { currentStoryStore } from '../current-story/current-story'
+
+// Typed to the constant, not imported: a value import would load lib/chapters in vitest's setup,
+// ahead of its tests' mocks (lessons-learned/test-setup-import-graph-breaks-mocks.md).
+const SUMMARY_REGEN: typeof CHAPTER_SUMMARY_REGEN_KIND = 'chapter-summary-regen'
 
 export type DeferredWork = { readonly pass?: true; readonly close?: true }
 export type DeferredWorkKind = keyof DeferredWork
@@ -46,7 +51,7 @@ export type RunState = {
   lastResult?: { status: 'completed' | 'aborted' | 'failed' }
   /** C6: set as each agent task starts and kept to the run's end. */
   closeProgress?: CloseProgress
-  /** Set as each call over a chapter's parts starts and kept to the run's end. */
+  /** A summary regeneration's: set as each call over parts starts and kept to the run's end. */
   metadataProgress?: MetadataProgress
   // Resolves at commit or abort: lets a context that didn't start the run (interrupt, Cancel &
   // leave, yieldsTo abort) await its end without the runPipeline promise.
@@ -479,19 +484,30 @@ export const generationStore = {
   __reset: api.__reset,
 }
 
+type RunScope = { branchId: string; storyId?: never } | { storyId: string; branchId?: never }
+
+function inScope(run: RunState, scope: RunScope): boolean {
+  return scope.branchId != null ? run.branchId === scope.branchId : run.storyId === scope.storyId
+}
+
 /**
  * The pass or close in flight on a branch, or anywhere in a story. Returns the stored run,
  * so it is stable under Object.is and safe as a `useGeneration` selector.
  */
-export function selectMemoryRun(
-  txState: TxState,
-  scope: { branchId: string; storyId?: never } | { storyId: string; branchId?: never },
-): RunState | undefined {
-  for (const run of txState.runs.values()) {
-    if (!run.interruptible) continue
-    if (scope.branchId != null ? run.branchId === scope.branchId : run.storyId === scope.storyId)
-      return run
-  }
+export function selectMemoryRun(txState: TxState, scope: RunScope): RunState | undefined {
+  for (const run of txState.runs.values()) if (run.interruptible && inScope(run, scope)) return run
+  return undefined
+}
+
+/**
+ * The run the banner names: `selectMemoryRun`'s, else the scope's summary regeneration, which a
+ * head reversal can't interrupt and so must not read as a memory run. Stable as that selector is.
+ */
+export function selectBannerRun(txState: TxState, scope: RunScope): RunState | undefined {
+  const memoryRun = selectMemoryRun(txState, scope)
+  if (memoryRun !== undefined) return memoryRun
+  for (const run of txState.runs.values())
+    if (run.kind === SUMMARY_REGEN && inScope(run, scope)) return run
   return undefined
 }
 

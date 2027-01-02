@@ -25,7 +25,8 @@ const COPY = {
   rollbackWarning:
     'Roll back & re-run removes them for good, even if the re-run fails or you cancel it.',
   cost: 'A close is the costliest call the app makes: this one reads 24,310 tokens of story.',
-  undoLine: 'CTRL-Z brings this close back until your next turn, edit or rollback.',
+  undoLine:
+    "You can bring this close back from the reader's menu, or with Cmd/Ctrl-Z, until your next turn, edit or rollback.",
   cancel: 'Cancel',
   rerun: 'Re-run close',
   rollbackAndRerun: 'Roll back & re-run',

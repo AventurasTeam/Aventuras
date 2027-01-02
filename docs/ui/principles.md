@@ -539,11 +539,12 @@ holds the branch, its catch-up pass included, the suggestion strip's ⟳
 disables with the re-run's tooltip, and a refresh started any other way
 is refused. Its suggestions would log above the re-run's floor and turn
 the re-run's CTRL-Z into undoing the close; a chip tap writes nothing,
-so the chips stay live. A refresh leaves Send in place rather than
-swapping it for Cancel,
-so its cancel is the status pill's when it runs alone. Beside a pass or
-a close the pill names and cancels that run, and the refresh's cancel
-is the suggestion strip's ✕.
+so the chips stay live. It doesn't run beside a chapter summary
+regeneration either: ⟳ disables with that run's tooltip, and the chips
+stay live. A refresh leaves Send in place rather than swapping it for
+Cancel, so its cancel is the status pill's when it runs alone. Beside a
+pass or a close the pill names and cancels that run, and the refresh's
+cancel is the suggestion strip's ✕.
 
 A disabled control's tooltip names the run it waits on, which is not
 always the pill's. A head reversal passes through a pass or a close, so

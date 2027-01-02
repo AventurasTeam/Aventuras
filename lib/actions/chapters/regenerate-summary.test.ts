@@ -9,6 +9,7 @@ import { isStorySwapPending } from '@/lib/embedder-swap'
 import {
   isClassifierHeld,
   pipelineEventBus,
+  SUGGESTION_REFRESH_KIND,
   type BlockedBy,
   type ChapterMetadata,
   type ConfigFailureKind,
@@ -35,6 +36,7 @@ import {
 import {
   chapterRows,
   entryRows,
+  holdCall,
   installChapterDeleteHooks,
   logRows,
   openClosed,
@@ -82,19 +84,6 @@ const NOTHING_SHOWN: CloseRerunExpected = {
 
 function answer(value: ChapterMetadata): void {
   generateStructuredMock.mockResolvedValue({ status: 'ok', value, recoverable: [] })
-}
-
-/** Holds the metadata call open until a Cancel answers it; resolves once the call is sent. */
-function holdCall(): Promise<void> {
-  const sent = Promise.withResolvers<void>()
-  generateStructuredMock.mockImplementation(async (_target, _prompt, _schema, _config, signal) => {
-    sent.resolve()
-    await new Promise<void>((resolve) => {
-      signal.addEventListener('abort', () => resolve(), { once: true })
-    })
-    return { status: 'aborted', recoverable: [] } as never
-  })
-  return sent.promise
 }
 
 const regenerate = (c: ClosedChapter): Promise<SummaryRegenResult> =>
@@ -221,6 +210,22 @@ describe('startChapterSummaryRegen refuses', () => {
     })
 
     await expectRefused(c, PERIODIC_CLASSIFIER_KIND)
+  })
+
+  it.each<[string, Partial<RunState>, BlockedBy]>([
+    ['on this story, as busy', {}, MANUAL_CLOSE_REFUSAL.busy],
+    [
+      'on another story’s branch, by its kind',
+      { storyId: 'story_elsewhere', branchId: 'br_elsewhere' },
+      SUGGESTION_REFRESH_KIND,
+    ],
+  ])('a suggestion refresh in flight %s', async (_where, elsewhere, blockedBy) => {
+    const c = await openClosed()
+    const { storyId, branchId } = c.fx
+    const refresh = { kind: SUGGESTION_REFRESH_KIND, interruptible: null, storyId, branchId }
+    storeOnlyRun({ ...refresh, ...elsewhere })
+
+    await expectRefused(c, blockedBy)
   })
 
   it('by the branch first, then the hold, then the busy story', async () => {
@@ -379,11 +384,12 @@ describe('startChapterSummaryRegen starts', () => {
     expect(
       getDiagnosticsSnapshot()
         .logEntries.filter((e) => e.kind === 'action_layer.summary_regen_check_failed')
-        .map(({ level, fields }) => ({ level, fields })),
+        .map(({ level, actionId, fields }) => ({ level, actionId, fields })),
     ).toEqual([
       {
         level: 'warn',
-        fields: { branchId: c.fx.branchId, actionId, error: 'database is locked' },
+        actionId,
+        fields: { branchId: c.fx.branchId, error: 'database is locked' },
       },
     ])
   })
@@ -411,7 +417,7 @@ describe('a running regeneration', () => {
     const { storyId, branchId, ctx } = c.fx
     const ids = { storyId, branchId }
     const before = { entries: await entryRows(c.fx), log: await logRows(c.fx) }
-    const sent = holdCall()
+    const sent = holdCall(generateStructuredMock)
     const running = regenerate(c)
     await within(sent, 'the metadata call')
     const markers = await runRows(c)

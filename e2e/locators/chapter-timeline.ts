@@ -36,5 +36,23 @@ export const chapterTimeline = {
     chapterTimeline
       .card(page, chapterId)
       .getByRole('button', { name: t('chapters:actions.rerun'), exact: true }),
+  // Every closed card's, inline at tablet and desktop.
+  regenerate: (page: Page, chapterId: string): Locator =>
+    chapterTimeline
+      .card(page, chapterId)
+      .getByRole('button', { name: t('chapters:actions.regenerate'), exact: true }),
+  // The leave dialog is an alertdialog too; only the title tells this one apart.
+  regenerateConfirm: (page: Page): { root: Locator; cancel: Locator; regenerate: Locator } => {
+    const title = copyPattern('chapters:regenerateConfirm.title', { texts: ['number'] })
+    const root = page.getByRole('alertdialog').filter({ has: page.getByText(title) })
+    return {
+      root,
+      cancel: root.getByRole('button', { name: t('cancel'), exact: true }),
+      regenerate: root.getByRole('button', {
+        name: t('chapters:regenerateConfirm.confirm'),
+        exact: true,
+      }),
+    }
+  },
   inProgressCard: (page: Page): Locator => page.getByTestId('chapter-in-progress-card'),
 }

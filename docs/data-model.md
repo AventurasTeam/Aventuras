@@ -270,7 +270,7 @@ erDiagram
     deltas {
         text id PK
         text branch_id FK "composite PK with id; forks with branches"
-        text entry_id FK "survival anchor: reverse this delta iff this entry is reversed. The entry the delta is about, whoever wrote it. Foreground turn: its entry's create → that entry, the fold's state writes → null (they sit in the turn's own suffix, so either anchor reverses them); periodic_classifier fact → its provenance entry; translation → its target's content-defining-delta anchor; chapter close → the chapter's end entry; user edit → the entry it edits, or null when it edits no entry; null (entity / lore / thread / happening edits) → reverse positionally by own commit position. See Entry mutability & rollback → Survival anchor"
+        text entry_id FK "survival anchor: reverse this delta iff this entry is reversed. The entry the delta is about, whoever wrote it. Foreground turn: its entry's create → that entry, the fold's state writes → null (they sit in the turn's own suffix, so either anchor reverses them); periodic_classifier fact → its provenance entry; translation → its target's content-defining-delta anchor; chapter close or summary regeneration → the chapter's end entry; user edit → the entry it edits, or null when it edits no entry; null (entity / lore / thread / happening edits) → reverse positionally by own commit position. See Entry mutability & rollback → Survival anchor"
         text action_id "groups deltas into one user-visible action (used for CTRL-Z batching)"
         integer log_position "append-only ordering within branch"
         text source "ai_classifier | piggyback_tagged_block | per_turn_classifier | periodic_classifier | user_edit | lore_agent | chapter_close"
@@ -1436,6 +1436,11 @@ besides the wizard and the user:
   ([`memory/chapter-close.md`](./memory/chapter-close.md)). It owns
   what needs the whole chapter: the slow identity fields, lore,
   consolidation, and the upkeep of what the scene no longer shows.
+- **A chapter summary's regeneration**, which the user starts and
+  confirms
+  ([`memory/chapter-close.md → Regenerating a chapter summary`](./memory/chapter-close.md#regenerating-a-chapter-summary)).
+  It rewrites one closed chapter's title, summary, theme and keywords,
+  and nothing else.
 
 The fastest layer that has the evidence writes first, and slower layers
 correct and consolidate. Three rules hold across them:
@@ -1449,8 +1454,13 @@ correct and consolidate. Three rules hold across them:
   rests on stands. A per-turn or pass write rests on its source entry;
   a chapter-close write rests on the latest entry it cites
   ([`memory/cadence.md → User edits and classifier writes`](./memory/cadence.md#user-edits-and-classifier-writes)).
+  A summary regeneration is the exception: it overwrites the user's
+  edits of its four fields, as its confirm says, and CTRL-Z restores
+  them.
 - **Seen before written.** A layer updates a field only if its prompt
-  showed it the field's current value. Creating a row is exempt.
+  showed it the field's current value. Creating a row is exempt, and so
+  is a summary regeneration, which writes its four fields afresh from
+  the chapter's entries.
 
 **Entities, top-level:**
 
@@ -1494,7 +1504,7 @@ correct and consolidate. Three rules hold across them:
 | Thread `triggered_at_entry_id`, `resolved_at_entry_id`                                       | The periodic classifier                                                                                                                                 | The periodic classifier, on resolution; chapter close, when it resolves or fails a thread. AI-only; a user's thread keeps them null, and a user's change of a thread's status clears `resolved_at_entry_id`                                                                                                                                                                               |
 | Lore: `title`, `body`, `category`, `keywords`                                                | Chapter close, always with a body; the wizard and the user                                                                                              | Chapter close extends or corrects a row; the user                                                                                                                                                                                                                                                                                                                                         |
 | Thread and lore `injection_mode`, lore `priority` and `tags`                                 | Defaults (`auto`; priority 0); the wizard and the user                                                                                                  | User-only                                                                                                                                                                                                                                                                                                                                                                                 |
-| Chapters                                                                                     | Chapter close, at the boundary it picks or the user's                                                                                                   | The user: `title`, `summary`, `theme`, `keywords`                                                                                                                                                                                                                                                                                                                                         |
+| Chapters                                                                                     | Chapter close, at the boundary it picks or the user's                                                                                                   | The user: `title`, `summary`, `theme`, `keywords`. A [summary regeneration](./memory/chapter-close.md#regenerating-a-chapter-summary) rewrites the same four                                                                                                                                                                                                                              |
 | `story_entries.chapter_id`                                                                   | Chapter close                                                                                                                                           | —                                                                                                                                                                                                                                                                                                                                                                                         |
 | Entry metadata: scene, location, world time, summary, queries                                | The per-turn writer                                                                                                                                     | The user's scene and world-time edits                                                                                                                                                                                                                                                                                                                                                     |
 | Entry `metadata.stateReport`                                                                 | The per-turn writer                                                                                                                                     | AI-only, never edited                                                                                                                                                                                                                                                                                                                                                                     |
@@ -3628,9 +3638,9 @@ character whose faction it removes stays with none. The same predicate drives
 which cancels an in-flight pass or close, not committed deltas.
 
 For this to hold, background-source (`periodic_classifier`) deltas stamp
-`entry_id` with per-fact **provenance**, a chapter close's with its end
-entry, and translation deltas with their target's content-defining-delta
-anchor — see
+`entry_id` with per-fact **provenance**, a chapter close's and a summary
+regeneration's with the chapter's end entry, and translation deltas with
+their target's content-defining-delta anchor — see
 [classifier.md → Provenance attribution](./memory/classifier.md#provenance-attribution)
 and [Translation](#translation).
 
@@ -3641,9 +3651,10 @@ whose subject is a specific entry — `metadata.worldTime`,
 [Entry metadata shape](#entry-metadata-shape) — stamps that entry, so
 correcting an old entry from the reader and then rolling back a later
 turn keeps the correction on the entry that survives. A content edit anchors the same way, on the same rule: its subject is
-the entry whose prose changed. A chapter close anchors every delta on
-the chapter's end entry, the entry its work rests on, so a rollback past
-that entry spares it. `null` is for deltas with no entry subject at all:
+the entry whose prose changed. A chapter close, like a summary
+regeneration, anchors every delta on the chapter's end entry, the entry
+its work rests on, so a rollback past that entry spares it. `null` is
+for deltas with no entry subject at all:
 direct edits to entities / lore / threads / happenings.
 
 The same `B` clamps the per-branch classifier watermark —

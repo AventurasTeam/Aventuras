@@ -91,7 +91,7 @@ export type PhaseEmittedEvent =
   | { type: 'recoverable_error'; error: PipelineError }
   // C6: an agent task of a close starting.
   | ({ type: 'close_task_start' } & CloseProgress)
-  // A metadata call over a chapter's parts starting: a part's, or the merge.
+  // A summary regeneration's call over parts starting: a part's, or the merge.
   | ({ type: 'metadata_progress' } & MetadataProgress)
 
 export type PipelineEvent =
@@ -117,9 +117,9 @@ export type PipelineEvent =
 // Caller-supplied run parameters, keyed by kind. Only kinds that REQUIRE inputs
 // appear here; any other kind (including the ad-hoc ones test harnesses
 // register) keeps `inputs?: unknown`. Declared at the framework level rather
-// than in each definition so `runPipeline` can correlate its two arguments —
-// the call site is the one place an external module can get this wrong, and it
-// used to fail at runtime as a 'phase-logic' error instead.
+// than in each definition so `runPipeline` can correlate its two arguments: the
+// call site is the one place an external module can get this wrong, and past it
+// wrong inputs fail only at runtime, as a 'phase-logic' error.
 export type PipelineInputMap = {
   'suggestion-refresh': { refreshGuidance: string }
   'chapter-summary-regen': { chapterId: string }

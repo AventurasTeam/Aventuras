@@ -42,11 +42,13 @@ import {
   describePassFailure,
   describeTurnFailure,
   dismissSystemEntry,
+  isRunBlocker,
   passResolvedEntry,
   profileFixHref,
   profileFixSlot,
   retryCloseEntry,
   retryPassEntry,
+  retryRefusalText,
   runFixAction,
   toCloseFailureMeta,
   toPassFailureMeta,
@@ -812,6 +814,42 @@ describe('closeResolvedEntry', () => {
         submission: SUBMISSION,
         close: 'resolved',
       })
+    },
+  )
+})
+
+describe('isRunBlocker', () => {
+  it.each([
+    'per-turn',
+    'periodic-classifier',
+    'chapter-close',
+    'chapter-summary-regen',
+    'suggestion-refresh',
+    'story-busy',
+  ] as const)('reads %s as a run to wait out', (blockedBy) => {
+    expect(isRunBlocker(blockedBy)).toBe(true)
+  })
+
+  it.each([
+    'reversal',
+    'rerun-held',
+    'classifier-held',
+    'branch-not-open',
+    'embedder-swap',
+    'invalid-end',
+    'lead-missing',
+  ] as const)('leaves %s to its own copy', (blockedBy) => {
+    expect(isRunBlocker(blockedBy)).toBe(false)
+  })
+})
+
+describe('retryRefusalText', () => {
+  it.each(['reader:systemEntry.passRetryBlocked', 'reader:systemEntry.closeRetryBlocked'] as const)(
+    'says to wait out a summary regeneration in place of %s',
+    (ownLine) => {
+      expect(retryRefusalText('chapter-summary-regen', ownLine)).toBe(
+        'Unavailable while generating.',
+      )
     },
   )
 })

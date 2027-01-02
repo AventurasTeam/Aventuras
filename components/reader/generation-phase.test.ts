@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
+import { CHAPTER_SUMMARY_REGEN_KIND } from '@/lib/chapters'
 import { PERIODIC_CLASSIFIER_KIND } from '@/lib/classifier'
 
 import { readerPillPhase } from './generation-phase'
@@ -60,6 +61,14 @@ describe('readerPillPhase', () => {
   it('labels a pass by its kind, before and after its phase names itself', () => {
     expect(readerPillPhase({ ...PASS, turnPhase: '' })).toBe('updating-memory')
     expect(readerPillPhase({ ...PASS, turnPhase: 'classify' })).toBe('updating-memory')
+  })
+
+  it('labels a summary regeneration by its kind, before and after its phase names itself', () => {
+    const regen = { ...IDLE, turnKind: CHAPTER_SUMMARY_REGEN_KIND }
+    expect(readerPillPhase({ ...regen, turnPhase: '' })).toBe('regenerating-summary')
+    expect(readerPillPhase({ ...regen, turnPhase: 'chapter-metadata' })).toBe(
+      'regenerating-summary',
+    )
   })
 
   // Both run the classifier: one is the turn's own work, the other the pass chained after it.

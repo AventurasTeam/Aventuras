@@ -149,7 +149,7 @@ function Toast({ item }: ToastProps) {
         )}
       >
         <Icon as={SeverityIcon} size="sm" className={cn('shrink-0', fg)} />
-        <Text size="sm" className={cn('flex-1', fg)}>
+        <Text size="sm" className={cn('min-w-0 flex-1', fg)}>
           {item.message}
         </Text>
         {item.action != null ? (

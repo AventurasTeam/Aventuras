@@ -169,6 +169,32 @@ export const ActiveClosingChapterBeforeTurn: Story = {
   },
 }
 
+// Blocking: the run holds the gate and owns the Cancel, so it keeps the slot over an error.
+export const ActiveRegeneratingSummary: Story = {
+  args: {
+    activePhase: 'regenerating-summary',
+    error: { code: 'swap-paused' },
+    onCancel: fn(),
+    onErrorTap: fn(),
+  },
+  play: async () => {
+    expect(await screen.findByRole('button', { name: 'regenerating summary…' })).toBeInTheDocument()
+    expect(screen.getByText('regenerating summary…')).toBeInTheDocument()
+    expect(screen.queryByText(t('chrome.generationStatusPill.error.swapPaused'))).toBeNull()
+  },
+}
+
+export const RegeneratingSummaryCancel: Story = {
+  args: { activePhase: 'regenerating-summary', onCancel: fn(), onErrorTap: fn() },
+  play: async ({ args }) => {
+    await userEvent.click(await screen.findByRole('button', { name: 'regenerating summary…' }))
+    await userEvent.click(
+      await screen.findByRole('button', { name: 'Cancel summary regeneration' }),
+    )
+    await waitFor(() => expect(args.onCancel).toHaveBeenCalledTimes(1))
+  },
+}
+
 export const ActiveRefreshingSuggestions: Story = {
   render: () => (
     <GenerationStatusPill

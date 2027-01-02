@@ -1,7 +1,7 @@
 import { useCallback } from 'react'
 
 import type { GenerationPhase } from '@/components/compounds/generation-status-pill'
-import { CHAPTER_CLOSE_KIND, CHAPTER_CLOSE_RERUN } from '@/lib/chapters'
+import { CHAPTER_CLOSE_KIND, CHAPTER_CLOSE_RERUN, CHAPTER_SUMMARY_REGEN_KIND } from '@/lib/chapters'
 import { PERIODIC_CLASSIFIER_KIND } from '@/lib/classifier'
 import { t } from '@/lib/i18n'
 import { PER_TURN_KIND, SUGGESTION_REFRESH_KIND } from '@/lib/pipeline'
@@ -20,6 +20,7 @@ import {
 type StorySettingsGenerationPhase =
   | 'generating-narrative'
   | 'closing-chapter'
+  | 'regenerating-summary'
   | 'refreshing-suggestions'
   | 'updating-memory'
 
@@ -114,6 +115,7 @@ export function generationGateReason(
   if (runKind === PERIODIC_CLASSIFIER_KIND) return t('generationGate.updatingMemory')
   if (runKind === CHAPTER_CLOSE_KIND) return t('generationGate.chapterClose')
   if (runKind === CHAPTER_CLOSE_RERUN) return t('generationGate.chapterCloseRerun')
+  if (runKind === CHAPTER_SUMMARY_REGEN_KIND) return t('generationGate.summaryRegen')
   if (runKind === SUGGESTION_REFRESH_KIND) return t('generationGate.suggestionRefresh')
   if (runKind === RERUN_HELD) return t('generationGate.rerunHeld')
   return t('generationGate.inFlight')
@@ -164,6 +166,7 @@ export function useStoryGenerationGate(
 export function storySettingsGenerationPhase(kind: string): StorySettingsGenerationPhase {
   if (kind === PERIODIC_CLASSIFIER_KIND) return 'updating-memory'
   if (kind === CHAPTER_CLOSE_KIND || kind === CHAPTER_CLOSE_RERUN) return 'closing-chapter'
+  if (kind === CHAPTER_SUMMARY_REGEN_KIND) return 'regenerating-summary'
   if (kind === SUGGESTION_REFRESH_KIND) return 'refreshing-suggestions'
   return 'generating-narrative'
 }

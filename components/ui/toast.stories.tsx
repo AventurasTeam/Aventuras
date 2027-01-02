@@ -158,6 +158,31 @@ export const ClicksPassBesideToast: Story = {
     }),
 }
 
+// No hyphen: a line can break after one, so the word would fit by itself.
+const LONG_WORD = `gemma_${'quantized_instruct_'.repeat(8)}26b`
+
+/** A word wider than the toast doesn't push the × off it. */
+export const LongWordKeepsDismissInside: Story = {
+  parameters: { layout: 'fullscreen' },
+  beforeEach: () => {
+    toastStore.__reset()
+  },
+  render: () => (
+    <View className="min-h-screen p-6">
+      <Toaster />
+    </View>
+  ),
+  play: async () => {
+    toast.error(`The server has no model ${LONG_WORD}.`)
+    const status = await screen.findByRole('status')
+    const dismiss = within(status).getByRole('button', { name: t('toast.dismiss') })
+    const toastBox = status.getBoundingClientRect()
+    const dismissBox = dismiss.getBoundingClientRect()
+    await expect(dismissBox.left).toBeGreaterThan(toastBox.left)
+    await expect(dismissBox.right).toBeLessThan(toastBox.right)
+  },
+}
+
 // Static severity row — for visual / theme-matrix verification
 // without the auto-dismiss timer firing.
 function StaticToast({

@@ -5,6 +5,7 @@ import {
   chapterRows,
   closeOn,
   entryRows,
+  holdCall,
   installChapterDeleteHooks,
   logRows,
 } from '@/lib/actions/chapters/__tests__/chapter-delete-fixture'
@@ -481,22 +482,11 @@ describe('a regeneration', () => {
     it('ends aborted during a held part call, deferring nothing and writing nothing', async () => {
       await rewire(withThreePartWindow)
       const before = await stored()
-      const sent = Promise.withResolvers<void>()
-      let calls = 0
-      generateStructuredMock.mockImplementation(
-        async (_target, _prompt, _schema, _config, signal) => {
-          calls += 1
-          if (calls < 2) return PART as never
-          sent.resolve()
-          await new Promise<void>((resolve) => {
-            signal.addEventListener('abort', () => resolve(), { once: true })
-          })
-          return { status: 'aborted', recoverable: [] } as never
-        },
-      )
+      const sent = holdCall(generateStructuredMock)
+      generateStructuredMock.mockResolvedValueOnce(PART)
 
       const run = regen(closed[0].id)
-      await within(sent.promise, 'the second part call')
+      await within(sent, 'the second part call')
       await within(cancel(), 'the cancelled run')
 
       expect((await run).outcome).toBe('aborted')

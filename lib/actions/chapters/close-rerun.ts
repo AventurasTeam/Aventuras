@@ -288,7 +288,8 @@ async function closeOwedAfter(
   )
 }
 
-function loreModelOf(settings: StorySettings): string | null {
+/** lore-mgmt's model id for a story's settings, override included; null when it resolves to none. */
+export function loreModelOf(settings: StorySettings): string | null {
   const resolved = resolveModel(
     CLOSE_TARGET,
     modelConfigOf(appSettingsStore.getAppSettings(), settings),

@@ -28,6 +28,9 @@ export const memoryBanner = {
         fixed: { task: t(`chrome.memoryBanner.closeTask.${task}`) },
       }),
     ),
+  // A summary regeneration on a chapter one call reads; over parts the label counts them.
+  regenerating: (page: Page, number: number): Locator =>
+    banner(page).getByText(t('chrome.memoryBanner.regenerating', { number }), { exact: true }),
   cancel: (page: Page): Locator =>
     banner(page).getByRole('button', { name: t('cancel'), exact: true }),
   // A committed close's done state, in the same bar; dismiss is icon-only.

@@ -55,7 +55,6 @@
   "actions": {
     "jump": "Jump to chapter →",
     "regenerate": "Regenerate summary",
-    "regenerateLandsLater": "Regenerating a summary lands in a later milestone",
     "review": "Review changes",
     "rerun": "Re-run close…",
     "rerunFromReview": "Re-run…",
@@ -108,6 +107,45 @@
     "failed": "Couldn't delete the chapter.",
     "resyncFailed": "The chapter was deleted, but the Timeline couldn't refresh. Reopen the story."
   },
+  "regenerateConfirm": {
+    "title": "Regenerate chapter {{number}}'s summary?",
+    "framing": "{{model}} reads chapter {{number}} again ({{tokens}}) and writes a new title, summary, theme and keywords. They replace the current ones, your edits included.",
+    "framingNoModel": "The AI reads chapter {{number}} again ({{tokens}}) and writes a new title, summary, theme and keywords. They replace the current ones, your edits included.",
+    "worldUnchanged": "Lore and world state aren't changed.",
+    "confirm": "Regenerate"
+  },
+  "regenerateNotice": {
+    "updated": "Chapter {{number}} summary regenerated.",
+    "unchanged": "Chapter {{number}} summary unchanged.",
+    "cancelled": "Summary regeneration cancelled. Chapter {{number}} is as it was.",
+    "failed": "Couldn't regenerate chapter {{number}}'s summary.",
+    "failedWithReason": "Couldn't regenerate chapter {{number}}'s summary ({{reason}}).",
+    "startFailed": "Couldn't start the summary regeneration.",
+    "resolver": {
+      "noProfileAssigned": "Summary regeneration failed: the lore management agent has no profile assigned.",
+      "profileMissing": "Summary regeneration failed: the lore management agent's assigned profile is missing.",
+      "noModelSelected": "Summary regeneration failed: the lore management agent's profile has no model selected.",
+      "providerMissing": "Summary regeneration failed: the lore management model's provider is missing.",
+      "overrideProviderMissing": "Summary regeneration failed: this story's lore management model override names a provider that no longer exists."
+    }
+  },
+  "failureReason": {
+    "cutOff": {
+      "maxOutput": "the reply was cut off at the lore management profile's {{limit, number}}-token max output",
+      "window": "the reply was cut off where the prompt and reply filled the model's {{limit, number}}-token window",
+      "unknown": "the server stopped the reply at its own limit",
+      "unknownWithMaxOutput": "the server stopped the reply at its own limit, short of the lore management profile's {{limit, number}}-token max output",
+      "override": {
+        "maxOutput": "the reply was cut off at the {{limit, number}}-token max output of this story's lore management override",
+        "unknown": "the server stopped the reply at its own limit",
+        "unknownWithMaxOutput": "the server stopped the reply at its own limit, short of the {{limit, number}}-token max output of this story's lore management override"
+      }
+    },
+    "contextWindow": {
+      "check": "the prompt is about {{estimate, number}} tokens and {{model}}'s context window is {{window, number}}",
+      "provider": "the provider rejected the prompt, and its message suggests it exceeded the model's context window"
+    }
+  },
   "rerunConfirm": {
     "title": "Re-run chapter {{number}}'s close?",
     "framing": "This reverses what the close did to the world and runs it again on {{model}}. The chapter, its title and summary stay.",
@@ -122,7 +160,7 @@
     "rollbackWarning": "Roll back & re-run removes them for good, even if the re-run fails or you cancel it.",
     "cost": "A close is the costliest call the app makes: this one reads {{count, number}} token of story.",
     "cost_other": "A close is the costliest call the app makes: this one reads {{count, number}} tokens of story.",
-    "undoLine": "CTRL-Z brings this close back until your next turn, edit or rollback.",
+    "undoLine": "You can bring this close back from the reader's menu, or with Cmd/Ctrl-Z, until your next turn, edit or rollback.",
     "cancel": "Cancel",
     "rerun": "Re-run close",
     "rollbackAndRerun": "Roll back & re-run",

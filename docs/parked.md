@@ -2854,9 +2854,11 @@ story's own language, so both phases translate from and to
   the table names them by `target_kind`.
 - The reader and the other in-story screens pick the run their status
   pill names by two rules, `pillRunOf` (`components/reader/send-run.ts`)
-  and `pillRun` (`components/story-settings/generation-run.ts`). A retry
-  would get a Cancel on World and Plot and none in the reader, so they
-  need one branch-scoped pick.
+  and `pillRun` (`components/story-settings/generation-run.ts`). They
+  agree on a summary regeneration only because the reader's fallback,
+  `selectBannerRun`, names its kind. Nothing names
+  `translation-retry`, so a retry would get a Cancel on World and Plot
+  and none in the reader: they need one branch-scoped pick.
 
 Smaller pieces that wait with it:
 
@@ -4967,24 +4969,6 @@ long-run counts would change and that wants an E2E run. Raised
 `e2e/`, `scripts/mock-llm` or `scripts/seed` holds a run over 512 code
 points, and `scripts/seed/long-branch.ts` already imports `countTokens`.
 Parked 2026-11-04; the signal is a fixture with such a run.
-
-#### Typed PipelineInputMap via declaration merging
-
-**A typed `PipelineInputMap` via declaration merging is the shape to
-reach for once a second pipeline needs caller inputs.**
-`suggestion-refresh` is the first pipeline kind to give a phase
-a caller-supplied parameter (`refreshGuidance`), and
-it rides the base `PhaseContext.inputs?: unknown`
-(`lib/pipeline/types.ts`) narrowed by its own type guard
-(`readRefreshInput` in `lib/pipeline/definitions/suggestion-refresh.ts`)
-rather than a typed per-kind context. That's the right amount of
-machinery for one consumer. `lib/actions/action-map.ts`'s
-`PipelineActionMap` already establishes the declaration-merging idiom
-this repo uses for the analogous per-domain-additive problem; a
-`PipelineInputMap` keyed by pipeline kind is the natural generic seam
-once a second pipeline kind needs its own caller inputs. Not needed
-yet — recorded so the next consumer doesn't have to rediscover the
-idiom. Surfaced by M3.7a Task 7 (2026-07-25).
 
 #### Null-flattening asymmetry in the entity register
 

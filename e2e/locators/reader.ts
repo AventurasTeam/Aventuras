@@ -64,6 +64,13 @@ function chapterListCopy(numbers: readonly number[]): string {
 export const reader = {
   composer: (page: Page): Locator => page.getByPlaceholder(t('reader:composerPlaceholder')),
   send: (page: Page): Locator => page.getByRole('button', { name: t('reader:send') }),
+  // Send while `reason` holds it: on web the reason is the title of the box around the button
+  // (reason-tooltip.tsx), so a button found through it is held for that reason.
+  sendHeldFor: (page: Page, reason: string): Locator =>
+    page
+      .getByTestId('composer')
+      .getByTitle(reason, { exact: true })
+      .getByRole('button', { name: t('reader:send'), exact: true }),
   // Composer-scoped (composer.tsx): a refused Send's or regenerate's toast shows the same copy.
   leadMissingLine: (page: Page): Locator =>
     page.getByTestId('composer').getByText(t('reader:composerLeadMissing'), { exact: true }),
@@ -313,6 +320,11 @@ export const reader = {
     reader
       .suggestionRefresh(page)
       .or(page.getByRole('button', { name: t('reader:suggestions.generate'), exact: true })),
+  // The body's Generate, held by a run: its wrapper's tooltip gives the gate's reason.
+  suggestionGenerateHeldFor: (page: Page, reason: string): Locator =>
+    page
+      .getByTitle(reason, { exact: true })
+      .getByRole('button', { name: t('reader:suggestions.generate'), exact: true }),
 
   chapterChip: (page: Page, number: number): Locator =>
     page.getByRole('button', { name: t('chapters:label', { number }), exact: true }),

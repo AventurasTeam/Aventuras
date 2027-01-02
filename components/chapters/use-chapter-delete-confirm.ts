@@ -41,10 +41,6 @@ function failureOf(error: unknown): string {
   return describeDeltaReplayError(error)?.detail ?? messageOf(error)
 }
 
-/**
- * The Timeline's delete confirm (chapter-timeline.md → Delete a chapter): the open chapter and
- * its preview, re-read whenever a run settles under it, as `useLiveRollbackCounts` recounts.
- */
 // A missing close or chapter means a broken log or a stale card: logged, where `not-latest` is the
 // documented race with its own copy and `integrity` logs where the set resolves.
 function logReadRefusal(branchId: string, chapterId: string, code: ChapterDeleteRefusalCode): void {
@@ -52,6 +48,11 @@ function logReadRefusal(branchId: string, chapterId: string, code: ChapterDelete
     logger.warn('app.chapter_delete_preview_refused', { branchId, chapterId, code })
 }
 
+/**
+ * The Timeline's delete confirm (chapter-timeline.md → Delete a chapter): the chapter asked
+ * about and its preview, re-read whenever a run settles under it, as `useLiveRollbackCounts`
+ * recounts.
+ */
 export function useChapterDeleteConfirm({
   branchId,
   active,

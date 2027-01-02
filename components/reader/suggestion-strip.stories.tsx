@@ -1,9 +1,13 @@
 import type { Meta, StoryObj } from '@storybook/react-native-web-vite'
 import { expect, fn, screen, userEvent, waitFor } from 'storybook/test'
 
+import { TierMark, waitForTier } from '@/hooks/tier-probe'
+import { CHAPTER_SUMMARY_REGEN_KIND } from '@/lib/chapters'
 import type { SuggestionCategory } from '@/lib/db'
 import { t } from '@/lib/i18n'
+import { generationStore, type RunState, type TxState } from '@/lib/stores'
 
+import { suggestionRefreshHoldReason, suggestionStripLocked } from './suggestion-refresh-gate'
 import { SuggestionStrip } from './suggestion-strip'
 
 const categories: SuggestionCategory[] = [
@@ -173,6 +177,102 @@ export const HeldByRerunEmpty: Story = {
     expect(generate.closest('[title]')).toHaveAttribute('title', RERUN_REASON)
     await userEvent.click(generate, { pointerEventsCheck: 0 })
     expect(args.onRefresh).not.toHaveBeenCalled()
+  },
+}
+
+const REGEN: RunState = {
+  runId: 'run_regen',
+  kind: CHAPTER_SUMMARY_REGEN_KIND,
+  gateBehavior: 'hard-gate',
+  interruptible: null,
+  beforeTurn: false,
+  actionId: 'act_regen',
+  storyId: 'story_1',
+  branchId: 'br_1',
+  abortController: new AbortController(),
+  currentPhase: '',
+  intermediates: {},
+  terminal: Promise.resolve(),
+  resolveTerminal: () => {},
+}
+const REGEN_TX: TxState = {
+  ...generationStore.getTxState(),
+  runs: new Map([[REGEN.runId, REGEN]]),
+}
+const REGEN_REASON = t('generationGate.summaryRegen')
+
+// What the reader's route passes while the regeneration runs, through the rules it reads.
+const DURING_REGEN = {
+  disabled: suggestionStripLocked(REGEN_TX, 'br_1', false),
+  canRefresh: suggestionRefreshHoldReason(REGEN_TX, 'br_1') == null,
+  refreshDisabledReason: suggestionRefreshHoldReason(REGEN_TX, 'br_1'),
+}
+
+// Nothing is being suggested, so nothing spins (reader-composer.md → Next-turn suggestions).
+function expectNoSpinner(): void {
+  expect(screen.queryByRole('progressbar')).toBeNull()
+}
+
+async function expectChipFills(onTapChip: (text: string) => void): Promise<void> {
+  const chip = screen.getByRole('button', {
+    name: t('reader:suggestions.chipLabel', { category: 'Action', text: chips[0]!.text }),
+  })
+  expect(chip).not.toHaveAttribute('aria-disabled', 'true')
+  await userEvent.click(chip, { pointerEventsCheck: 0 })
+  await waitFor(() => expect(onTapChip).toHaveBeenCalledWith(chips[0]!.text))
+}
+
+async function expectHeldRefresh(name: string, onRefresh: () => void): Promise<void> {
+  const refresh = screen.getByRole('button', { name })
+  expect(refresh).toHaveAttribute('aria-disabled', 'true')
+  expect(refresh.closest('[title]')).toHaveAttribute('title', REGEN_REASON)
+  await userEvent.click(refresh, { pointerEventsCheck: 0 })
+  expect(onRefresh).not.toHaveBeenCalled()
+}
+
+/** A chapter summary regeneration holds ⟳ alone, as a re-run does: live chips, no spinner. */
+export const HeldBySummaryRegen: Story = {
+  args: DURING_REGEN,
+  play: async ({ args }) => {
+    expectNoSpinner()
+    await expectChipFills(args.onTapChip)
+    await expectHeldRefresh(REGEN_REASON, args.onRefresh)
+  },
+}
+
+/** With no chips `Generate suggestions` stays in view, disabled, where a turn shows a spinner. */
+export const HeldBySummaryRegenEmpty: Story = {
+  args: { ...DURING_REGEN, chips: [] },
+  play: async ({ args }) => {
+    expectNoSpinner()
+    await expectHeldRefresh(t('reader:suggestions.generate'), args.onRefresh)
+  },
+}
+
+/** A failed refresh's Retry is a refresh too; the chips that outlived the failure stay live. */
+export const HeldBySummaryRegenError: Story = {
+  args: { ...DURING_REGEN, phase: 'error', errorMessage: "Couldn't generate suggestions." },
+  play: async ({ args }) => {
+    expectNoSpinner()
+    await expectChipFills(args.onTapChip)
+    await expectHeldRefresh(RETRY, args.onRefresh)
+  },
+}
+
+export const HeldBySummaryRegenPhone: Story = {
+  args: DURING_REGEN,
+  globals: { viewport: { value: 'mobile1' } },
+  render: (args) => (
+    <>
+      <SuggestionStrip {...args} />
+      <TierMark />
+    </>
+  ),
+  play: async ({ args }) => {
+    await waitForTier('phone')
+    expectNoSpinner()
+    await expectChipFills(args.onTapChip)
+    await expectHeldRefresh(REGEN_REASON, args.onRefresh)
   },
 }
 

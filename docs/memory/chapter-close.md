@@ -1397,7 +1397,7 @@ close, as a close's review does.
 | ------------------------------- | ---------------------------------------------------------------------------------------- |
 | Commits                         | Its report replaces the close's; CTRL-Z brings the close back, else undoes it            |
 | Cancel, or a head reversal      | The group reverses and the journal restores the close; nothing deferred                  |
-| A call that fails after retries | The same, and the toast gives the reason                                                 |
+| A call that fails after retries | The same, and the toast gives the reason when it has words                               |
 | A catch-up pass fails           | The chain ends as a failed pass's does, and the re-run doesn't run                       |
 | Any of these whose undo fails   | Nothing is undone; the branch is held until a restart, whose recovery restores the close |
 | Crash                           | Boot recovery reverses the group and restores the journal, else undoes the close         |
@@ -1470,8 +1470,8 @@ with caller input `{ chapterId: string }`, `affordance: 'pill-and-banner'`,
   uncommitted writes under the run's `action_id`, and defers nothing to
   the next turn. A provider, timeout, parse, cut-off, or context-window
   failure after retries fails the run the same way — reverse-replaying
-  partial writes, deferring nothing, and toasting the reason (no reader
-  system entry).
+  partial writes, deferring nothing, and toasting the reason when it has
+  words (no reader system entry).
 
 **Inputs and chapters closed in parts.**
 
@@ -1505,7 +1505,10 @@ with caller input `{ chapterId: string }`, `affordance: 'pill-and-banner'`,
   `updateChapter`, so rolling back
   to or after `end_entry_id` spares the regenerated summary while rolling
   back into the chapter sweeps both the chapter row and its regenerated
-  summary deltas together.
+  summary deltas together. A rollback that also sweeps a Timeline save
+  from beneath a spared regeneration leaves the regenerated text and
+  undoes the save's keywords term by term
+  ([`generation-pipeline.md → Reverse-replay`](../generation-pipeline.md#reverse-replay)).
 - **No-op guard & embedding staleness:** If the normalized
   `{ title, summary, theme, keywords }` match the stored row verbatim,
   no delta is emitted. Otherwise

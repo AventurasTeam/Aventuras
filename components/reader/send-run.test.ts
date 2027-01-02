@@ -6,6 +6,7 @@ import type { SystemFailureMeta } from '@/lib/db'
 import { logger } from '@/lib/diagnostics'
 import {
   CHAPTER_CLOSE_KIND,
+  CHAPTER_SUMMARY_REGEN_KIND,
   CLASSIFIER_HELD,
   PER_TURN_KIND,
   SUGGESTION_REFRESH_KIND,
@@ -121,6 +122,8 @@ const SEND_CLOSE = run({
   beforeTurn: true,
 })
 const REFRESH = run({ runId: 'run_refresh', kind: SUGGESTION_REFRESH_KIND })
+// As its pipeline declares it: hard-gate, never interruptible, never Send's.
+const REGEN = run({ runId: 'run_regen', kind: CHAPTER_SUMMARY_REGEN_KIND })
 
 function pendingOn(branchId: string, ...runs: RunState[]): TxState {
   return { ...txOf(...runs), pendingTurns: new Set([{ branchId }]) }
@@ -202,6 +205,11 @@ describe('pillRunOf', () => {
   it('leaves a lone refresh to the strip', () => {
     expect(pillRunOf(txOf(REFRESH), 'br_1')).toBeUndefined()
   })
+
+  it("gives the pill to the branch's lone summary regeneration", () => {
+    expect(pillRunOf(txOf(REGEN), 'br_1')).toBe(REGEN)
+    expect(pillRunOf(txOf(REGEN), 'br_2')).toBeUndefined()
+  })
 })
 
 describe('sendRunStreams', () => {
@@ -259,6 +267,19 @@ describe('cancelPillRun', () => {
 
     expect(refresh.abortController.signal.aborted).toBe(true)
     expect(generationStore.getTxState().runs.size).toBe(0)
+  })
+
+  // interruptMemoryRuns passes over a run that isn't interruptible.
+  it('cancels a summary regeneration through its terminal, deferring nothing', async () => {
+    const regen = startLive(REGEN)
+
+    await cancelPillRun('br_1')
+
+    expect(regen.abortController.signal.aborted).toBe(true)
+    expect(awaitRunTerminal).toHaveBeenCalledWith(CHAPTER_SUMMARY_REGEN_KIND, 'br_1', 'cancel')
+    expect(interruptMemoryRuns).not.toHaveBeenCalled()
+    expect(generationStore.getTxState().runs.size).toBe(0)
+    expect(generationStore.getTxState().deferred.size).toBe(0)
   })
 })
 

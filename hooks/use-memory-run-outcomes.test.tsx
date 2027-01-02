@@ -8,6 +8,7 @@ import { logger } from '@/lib/diagnostics'
 import {
   __resetBus,
   CHAPTER_CLOSE_KIND,
+  CHAPTER_SUMMARY_REGEN_KIND,
   definePipeline,
   PER_TURN_KIND,
   pipelineEventBus,
@@ -230,6 +231,20 @@ describe('useMemoryRunOutcomes', () => {
     ended('failed', { kind: PER_TURN_KIND })
     expect(shown).toEqual([])
   })
+
+  // The regeneration's start posts its own toast, and its commit is no close to hold.
+  it.each(['completed', 'aborted', 'failed'] as const)(
+    'posts nothing and holds nothing for a summary regeneration that ends %s',
+    async (outcome) => {
+      openStory()
+      render(<Probe />)
+      ended(outcome, { kind: CHAPTER_SUMMARY_REGEN_KIND })
+      await flush()
+      expect(shown).toEqual([])
+      expect(reads.latest).not.toHaveBeenCalled()
+      expect(held()).toBeNull()
+    },
+  )
 
   it('warns once when a chapter close outside a Send fails, with no action', () => {
     render(<Probe />)

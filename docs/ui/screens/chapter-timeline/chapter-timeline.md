@@ -293,8 +293,9 @@ generation pipeline is in flight:
 │  A close is the costliest call the app makes:    │
 │  this one reads 24,310 tokens of story.          │
 │                                                  │
-│  CTRL-Z brings this close back until your next   │
-│  turn, edit or rollback.                         │
+│  You can bring this close back from the reader's │
+│  menu, or with Cmd/Ctrl-Z, until your next turn, │
+│  edit or rollback.                               │
 │                                                  │
 │  [ Cancel ]  [ Roll back & re-run ]              │
 │                       [ Re-run on new branch ]   │
@@ -374,9 +375,9 @@ commit banner and toasts are
 
 ### Regenerate summary
 
-Re-runs metadata generation (`title`, `summary`, `theme`, `keywords`)
-for any closed chapter on the branch without touching lore, world state,
-or `close_report`
+Reads any closed chapter on the branch again and writes it a new
+`title`, `summary`, `theme` and `keywords`, without touching lore, world
+state, or `close_report`
 ([`chapter-close.md → Regenerating a chapter summary`](../../../memory/chapter-close.md#regenerating-a-chapter-summary)).
 Gated through the Timeline's save-session guard before opening the
 confirm: choosing `Save` commits the dirty draft as its own `user_edit`
@@ -389,13 +390,14 @@ generation pipeline is in flight:
 ```
 ┌──── Regenerate chapter 2's summary? ─────────────┐
 │                                                  │
-│  Re-runs metadata generation on <model> for      │
-│  chapter 2's range (12,140 tok). This overwrites │
-│  the current title, summary, theme, and          │
-│  keywords.                                       │
+│  <model> reads chapter 2 again (12,140 tok) and  │
+│  writes a new title, summary, theme and          │
+│  keywords. They replace the current ones, your   │
+│  edits included.                                 │
 │                                                  │
-│  Lore and world state aren't changed. CTRL-Z in  │
-│  the reader restores the previous metadata.      │
+│  Lore and world state aren't changed. You can    │
+│  undo this from the reader's menu, or with       │
+│  Cmd/Ctrl-Z.                                     │
 │                                                  │
 │                       [ Cancel ]  [ Regenerate ] │
 └──────────────────────────────────────────────────┘
@@ -403,9 +405,10 @@ generation pipeline is in flight:
 
 - **Buttons & model line.** `Cancel` (secondary) and `Regenerate`
   (primary, not destructive — reversible via CTRL-Z in the reader). Esc
-  cancels. The framing names the resolved `lore-mgmt` model (omitting
-  `on <model>` when unresolved, letting confirm surface the pre-flight
-  failure toast) and the chapter's token count.
+  cancels. The framing names the resolved `lore-mgmt` model (`The AI`
+  when unresolved, letting confirm surface the pre-flight failure toast)
+  and the chapter's token count. The undo sentence is the one
+  [World's delete](../world/world.md#delete) shows.
 - **Live gating.** `Regenerate` disables with the gate's tooltip if a
   run starts while the confirm is open; leaving the Timeline closes the
   confirm; pressing `Regenerate` closes the confirm immediately and
@@ -423,20 +426,36 @@ generation pipeline is in flight:
   card's fields in place without collapsing or marking it dirty. If the
   user navigated to another in-story surface mid-run, the run still
   completes and posts its toast there.
-- **Outcomes & toasts.** Never writes a reader system entry and never
-  defers work to the next turn:
+- **Outcomes & toasts.** Each end shows as a
+  [toast](../../patterns/toast.md). The run never writes a reader system
+  entry and never defers work to the next turn:
   - **Pre-flight failure** — starts nothing, owes nothing; error toast
     naming the `lore-mgmt` config issue.
+  - **Refused or failed start** — nothing starts; error toast:
+    `Unavailable while generating.` while another run, a pending turn or
+    a reversal holds the story, the restart line on a branch held until a
+    restart
+    ([`principles.md → Affordance loci`](../../principles.md#affordance-loci)),
+    else `Couldn't start the summary regeneration.`
   - **Commit (updated)** — success toast:
     `Chapter <N> summary regenerated.`
   - **Commit (unchanged)** — no delta emitted; info toast:
     `Chapter <N> summary unchanged.`
   - **Cancel** — aborts and reverse-replays any uncommitted deltas; info
     toast: `Summary regeneration cancelled. Chapter <N> is as it was.`
-    (no toast if Cancel lands after commit).
+    (a Cancel that lands once the write has begun stops nothing, and the
+    commit's own toast shows instead).
   - **Mid-run failure** — reverse-replays any partial writes; warning
     toast: `Couldn't regenerate chapter <N>'s summary.` with the failure
-    reason.
+    reason when it has words. A cut-off reply names the limit that
+    stopped it and, for a max output,
+    [whose setting it is](../../../generation-pipeline.md#cut-off-replies),
+    the lore management profile's or the story override's. A prompt over
+    the window names its estimate and the window, or says that the
+    provider rejected it. Any other reason is the error's first line, cut
+    at 240 characters. A close re-run's failed toast words its reason the
+    same way. A config issue that shows only once the run has started
+    warns with the pre-flight's line instead.
 
 ## In-progress chapter card
 

@@ -551,7 +551,7 @@ const DEFINITIONS = {
       type: 'Entry[]',
       category: 'Story',
       description:
-        "The chapter being closed, whole: its entries in order from the open region's first through the chosen end, the opening included in a story's first chapter, system entries excluded. A part's summary call of a chapter closed in parts holds that part's entries instead, and the merge after them has none: it reads `partSummaries`. Each item carries `position`, `kind` ('user_action', 'ai_reply' or 'opening') and `content`, the prose with no trailing blocks; a `user_action` is the user's turn, which the bundled templates mark (macro_story_entry). Never cut to a budget. `leadMark` is set only where the lead changes: on the first entry of each run written under another lead than the entry before it, the first entry compared with `lead`. It is `{ name }`, by name with no id since the call has no id map; `{ gone: true }` for a character no longer on the branch; or `{ none: true }` for a run written with no lead. Absent on every other entry. A part's entries are walked on their own.",
+        "The chapter, whole: its entries in order from its first through its last, the opening included in a story's first chapter, system entries excluded. A part's summary call of a chapter in parts holds that part's entries instead, and the merge after them has none: it reads `partSummaries`. Each item carries `position`, `kind` ('user_action', 'ai_reply' or 'opening') and `content`, the prose with no trailing blocks; a `user_action` is the user's turn, which the bundled templates mark (macro_story_entry). Never cut to a budget. `leadMark` is set only where the lead changes: on the first entry of each run written under another lead than the entry before it, the first entry compared with `lead`. It is `{ name }`, by name with no id since the call has no id map; `{ gone: true }` for a character no longer on the branch; or `{ none: true }` for a run written with no lead. Absent on every other entry. A part's entries are walked on their own.",
       infoFields: [
         ...TURN_INFO,
         field(
@@ -566,7 +566,7 @@ const DEFINITIONS = {
       type: 'string | null',
       category: 'Story',
       description:
-        "The summary of the branch's latest closed chapter, for continuity; null when this is the branch's first.",
+        "The summary of the chapter before this one, for continuity; null when this is the branch's first.",
     },
     {
       name: 'threads',
@@ -580,7 +580,7 @@ const DEFINITIONS = {
       type: "'adventure' | 'creative'",
       category: 'Story Config',
       description:
-        "The story's mode, which decides what a user's turn establishes: an adventure's is the lead's attempt, a creative story's a direction or prose. The merge of a chapter closed in parts has none: it reads `partSummaries`, not turns.",
+        "The story's mode, which decides what a user's turn establishes: an adventure's is the lead's attempt, a creative story's a direction or prose. The merge of a chapter in parts has none: it reads `partSummaries`, not turns.",
     },
     {
       name: 'lead',
@@ -601,7 +601,7 @@ const DEFINITIONS = {
       type: 'string[]',
       category: 'Story',
       description:
-        "A chapter closed in parts: each part's summary, in the chapter's order, for the last metadata call to name and summarize the whole chapter from. Only that call sets it.",
+        "A chapter in parts: each part's summary, in the chapter's order, for the last metadata call to name and summarize the whole chapter from. Only that call sets it.",
     },
     {
       name: 'closeTurns',

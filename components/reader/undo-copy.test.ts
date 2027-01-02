@@ -310,7 +310,7 @@ describe('undoConfirmRows', () => {
     expect(lines).toEqual([
       'Tobin: Modified Description',
       'The toll: Created',
-      'chapter 3: Modified',
+      'chapter 3: Modified Title',
       'Tobin · Awareness · The night crossing: Created',
     ])
   })
@@ -349,12 +349,29 @@ describe('undoConfirmRows', () => {
           targetTable: 'chapters',
           targetId: 'ch3',
           entryId: 'e4',
-          undoPayload: { title: 'Old', summary: 'Older.' },
+          undoPayload: { title: 'Old', summary: 'Older.', theme: 'Debt', keywords: ['toll'] },
         }),
       ],
       undoNames(rows),
       rows,
     )
-    expect(lines).toEqual(['chapter 3: Modified'])
+    expect(lines).toEqual(['chapter 3: Modified Title, Summary, Theme, Keywords'])
+  })
+
+  it("words a close's own chapter writes, and an update that names no field", () => {
+    const lines = undoConfirmRows(
+      newestFirst(
+        delta({ op: 'create', targetTable: 'chapters', targetId: 'ch3' }),
+        delta({ targetTable: 'chapters', targetId: 'ch3', undoPayload: { closeReport: null } }),
+        delta({ targetTable: 'chapters', targetId: 'ch3', undoPayload: null }),
+      ),
+      undoNames(rows),
+      rows,
+    )
+    expect(lines).toEqual([
+      'chapter 3: Created',
+      'chapter 3: Modified Close report',
+      'chapter 3: Modified',
+    ])
   })
 })

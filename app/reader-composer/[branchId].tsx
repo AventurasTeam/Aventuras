@@ -120,6 +120,7 @@ import {
 import {
   suggestionRefreshBlocked,
   suggestionRefreshHoldReason,
+  suggestionStripLocked,
 } from '@/components/reader/suggestion-refresh-gate'
 import { SuggestionStrip, type SuggestionStripPhase } from '@/components/reader/suggestion-strip'
 import { switchResultNotice } from '@/components/reader/switch-result-notice'
@@ -389,7 +390,8 @@ function ReaderComposerBody({
   )
   // A re-run refuses CTRL-Z and holds every stamped row's ↻ and ×; the document applies it per row.
   const rerunRunning = generationStore.useGeneration((s) => selectRerunRunning(s.txState, branchId))
-  // ⟳ alone, through a re-run's whole chain; a string or undefined, so the selector is stable.
+  // ⟳ alone, through a re-run's whole chain or a summary regeneration; a string or undefined, so
+  // the selector is stable.
   const refreshHoldReason = generationStore.useGeneration((s) =>
     suggestionRefreshHoldReason(s.txState, branchId),
   )
@@ -881,6 +883,10 @@ function ReaderComposerBody({
   const actionsBlocked = editBlocked || dispatchInFlight || readerHeld
   // Same pre-registration guard as actionsBlocked, over the head reversals' own gate.
   const headReversalBlocked = headReversalGateHeld || dispatchInFlight || readerHeld
+  // Apart from headReversalBlocked: a summary regeneration holds ⟳ alone (refreshHoldReason).
+  const stripLocked = generationStore.useGeneration((s) =>
+    suggestionStripLocked(s.txState, branchId, dispatchInFlight || readerHeld),
+  )
   const switchPaused = generationStore.useGeneration((s) =>
     branchSwitchPaused({ txState: s.txState, dispatchInFlight, held: readerHeld }),
   )
@@ -1662,8 +1668,8 @@ function ReaderComposerBody({
       { refreshGuidance: composerRef.current?.getDraft().text ?? '' },
       ctx,
     )
-      // 'rejected' is the self-block a second ⟳ hits while one runs, or a
-      // re-run's hold; 'aborted' is a cancel or the reader unmounting. Neither fails.
+      // 'rejected' is a run that blocks a refresh, or a re-run's hold;
+      // 'aborted' is a cancel or the reader unmounting. None of them fails.
       .then((result) => {
         if (result.outcome === 'failed') fail(result.error)
       })
@@ -2251,7 +2257,7 @@ function ReaderComposerBody({
                   onRefresh={() => stripFold.refreshInSight(handleRefreshSuggestions)}
                   onCancel={handleCancelSuggestions}
                   onToggleCollapsed={stripFold.toggleCollapsed}
-                  disabled={headReversalBlocked}
+                  disabled={stripLocked}
                 />
               </View>
             ) : null}

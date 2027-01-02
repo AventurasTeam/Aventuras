@@ -49,6 +49,8 @@ import {
 import { refreshBranches as refreshFromDb } from '@/lib/stores/branches/branches'
 import { toast } from '@/lib/toast'
 
+import { FAILED_PROVIDER_ID, FAILURE_REASONS } from './__tests__/failure-reasons'
+import { schemaMissDetail } from './__tests__/schema-miss'
 import {
   expectedOf,
   rerunEndNotice,
@@ -286,6 +288,21 @@ describe('rerunEndNotice', () => {
     expect(rerunEndNotice(end, 2)).toStrictEqual({ severity, message })
   })
 
+  const failedOn = (error: PipelineError) =>
+    rerunEndNotice({ kind: CHAPTER_CLOSE_KIND, result: { ...RUN, outcome: 'failed', error } }, 2)
+
+  it.each(FAILURE_REASONS)('gives the reason for %s', (_name, error, reason) => {
+    expect(failedOn(error)).toStrictEqual({
+      severity: 'warning',
+      message: `Re-run failed${reason === null ? '' : ` (${reason})`}. Chapter 2's close is as it was.`,
+    })
+  })
+
+  it('names no provider by its id, whatever failed', () => {
+    for (const [, error] of FAILURE_REASONS)
+      expect(failedOn(error)?.message).not.toContain(FAILED_PROVIDER_ID)
+  })
+
   it('tells a held re-run that its branch, not the story, waits on the restart', () => {
     expect(rerunEndNotice(END.failedUnreversed, 2)?.message).toBe(
       "The re-run couldn't be undone. Restart the app to restore chapter 2's close; until then, this branch can't be changed.",
@@ -451,6 +468,21 @@ describe('runCloseRerun', () => {
     await rerun()
     expect(info).toHaveBeenCalledExactlyOnceWith(t('chapters:rerunNotice.cancelled', { number: 2 }))
     expect(logWarn).not.toHaveBeenCalled()
+  })
+
+  it('toasts no reason for a reply that missed the schema', async () => {
+    actions.start.mockResolvedValue({
+      kind: CHAPTER_CLOSE_KIND,
+      result: {
+        ...RUN,
+        outcome: 'failed',
+        error: { kind: 'phase-logic', detail: schemaMissDetail() },
+      },
+    })
+    await rerun()
+    expect(warning).toHaveBeenCalledExactlyOnceWith(
+      "Re-run failed. Chapter 2's close is as it was.",
+    )
   })
 
   it('logs a throw and toasts the failure copy', async () => {

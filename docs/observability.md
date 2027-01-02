@@ -258,8 +258,8 @@ convention, and the expectation that subsystems route through
   `summary_regen_check_failed` (warn,
   `lib/actions/chapters/regenerate-summary.ts`: a chapter summary's
   regeneration committed and the read of whether it wrote anything threw,
-  with `branchId`, `actionId` and `error`; the user is told the summary
-  was regenerated),
+  under the run's `actionId`, with `branchId` and `error`; the user is
+  told the summary was regenerated),
   `close_rerun_fork_point_missing` (error: a re-run preview with turns
   since found no entry before the first of them, which a closed chapter
   always has, with `branchId` and `targetEntryId`; the preview refuses
@@ -682,6 +682,14 @@ convention, and the expectation that subsystems route through
   rejected on a throw its steps don't catch, with `branchId`,
   `chapterId` and `error`; the reader hold has ended, and the confirm
   stops pending so it can be closed),
+  `summary_regen_start_refused` (warn,
+  `components/chapters/run-summary-regen.ts`: a confirmed summary
+  regeneration was refused, or its pre-flight failed, before any run
+  reserved, with `branchId`, `chapterId` and the `code`, the refusal's
+  `blockedBy` or the resolver's `failure`; the user sees an error toast)
+  and `summary_regen_start_threw` (error, the same file: the start threw
+  rather than resolving, with `branchId`, `chapterId` and `error`; the
+  user sees `Couldn't start the summary regeneration.`),
   `history_load_failed` / `history_load_more_failed`
   (`components/history/use-history-chunks.ts` — a chunk load or a
   load-more rejected; a failed load-more keeps the rows already

@@ -19,6 +19,7 @@ type GenerationPhase =
   | 'classifying'
   | 'updating-memory'
   | 'closing-chapter'
+  | 'regenerating-summary'
   | 'refreshing-suggestions'
 
 // `blocking`: the user waits, so it owns the cancel and outranks an error; a background
@@ -33,6 +34,7 @@ const PHASE_APPEARANCE: Record<
   classifying: { blocking: true, tone: 'accent', spinnerSlot: '--accent-fg' },
   'updating-memory': { blocking: true, tone: 'accent', spinnerSlot: '--accent-fg' },
   'closing-chapter': { blocking: true, tone: 'accent', spinnerSlot: '--accent-fg' },
+  'regenerating-summary': { blocking: true, tone: 'accent', spinnerSlot: '--accent-fg' },
   'refreshing-suggestions': { blocking: true, tone: 'accent', spinnerSlot: '--accent-fg' },
 }
 
@@ -74,6 +76,8 @@ function phaseCopy(phase: GenerationPhase, beforeTurn: boolean): string {
       return beforeTurn
         ? t('chrome.generationStatusPill.phase.closingChapterBeforeTurn')
         : t('chrome.generationStatusPill.phase.closingChapter')
+    case 'regenerating-summary':
+      return t('chrome.generationStatusPill.phase.regeneratingSummary')
     case 'refreshing-suggestions':
       return t('chrome.generationStatusPill.phase.refreshingSuggestions')
   }
@@ -111,6 +115,8 @@ function cancelCopy(phase: GenerationPhase): string {
       return t('chrome.generationStatusPill.cancelMemoryUpdate')
     case 'closing-chapter':
       return t('chrome.generationStatusPill.cancelChapterClose')
+    case 'regenerating-summary':
+      return t('chrome.generationStatusPill.cancelSummaryRegen')
     case 'refreshing-suggestions':
       return t('chrome.generationStatusPill.cancelSuggestionRefresh')
   }
