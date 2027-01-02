@@ -18,7 +18,6 @@ import { validatePackIncludes } from '../validate-includes'
 import { validatePackVariables } from '../validate-pack'
 import {
   includesByVariable,
-  includesTheRegexMisses,
   renderTags,
   staticMacroContextReads,
   strayExpressionReads,
@@ -378,22 +377,6 @@ describe('what the analysis does not see', () => {
   })
 
   describe('an include the include validator cannot read', () => {
-    it('finds the same includes as the parser in every source of the pack', () => {
-      expect(includesTheRegexMisses(bundledPack)).toEqual([])
-    })
-
-    it('reports an include inside a liquid tag, and one a comment holds', () => {
-      const macros = { macro_x: macro('X') }
-      expect(
-        includesTheRegexMisses(fixturePack("{% liquid\ninclude 'macro_x'\n%}", macros)),
-      ).toEqual(['tmpl_probe#user: the parser alone finds macro_x'])
-      expect(
-        includesTheRegexMisses(
-          fixturePack("{% comment %}{% include 'macro_x' %}{% endcomment %}", macros),
-        ),
-      ).toEqual(['tmpl_probe#user: the regex alone finds macro_x'])
-    })
-
     it('names every included macro in the pack as a literal', () => {
       expect(includesByVariable(bundledPack)).toEqual([])
     })
@@ -405,6 +388,9 @@ describe('what the analysis does not see', () => {
       expect(includesByVariable(pack)).toEqual(['tmpl_probe#user: {% include picked %}'])
       expect(includesByVariable(fixturePack('{% layout picked %}'))).toEqual([
         'tmpl_probe#user: {% layout picked %}',
+      ])
+      expect(includesByVariable(fixturePack('{% include "{{ picked }}" %}'))).toEqual([
+        'tmpl_probe#user: {% include "{{ picked }}" %}',
       ])
     })
   })

@@ -668,11 +668,11 @@ What the registry contains:
      structural include validation across template→macro and
      macro→macro edges (`missing-macro`, `group-mismatch`,
      `include-cycle`); `loadPack` fails fast with `PackLoadError` on
-     violations. It finds the tags with a regex, which misses some, an
-     include inside a `{% liquid %}` tag among them, so a missing
-     macro, a group mismatch or a cycle there passes `loadPack`. The
-     bundled pack's own test holds the regex and LiquidJS's parser to
-     the same includes in every source it ships.
+     violations. It reads the tags as LiquidJS parses them: an include
+     inside a `{% liquid %}` tag counts, and one in a comment or a
+     `{% raw %}` block doesn't. It can't check an include whose name
+     isn't a literal, nor a source that doesn't parse, whose render
+     throws.
   3. `validatePackVariables` (`lib/prompts/validate-pack.ts`) — pure,
      non-throwing Liquid static analysis built on `templateGlobals`
      (LiquidJS's `engine.globalVariablesSync`, which tracks

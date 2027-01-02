@@ -2,22 +2,10 @@ import { Tag, TypeGuards, Value, type Filter, type Liquid, type Template } from 
 
 import { messageOf } from '@/lib/thrown'
 
-import { createEngine, halfKey, macroGlobals, TEMPLATE_HALVES } from '../../engine'
+import { createEngine, halfKey, macroGlobals, packSources, TEMPLATE_HALVES } from '../../engine'
 import { filtersOf, walkSource } from '../../template-walk'
 import { PROMPT_REGISTRY, type PromptRegistry } from '../../templateContextMap'
 import type { Pack } from '../../types'
-import { extractIncludes } from '../../validate-includes'
-
-type Source = { key: string; text: string }
-
-function sourcesOf(pack: Pack): Source[] {
-  return [
-    ...Object.entries(pack.templates).flatMap(([id, template]) =>
-      TEMPLATE_HALVES.map((half) => ({ key: halfKey(id, half), text: template[half] })),
-    ),
-    ...Object.entries(pack.macros).map(([id, macro]) => ({ key: id, text: macro.source })),
-  ]
-}
 
 type IncludeSite = { macroId: string; keys: ReadonlySet<string>; isolated: boolean }
 
@@ -40,7 +28,7 @@ function ownIncludeSites(engine: Liquid, key: string): IncludeSite[] {
 /** Runs `check` over every node each source holds itself, not those of the macros it includes. */
 function linesPerSource(pack: Pack, check: (node: Template, engine: Liquid) => string[]): string[] {
   const engine = createEngine(pack)
-  return sourcesOf(pack).flatMap(({ key }) =>
+  return packSources(pack).flatMap(([key]) =>
     walkSource(engine, key, { followIncludes: false })
       .flatMap((node) => check(node, engine))
       .map((offence) => `${key}: ${offence}`),
@@ -89,7 +77,7 @@ export function unboundMacroReads(
 /** Sites that leave out an argument another site of the same macro passes. */
 export function unevenIncludeArguments(pack: Pack): string[] {
   const engine = createEngine(pack)
-  const sites = sourcesOf(pack).flatMap(({ key }) =>
+  const sites = packSources(pack).flatMap(([key]) =>
     ownIncludeSites(engine, key).map((site) => ({ ...site, key })),
   )
   return sites.flatMap(({ key, macroId, keys }) => {
@@ -130,23 +118,6 @@ export function unreadTagText(pack: Pack): string[] {
     const rest = input.slice(p, N).trim()
     if (rest === '') return []
     return [`LiquidJS reads ${node.token.getText().trim()} only up to '${rest}'`]
-  })
-}
-
-/** Where extractIncludes, which validatePackIncludes trusts, and the parser disagree on a source. */
-export function includesTheRegexMisses(pack: Pack): string[] {
-  const engine = createEngine(pack)
-  return sourcesOf(pack).flatMap(({ key, text }) => {
-    const found = new Set(extractIncludes(text))
-    const parsed = new Set(ownIncludeSites(engine, key).map(({ macroId }) => macroId))
-    return [
-      ...[...parsed]
-        .filter((id) => !found.has(id))
-        .map((id) => `${key}: the parser alone finds ${id}`),
-      ...[...found]
-        .filter((id) => !parsed.has(id))
-        .map((id) => `${key}: the regex alone finds ${id}`),
-    ]
   })
 }
 

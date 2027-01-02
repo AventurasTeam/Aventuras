@@ -322,19 +322,6 @@ info`; edit the title before the "newer model" prompt comes up; press
   also each group awareness rows by happening and build the name map.
   **Settled by** sharing the three.
 
-- **The include check counts an include inside `{% comment %}` as real, so a commented-out include can stop a pack loading.**
-  `extractIncludes` (`lib/prompts/validate-includes.ts`) matches include
-  tags with a regex over the raw source. For
-  `{% comment %}{% include 'ghost' %}{% endcomment %}`, which renders as
-  nothing, `validatePackIncludes` reports a `missing-macro` and
-  `loadPack` throws `PackLoadError`; the same happens inside
-  `{% raw %}`. The regex predates Slice 7c.4, but macro sources are
-  checked only since then, so a macro whose header comment shows how to
-  include it now counts as an include cycle. Confirmed with scratch
-  scripts on LiquidJS 10.27.0. No bundled source has an include in
-  either block, and the bundled pack's own test names one. Found at Slice
-  7c.4's final review (2027-01-01). **Settled by** the include check
-  reading the parsed tags, or the regex skipping comment and raw blocks.
 - **LiquidJS silently drops a filter on a `when` or a `cycle` value,
   and a second word after a value, and no check says so.**
   `{% when w | upcase %}` and `{% cycle 'a' | upcase, 'b' %}` render

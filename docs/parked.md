@@ -267,9 +267,8 @@ What remains parked for the post-v1 pack-editor / custom-pack pass:
   accept variables a pack declares beside the registry's, which waits
   with the [Pack tab](#story-settings-pack-tab)'s pack variables.
 - **What the bundled pack's own test holds for it alone** — in a
-  user's pack nothing reports the reads the analysis misses, a group
-  mismatch or most cycles behind an include the regex misses, or the
-  tag text LiquidJS drops
+  user's pack nothing reports the reads the analysis misses, an
+  include whose name isn't a literal, or the tag text LiquidJS drops
   ([`architecture.md → Variable registry`](./architecture.md#variable-registry-for-the-prompt-editor)
   names each). `include-cycle` also lists every cycle, whose number
   grows exponentially in a pack of overlapping ones, so the list needs
