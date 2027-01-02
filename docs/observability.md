@@ -1839,7 +1839,8 @@ The in-memory-only stance changes the privacy profile materially.
   in that case, but a shorter one reaches the store as-is. Also
   unprotected either way: a secret present only JSON-escaped, since
   nothing is unescaped before matching — `JSON.parse` recovers the raw
-  value from what's stored. The substring pass matches a key with any of
+  value from what's stored; a provider's error text alone is searched
+  under those escapes as well (below). The substring pass matches a key with any of
   its characters percent-encoded, in either letter case, so an encoded
   key is missed only under 6 characters, and only outside an
   `http(s)://` URL's query and userinfo. A
@@ -1873,8 +1874,8 @@ The in-memory-only stance changes the privacy profile materially.
   `describeProviderError` and `recognizeOverflow`
   (`lib/ai/transport/classify-provider-error.ts`) build that text for
   every generation and embed call, and pass it through
-  `redactSecretsInText`, under its JSON escapes too, with the other
-  limits above. A refusal's body, or a reply in a shape the SDK doesn't
+  `redactEscapedSecretsInText`, which finds a secret under JSON's escapes
+  too, with the other limits above. A refusal's body, or a reply in a shape the SDK doesn't
   know, is quoted when it holds no message of its own, up to 500
   characters: redacted before the cut, which could leave half a key.
   What kind of failure it was is read from the raw error. A catalog

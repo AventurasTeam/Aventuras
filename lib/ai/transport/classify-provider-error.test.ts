@@ -719,7 +719,7 @@ describe('a provider error that quotes a registered key', () => {
       'JSON quoted inside JSON',
       'sk-made/up/4f9a2c7e1b',
       JSON.stringify({ detail: String.raw`{"error":"bad key sk-made\/up\/4f9a2c7e1b"}` }),
-      '{"detail":"{"error":"bad key ***"}"}',
+      String.raw`{"detail":"{\"error\":\"bad key ***\"}"}`,
     ],
     [
       'an event-stream frame',
@@ -730,6 +730,13 @@ describe('a provider error that quotes a registered key', () => {
   ])('hides a secret behind the escapes of %s', (_name, secret, body, detail) => {
     registerProviderSecrets({ apiKey: secret })
     expect(describeProviderError(rejection(401, body))).toBe(detail)
+  })
+
+  it('hides the whole of a key that begins with another, escaped', () => {
+    registerProviderSecrets({ apiKey: 'sk-made-up' })
+    registerProviderSecrets({ apiKey: 'sk-made-up/4f9a2c7e1b' })
+    const body = String.raw`data: {"error":"bad key sk-made-up\/4f9a2c7e1b"}`
+    expect(describeProviderError(rejection(401, body))).toBe('data: {"error":"bad key ***"}')
   })
 
   // V8 quotes the head of the text in its own message: ten characters of the key.

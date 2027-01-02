@@ -226,27 +226,52 @@ type Span = readonly [start: number, end: number]
 
 const secretPatterns = new Map<string, RegExp>()
 
-/** Matches the secret with any of its characters percent-encoded, in either letter case. */
-function secretPattern(secret: string): RegExp {
-  const known = secretPatterns.get(secret)
+/** The number in hex, either letter case matching. */
+function hexPattern(value: number, digits: number): string {
+  return Array.from(value.toString(16).padStart(digits, '0'), (digit) =>
+    /[a-f]/.test(digit) ? `[${digit}${digit.toUpperCase()}]` : digit,
+  ).join('')
+}
+
+// Three levels of JSON inside JSON, each doubling the backslashes of the one within.
+const BACKSLASHES = String.raw`\\{1,8}`
+
+/** JSON's escapes of the character. */
+function jsonEscapesPattern(char: string): string {
+  const units = Array.from({ length: char.length }, (_, i) => hexPattern(char.charCodeAt(i), 4))
+  const escaped = units.map((unit) => `${BACKSLASHES}u${unit}`).join('')
+  if (char === '\\') return `${escaped}|${BACKSLASHES}`
+  return char === '"' || char === '/' ? `${escaped}|${BACKSLASHES}${char}` : escaped
+}
+
+/**
+ * Matches the secret with any of its characters percent-encoded, in either letter case, or escaped
+ * as JSON where `jsonEscapes` says so.
+ */
+function secretPattern(secret: string, jsonEscapes: boolean): RegExp {
+  const id = `${jsonEscapes ? 'json' : 'text'}:${secret}`
+  const known = secretPatterns.get(id)
   if (known !== undefined) return known
   const source = Array.from(secret, (char) => {
-    const encoded = Array.from(new TextEncoder().encode(char), (byte) =>
-      Array.from(byte.toString(16).padStart(2, '0'), (digit) =>
-        /[a-f]/.test(digit) ? `[${digit}${digit.toUpperCase()}]` : digit,
-      ).join(''),
-    )
-    return `(?:${escapeRegExp(char)}|%${encoded.join('%')})`
+    const encoded = Array.from(new TextEncoder().encode(char), (byte) => hexPattern(byte, 2))
+    const forms = [`%${encoded.join('%')}`, escapeRegExp(char)]
+    return `(?:${[...(jsonEscapes ? [jsonEscapesPattern(char)] : []), ...forms].join('|')})`
   }).join('')
   const pattern = new RegExp(source, 'g')
-  secretPatterns.set(secret, pattern)
+  secretPatterns.set(id, pattern)
   return pattern
 }
 
-/** `keptSpan` finds the part of the text, as it stands, in which a match may stay. */
+/**
+ * `keptSpan` finds the part of the text, as it stands, in which a match may stay. `jsonEscapes`
+ * hides a secret under JSON's escapes too.
+ */
 export function redactKnownSecretSubstrings(
   text: string,
-  keptSpan?: (text: string) => Span,
+  {
+    keptSpan,
+    jsonEscapes = false,
+  }: { keptSpan?: (text: string) => Span; jsonEscapes?: boolean } = {},
 ): string {
   let result = text
   // Longest first: a shorter key that's a prefix of a longer one would
@@ -256,9 +281,10 @@ export function redactKnownSecretSubstrings(
     .sort((a, b) => b.length - a.length)
   for (const secret of secrets) {
     // Runs over whole reply bodies, so the pattern waits for a text that can need it.
-    if (!result.includes(secret) && !result.includes('%')) continue
+    const encoded = result.includes('%') || (jsonEscapes && result.includes('\\'))
+    if (!encoded && !result.includes(secret)) continue
     const [start, end] = keptSpan?.(result) ?? [0, 0]
-    result = result.replace(secretPattern(secret), (match: string, at: number) =>
+    result = result.replace(secretPattern(secret, jsonEscapes), (match: string, at: number) =>
       at >= start && at + match.length <= end ? match : REDACTED,
     )
   }
@@ -267,6 +293,11 @@ export function redactKnownSecretSubstrings(
 
 export function redactSecretsInText(text: string): string {
   return redactKnownSecretSubstrings(redactUrlsInText(text))
+}
+
+/** As `redactSecretsInText`, under JSON's escapes too: for a short text, as the search costs more. */
+export function redactEscapedSecretsInText(text: string): string {
+  return redactKnownSecretSubstrings(redactUrlsInText(text), { jsonEscapes: true })
 }
 
 // The scheme with any userinfo, then the host and port. A `\` ends the authority as a `/` does.
@@ -284,7 +315,7 @@ function hostSpan(url: string): Span {
  */
 export function redactStoredUrl(url: string): string {
   try {
-    return redactKnownSecretSubstrings(redactUrl(url), hostSpan)
+    return redactKnownSecretSubstrings(redactUrl(url), { keptSpan: hostSpan })
   } catch {
     // By hand first: outside an http(s):// span the text pass misses a short or encoded key. The
     // host's place too, since here it may hold the start of a key with a slash in it.

@@ -11,7 +11,7 @@ import {
 } from 'ai'
 import { z } from 'zod'
 
-import { redactSecretsInText } from '@/lib/diagnostics'
+import { redactEscapedSecretsInText } from '@/lib/diagnostics'
 import { escapeRegExp } from '@/lib/regexp'
 import { stringifyThrown } from '@/lib/thrown'
 
@@ -136,7 +136,7 @@ export function describeProviderError(error: unknown): string {
     if (!links.some((link) => link.includes(text))) links.push(text)
     current = causeOf(current)
   }
-  return withoutSecrets(links.join(' ← '))
+  return redactEscapedSecretsInText(links.join(' ← '))
 }
 
 // embedMany retries on its own and wraps its last failure, in a text that opens on a class name.
@@ -305,23 +305,6 @@ function messageOf(body: unknown): string | undefined {
   return stringField(inner, 'message') ?? stringField(body, 'message') ?? nonBlank(inner)
 }
 
-// JSON quoted inside JSON, in a server's text.
-const MAX_ESCAPE_DEPTH = 3
-
-/** Redacted under its JSON escapes too, which hide a secret; they stay where they hide none. */
-function withoutSecrets(text: string): string {
-  let clean = redactSecretsInText(text)
-  let read = clean
-  for (let depth = 0; depth < MAX_ESCAPE_DEPTH; depth++) {
-    read = decodedJsonEscapes(read)
-    const redacted = redactSecretsInText(read)
-    if (redacted === read) continue
-    clean = redacted
-    read = redacted
-  }
-  return clean
-}
-
 const MAX_QUOTED_BODY_CHARS = 500
 
 // Redacted before the cut, which could halve a key. Nothing for a page, or for a body with no word
@@ -330,7 +313,7 @@ function quotedBody(body: string): string | undefined {
   const parsed = parseJson(body)
   const text = typeof parsed === 'string' ? parsed.trim() : (JSON.stringify(parsed) ?? body.trim())
   if (parsed === null || text.startsWith('<') || !/[\p{L}\p{N}]/u.test(text)) return undefined
-  const chars = Array.from(withoutSecrets(text))
+  const chars = Array.from(redactEscapedSecretsInText(text))
   return chars.length > MAX_QUOTED_BODY_CHARS
     ? `${chars.slice(0, MAX_QUOTED_BODY_CHARS).join('')}…`
     : chars.join('')
@@ -392,7 +375,7 @@ export function recognizeOverflow(error: unknown): { detail: string } | null {
     const text = searchable(bodyText(error))
     if (!OVERFLOW_KEYWORDS.some((keyword) => text.includes(keyword))) return null
   }
-  return { detail: withoutSecrets(providerMessage(error, body)) }
+  return { detail: redactEscapedSecretsInText(providerMessage(error, body)) }
 }
 
 // A keyword inside the call's own model id is no capability complaint, so the id is cut where it

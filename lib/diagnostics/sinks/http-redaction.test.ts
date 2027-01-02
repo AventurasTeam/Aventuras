@@ -4,6 +4,7 @@ import { buildProviderRequest, PROVIDER_WIRE } from '@/lib/ai/provider-wire'
 
 import {
   __resetHttpCallKnownSecrets,
+  redactEscapedSecretsInText,
   redactHeaderValue,
   redactHeaders,
   redactKnownSecretSubstrings,
@@ -468,6 +469,25 @@ describe('http redaction', () => {
     const longSecret = `${shortSecret}KLMNOPQRST`
     registerKeys(shortSecret, longSecret)
     expect(redactKnownSecretSubstrings(`Bearer ${longSecret}`)).toBe('Bearer ***')
+  })
+
+  it.each([
+    ['a slash', 'sk-made/up', String.raw`key sk-made\/up refused`],
+    [
+      'a quote, three levels deep',
+      'pass "word"',
+      String.raw`key pass \\\\\\\"word\\\\\\\" refused`,
+    ],
+    ['a backslash, two levels deep', 'DOMAIN\\nick', String.raw`key DOMAIN\\\\nick refused`],
+    [
+      'a code unit, in either letter case',
+      'sk+\u{1F511}k',
+      String.raw`key sk\u002B\uD83D\udd11k refused`,
+    ],
+  ])('finds a secret under the JSON escapes of %s, where asked to', (_name, secret, text) => {
+    registerKeys(secret)
+    expect(redactEscapedSecretsInText(text)).toBe('key *** refused')
+    expect(redactSecretsInText(text)).toBe(text)
   })
 
   it('does not hang on a huge trailing-punctuation run (bounded scan, not a full backtracking search)', () => {
