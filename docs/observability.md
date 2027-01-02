@@ -1336,9 +1336,11 @@ function redactHeaderValue(value: string): string {
 header whose name is a registered custom header's is stored as
 `'***'`, and any other value goes through `redactHeaderValue`, a
 response's `set-cookie` aside. The same approach extends to the stored
-URL (`redactStoredUrl`): parse it, exact-match each query parameter
-value and userinfo part, redact in place, then run the substring pass,
-which leaves a match alone only when it lies wholly inside the host. The
+URL (`redactStoredUrl`): exact-match each query parameter value and
+userinfo part, and search for a key of 6+ characters anywhere, which
+leaves a match alone only when it lies wholly inside the host. Both look
+at the URL as written and redact at once, here and in a text: one
+redacted first could hide half of what the other looks for. The
 host is spared because `ollama` is a usual local key and a usual host
 name, and a key is never a host; a key with a slash in it can start
 where the parser sees one, and is hidden. A URL the parser refuses has
