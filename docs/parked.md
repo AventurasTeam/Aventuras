@@ -4703,6 +4703,16 @@ font is its own
 **Revisit signal:** a pass over large text, or a tester who finds a long
 field too low.
 
+#### At font scale 2.0 the status pill covers the end of a short trail
+
+On World, Plot and the Chapter Timeline, whose trail is a story title and
+one segment, the top bar's pill covers 2 to 22 px of the segment at
+Android's font scale 2.0, as do World's two pills at 360 dp and 1.3. The
+trail gives way before the pill (`components/compounds/breadcrumb.tsx`),
+but its last segment doesn't shrink: it is cut only past 70% of the row.
+Seen on the emulator. **Revisit signal:** a pass over large text, or a
+tester who can't read where they are.
+
 ### Code structure (parked)
 
 #### The E2E embedder cache can rebuild under a parallel run

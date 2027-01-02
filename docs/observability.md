@@ -1417,6 +1417,9 @@ text wherever that goes: log lines, the reader, and what a story saves
   user typed it into, or an error event inside a 200 stream;
 - a response's `set-cookie`;
 - a URL's host, were a key ever typed there;
+- any of these places but the header itself, for a custom header's value
+  under 20 characters: a refused response's body or a failure's text that
+  quotes one shows it;
 - the short and JSON-escaped forms [Privacy](#privacy) lists.
 
 Any of these can put a key on the hub's screen, and so in a screenshot.
@@ -1877,7 +1880,8 @@ The in-memory-only stance changes the privacy profile materially.
   (`lib/ai/transport/classify-provider-error.ts`) build that text for
   every generation and embed call, and pass it through
   `redactEscapedSecretsInText`, which finds a secret under JSON's escapes
-  too, with the other limits above. A refusal's body, or a reply in a shape the SDK doesn't
+  too, with the other limits above and the one on a custom header's short
+  value ([Header redaction](#header-redaction)). A refusal's body, or a reply in a shape the SDK doesn't
   know, is quoted when it holds no message of its own, up to 500
   characters: redacted before the cut, which could leave half a key.
   What kind of failure it was is read from the raw error. A catalog
