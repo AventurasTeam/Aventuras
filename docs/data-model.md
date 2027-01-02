@@ -1614,8 +1614,9 @@ part calls read through it and hand the lead to templates as `lead`,
 null when the branch has none
 ([`architecture.md → System and user halves`](./architecture.md#system-and-user-halves)).
 `readBranchLead` (`lib/db`) reads the table for a caller with no
-store, the turn actions and the chapter close (its tasks' lead reads
-and `read_turns`, through `readCloseLead`), and logs a double as
+store, the turn actions, the chapter close (its tasks' lead reads
+and `read_turns`, through `readCloseLead`) and a Story Settings save's
+needs-a-lead check, and logs a double as
 `action_layer.branch_lead_double`.
 `useBranchLead` (`hooks/use-branch-lead.ts`) reads the branch's
 characters from the table for a surface whose story may not be open,

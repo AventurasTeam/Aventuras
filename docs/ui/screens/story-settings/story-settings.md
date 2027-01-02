@@ -326,7 +326,7 @@ Houses four groupings, each with its own sub-section:
      fields in the definitional-change confirmation modal). Both the
      composer gates and `Reset to mode defaults` read the **in-session
      draft `mode`**, so switching `creative → adventure` immediately
-     unlocks the `Wrap POV` control right below `mode` on this tab
+     unlocks the `Wrap POV` control further down this tab
      (displaying its current value for explicit review) and aims
      `Reset to mode defaults` at the draft mode.
 
