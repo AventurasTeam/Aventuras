@@ -78,7 +78,8 @@ describe('runPipeline concurrency entry + coordination', () => {
     })
 
     const run = runPipeline('gated-reader', ctx)
-    await new Promise((resolve) => setTimeout(resolve, 20))
+    // The lock and the test db run in microtasks, so a timer turn is past a run that didn't wait.
+    await new Promise((resolve) => setTimeout(resolve, 0))
     expect(seen).toBeUndefined()
 
     release()

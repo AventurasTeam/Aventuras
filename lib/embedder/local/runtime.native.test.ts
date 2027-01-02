@@ -955,6 +955,11 @@ describe('setLocalModelEp (native)', () => {
   const runtimeOf = (dirName: string): unknown =>
     JSON.parse(fakeFs.folders[dirName]?.['runtime.json'] ?? 'null')
 
+  // A hop for the runtime to call the stand-in's release, and one for the zero timer it records on.
+  async function pastAnyRelease(): Promise<void> {
+    for (let hop = 0; hop < 2; hop++) await new Promise((resolve) => setTimeout(resolve, 0))
+  }
+
   const tempFiles = (dirName: string): string[] =>
     Object.keys(fakeFs.folders[dirName] ?? {}).filter((name) => name.endsWith('.tmp'))
 
@@ -1124,7 +1129,7 @@ describe('setLocalModelEp (native)', () => {
     const otherHold = withLocalModelHold('acme/ep-busy', () => other.promise)
 
     await setLocalModelEp('acme/ep-busy', 'nnapi', 'user', { test: false })
-    await new Promise((resolve) => setTimeout(resolve, 10))
+    await pastAnyRelease()
     expect(harness.removalEvents).toEqual([])
 
     other.resolve()
@@ -1149,7 +1154,7 @@ describe('setLocalModelEp (native)', () => {
 
     other.resolve()
     await otherHold
-    await new Promise((resolve) => setTimeout(resolve, 10))
+    await pastAnyRelease()
     expect(harness.removalEvents).toEqual(['release'])
   })
 

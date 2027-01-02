@@ -173,8 +173,8 @@ function step(signal: AbortSignal) {
   )
 }
 
-// A rejection nothing handled surfaces a macrotask later.
-const settle = () => new Promise<void>((resolve) => setTimeout(resolve, 20))
+// Node reports an unhandled rejection once the microtasks run out, so before the next timer.
+const settle = () => new Promise<void>((resolve) => setTimeout(resolve, 0))
 
 const NativeRequest = globalThis.Request
 const NativeAbortController = globalThis.AbortController

@@ -42,6 +42,9 @@ function recordingDb(): { ctx: Pick<DbCtx, 'db'>; reads: PropertyKey[] } {
   return { ctx: { db: db as unknown as DbCtx['db'] }, reads }
 }
 
+// The lock advances over microtasks; a macrotask hop runs every queued continuation.
+const flush = () => new Promise<void>((resolve) => setTimeout(resolve, 0))
+
 describe('bracketProseReversal', () => {
   const noPick = recordingDb().ctx
 
@@ -87,7 +90,7 @@ describe('bracketProseReversal', () => {
     const done = bracketProseReversal('branch_1', noPick, async () => {
       order.push('swept')
     })
-    await new Promise((resolve) => setTimeout(resolve, 20))
+    await flush()
     expect(order).toEqual([])
 
     endPreview()
@@ -102,7 +105,7 @@ describe('bracketProseReversal', () => {
       preview = withBranchWriteShared('branch_1', 'rollback-preview', async () => {
         order.push('preview')
       })
-      await new Promise((resolve) => setTimeout(resolve, 20))
+      await flush()
       order.push('swept')
     })
     await preview

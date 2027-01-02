@@ -542,7 +542,8 @@ describe('the newer pair count', () => {
     onTestFinished(() => releaseBranchWriteExclusive(B, 'act_reversal'))
     let count: number | undefined
     const reading = newerPairs('act_delete').then((n) => (count = n))
-    await new Promise((resolve) => setTimeout(resolve, 20))
+    // The lock and the test db run in microtasks, so a timer turn is past a count that didn't wait.
+    await new Promise((resolve) => setTimeout(resolve, 0))
     expect(count).toBeUndefined()
 
     releaseBranchWriteExclusive(B, 'act_reversal')
