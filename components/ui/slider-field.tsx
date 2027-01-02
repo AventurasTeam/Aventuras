@@ -109,7 +109,8 @@ export function SliderField({
   // Text that doesn't parse restores the value from before typing, not a prefix a keystroke sent.
   const commitTyped = () => {
     setDraft(null)
-    if (typed === null) return
+    // A key or a step since this draft was drawn has the last word.
+    if (typed === null || typed.value !== reported.current) return
     report(commitSliderText(typed.text, typed.before, bounds, comma))
   }
   const handleTrackChange = (raw: number) => {

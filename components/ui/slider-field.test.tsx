@@ -93,6 +93,33 @@ describe('SliderField, two events before a redraw', () => {
     expect(host.value).toBe(1000)
   })
 
+  it('keeps the last key when the field is left before the redraw', () => {
+    const host = mount(1000)
+    act(() => input().onChangeText('20'))
+    const { onChangeText, onBlur } = input()
+
+    act(() => {
+      onChangeText('200')
+      onBlur()
+    })
+
+    expect([host.value, input().value]).toEqual([200, '200'])
+  })
+
+  it("keeps the track's step when the field is left before the redraw", () => {
+    const host = mount(1000)
+    act(() => input().onChangeText('20'))
+    const { onBlur } = input()
+    const { onTrackChange } = track()
+
+    act(() => {
+      onTrackChange(5000)
+      onBlur()
+    })
+
+    expect(host.value).toBe(5000)
+  })
+
   it('takes a number again that a reset overran', () => {
     const host = mount(1000)
     const { onChangeText } = input()
