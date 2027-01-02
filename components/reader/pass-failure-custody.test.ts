@@ -164,30 +164,48 @@ describe('readPassFailureCustody', () => {
   const composerHolding = (text: string) => ({ getDraft: () => ({ text }) })
 
   it('reads an empty draft as free', () => {
-    expect(readPassFailureCustody({ stillOnBranch: true, composer: composerHolding('') })).toEqual({
-      stillOnBranch: true,
-      draftEmpty: true,
-    })
+    expect(
+      readPassFailureCustody({ stillOnBranch: true, focused: true, composer: composerHolding('') }),
+    ).toEqual({ stillOnBranch: true, draftEmpty: true })
   })
 
   it('reads a draft holding text as occupied', () => {
     expect(
-      readPassFailureCustody({ stillOnBranch: true, composer: composerHolding('I wait.') }),
+      readPassFailureCustody({
+        stillOnBranch: true,
+        focused: true,
+        composer: composerHolding('I wait.'),
+      }),
     ).toEqual({ stillOnBranch: true, draftEmpty: false })
   })
 
   // An unmounted composer can't take the text back, so the entry must keep it.
   it('reads a missing composer as occupied', () => {
-    expect(readPassFailureCustody({ stillOnBranch: true, composer: null })).toEqual({
+    expect(readPassFailureCustody({ stillOnBranch: true, focused: true, composer: null })).toEqual({
       stillOnBranch: true,
       draftEmpty: false,
     })
   })
 
+  // Another story opening above drops a covered reader, its composer's text with it.
+  it('reads the composer of a covered reader as occupied', () => {
+    expect(
+      readPassFailureCustody({
+        stillOnBranch: true,
+        focused: false,
+        composer: composerHolding(''),
+      }),
+    ).toEqual({ stillOnBranch: true, draftEmpty: false })
+  })
+
   it('carries a branch switch through', () => {
-    expect(readPassFailureCustody({ stillOnBranch: false, composer: composerHolding('') })).toEqual(
-      { stillOnBranch: false, draftEmpty: true },
-    )
+    expect(
+      readPassFailureCustody({
+        stillOnBranch: false,
+        focused: true,
+        composer: composerHolding(''),
+      }),
+    ).toEqual({ stillOnBranch: false, draftEmpty: true })
   })
 })
 

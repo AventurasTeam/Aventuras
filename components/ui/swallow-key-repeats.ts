@@ -11,7 +11,7 @@ if (WEB) {
 }
 
 /**
- * Drops a held key's remaining auto-repeat, up to its release. A keydown that moves focus hands
+ * Drops a held key's remaining auto-repeat, up to its release or the window's blur. A keydown that moves focus hands
  * the repeats to the new target, and a button there clicks on each
  * (lessons-learned/keydown-focus-move-hands-off-key-repeat.md). A key that is up already, as when
  * its submit waited for the field's text, has none left.
@@ -26,10 +26,14 @@ export function swallowKeyRepeats(key: string): void {
     event.stopPropagation()
   }
   const onKeyUp = (event: KeyboardEvent) => {
-    if (event.key !== key) return
+    if (event.key === key) stop()
+  }
+  const stop = () => {
     document.removeEventListener('keydown', onKeyDown, true)
     document.removeEventListener('keyup', onKeyUp, true)
+    window.removeEventListener('blur', stop)
   }
   document.addEventListener('keydown', onKeyDown, true)
   document.addEventListener('keyup', onKeyUp, true)
+  window.addEventListener('blur', stop)
 }

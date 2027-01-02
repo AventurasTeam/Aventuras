@@ -10,5 +10,5 @@ export const POINTER_EVENTS_BOX_NONE = StyleSheet.create({
 }).boxNone
 export const POINTER_EVENTS_AUTO = { pointerEvents: 'auto' as const } satisfies ViewStyle
 
-// For Reanimated `Animated.*`, where NativeWind drops `className`.
+// For Reanimated `Animated.*`, where NativeWind drops `className` on web.
 export const OVERFLOW_HIDDEN = { overflow: 'hidden' as const } satisfies ViewStyle

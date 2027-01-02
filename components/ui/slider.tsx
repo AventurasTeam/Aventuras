@@ -8,7 +8,7 @@ import { SliderField, type SliderProps, type SliderTrackProps } from './slider-f
 export type { SliderProps } from './slider-field'
 
 export function Slider(props: SliderProps): ReactElement {
-  return <SliderField {...props} renderTrack={(track) => <NativeTrack {...track} />} />
+  return <SliderField {...props} Track={NativeTrack} />
 }
 
 // The package types `ref` as never null; React fills it only once the slider mounts.

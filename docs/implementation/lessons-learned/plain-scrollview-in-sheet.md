@@ -16,9 +16,11 @@ doesn't, so the sheet takes every drag.
   `ContextScrollView` (`components/ui/scroll-component.tsx`). It
   renders the container the Sheet provides: gorhom's on native, a
   plain `ScrollView` on web and in a right-anchored Sheet.
-- Size it with `style`. NativeWind never registered gorhom's scroll
-  view, so `className` and `contentContainerClassName` drop on native;
-  put content classes on a `View` inside it.
+- Size it with `style`, and put content classes on a `View` inside it.
+  A `className` draws on gorhom's scroll view only because its package
+  ships source that the app's Babel preset compiles
+  ([why](./nativewind-classname-on-animated-view.md#why)): an upgrade
+  that changes that drops it without a warning.
 - An `auto` Sheet provides no container: its content sizes it.
 - Check a new Sheet body by touch on Android, not with a wheel.
 

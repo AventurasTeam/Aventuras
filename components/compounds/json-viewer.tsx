@@ -49,7 +49,7 @@ type JSONViewerProps = {
       }
   )
 
-// A style, not a class: on web NativeWind doesn't style gorhom's scroll view.
+// A style, as a class on gorhom's scroll view can't be relied on (plain-scrollview-in-sheet.md).
 const FILL: ViewStyle = { flex: 1 }
 
 export function JSONViewer({

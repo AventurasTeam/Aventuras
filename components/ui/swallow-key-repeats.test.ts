@@ -37,10 +37,25 @@ describe('swallowKeyRepeats', () => {
     expect(pressed.mock.calls.flat()).toEqual(['Enter', 'Enter'])
   })
 
-  it('takes a key for up once the window has lost focus, where its release goes unseen', () => {
+  // The window misses a release that comes while it has no focus.
+  it.each<[string, () => void]>([
+    [
+      'before the call',
+      () => {
+        window.dispatchEvent(new Event('blur'))
+        swallowKeyRepeats('Enter')
+      },
+    ],
+    [
+      'after it',
+      () => {
+        swallowKeyRepeats('Enter')
+        window.dispatchEvent(new Event('blur'))
+      },
+    ],
+  ])('takes a key for up once the window has lost focus %s', (_when, act) => {
     key('keydown')
-    window.dispatchEvent(new Event('blur'))
-    swallowKeyRepeats('Enter')
+    act()
     key('keydown')
 
     expect(pressed.mock.calls.flat()).toEqual(['Enter', 'Enter'])

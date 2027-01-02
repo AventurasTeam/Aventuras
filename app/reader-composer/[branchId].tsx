@@ -356,6 +356,11 @@ function ReaderComposerBody({
   useLayoutEffect(() => {
     branchIdRef.current = branchId
   }, [branchId])
+  // Post-commit, as branchIdRef is: a switch whose reader lost focus is abandoned.
+  const isFocusedRef = useRef(isFocused)
+  useLayoutEffect(() => {
+    isFocusedRef.current = isFocused
+  }, [isFocused])
   const aliveRef = useAliveRef()
   // One line per reader instance: a switch that mounts the reader twice shows in the log.
   useEffect(() => {
@@ -1029,6 +1034,7 @@ function ReaderComposerBody({
         const custodyNow = () =>
           readPassFailureCustody({
             stillOnBranch: branchUnchanged(branchId),
+            focused: isFocusedRef.current,
             composer: composerRef.current,
           })
         const restoreSent = () =>
@@ -1328,6 +1334,7 @@ function ReaderComposerBody({
         custodyNow: () =>
           readPassFailureCustody({
             stillOnBranch: branchUnchanged(branchId),
+            focused: isFocusedRef.current,
             composer: composerRef.current,
           }),
         clear: () => clearSystemEntry(branchId, ctx),
@@ -1778,11 +1785,6 @@ function ReaderComposerBody({
   const handleJumpToBottom = useCallback(async () => jumpToBottom(), [jumpToBottom])
   const openChapterPopover = useCallback(() => chapterChipsRef.current?.openPopover(), [])
   const openBranchNavigator = useCallback(() => branchNavigatorRef.current?.open(), [])
-  // Post-commit, as branchIdRef is: a switch whose reader lost focus is abandoned.
-  const isFocusedRef = useRef(isFocused)
-  useLayoutEffect(() => {
-    isFocusedRef.current = isFocused
-  }, [isFocused])
   const replaceStack = useReplaceStoryStack()
   // reader-composer.md → Inline edit session: a switch is a guarded leave, so the hold follows it.
   const handleSwitch = useCallback(

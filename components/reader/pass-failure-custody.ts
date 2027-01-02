@@ -13,12 +13,14 @@ type PassFailureCustodyRead = { stillOnBranch: boolean; draftEmpty: boolean }
 
 export function readPassFailureCustody(args: {
   stillOnBranch: boolean
+  /** The reader has focus: one covered by a screen goes, its draft with it, if that opens a story. */
+  focused: boolean
   composer: { getDraft(): { text: string } } | null
 }): PassFailureCustodyRead {
   return {
     stillOnBranch: args.stillOnBranch,
-    // An unmounted composer can't take the text back, so the entry keeps it.
-    draftEmpty: args.composer != null && isDraftEmpty(args.composer.getDraft()),
+    // A composer unmounted or about to be can't take the text back, so the entry keeps it.
+    draftEmpty: args.focused && args.composer != null && isDraftEmpty(args.composer.getDraft()),
   }
 }
 
