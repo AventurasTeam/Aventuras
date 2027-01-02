@@ -46,7 +46,6 @@ export class CloseLedgerWriter {
     this.ledger.noToolCalls = false
   }
 
-  /** A task is sending the model a step. */
   noteStep(): void {
     this.stepSent = true
   }

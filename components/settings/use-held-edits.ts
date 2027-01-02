@@ -29,7 +29,7 @@ export type HeldEditsRules<T extends object> = {
 }
 
 /**
- * A section's draft that holds only what was edited, so another write of the same values shows
+ * A section's draft that holds only what was edited, so another save of these fields shows
  * through, and a Save of `edits` doesn't write the old ones back. Pass a stable `stored`, and
  * whether the screen's session has a save out. An edit is dropped once it is `same` as what is
  * stored, which judges the draft as typed: by what it would save, a trailing space would vanish

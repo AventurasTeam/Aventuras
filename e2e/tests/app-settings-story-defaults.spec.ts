@@ -56,7 +56,7 @@ async function defaultEmbedder(
 
 /**
  * Behind the store's back, as an embedder card's write it hasn't read. The seed holds neither key,
- * and an absent one would read as kept whatever a Save wrote.
+ * and a Save that dropped them would then go unseen.
  */
 async function writeEmbedderKeys(page: Page): Promise<void> {
   await queryApp(
@@ -108,7 +108,7 @@ test.describe('App Settings · Story Defaults', () => {
     expect(before.loreCreateCap).toBe(3)
     const [action, ...others] = before.palettes.adventure
 
-    // Whole objects from here on: a key a Save added, dropped or moved fails the comparison.
+    // Whole objects from here on: a key a Save added, dropped or changed fails the comparison.
     const afterMemory = { ...before.settings, classifierCadence: 7, piggybackMode: 'on' }
     const afterComposer = { ...afterMemory, composerWrapPov: 'third', suggestionCount: 5 }
     const renamedAdventure = [{ ...action, label: RENAMED }, ...others]

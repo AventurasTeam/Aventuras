@@ -59,14 +59,28 @@ function referencesOf(ops: readonly AppSettingsOp[]): References {
   const providerIds = new Set<string>()
   const profileIds = new Set<string>()
   for (const op of ops) {
-    if (op.kind === 'patch-provider') {
-      providerIds.add(op.providerId)
-    } else if (op.kind === 'patch-profile') {
-      profileIds.add(op.profileId)
-      const modelProviderId = op.patch.set?.modelRef?.providerId
-      if (modelProviderId !== undefined) providerIds.add(modelProviderId)
-    } else if (op.kind === 'set-assignment' && op.profileId !== null) {
-      profileIds.add(op.profileId)
+    switch (op.kind) {
+      case 'patch-provider':
+        providerIds.add(op.providerId)
+        break
+      case 'patch-profile': {
+        profileIds.add(op.profileId)
+        const modelProviderId = op.patch.set?.modelRef?.providerId
+        if (modelProviderId !== undefined) providerIds.add(modelProviderId)
+        break
+      }
+      case 'set-assignment':
+        if (op.profileId !== null) profileIds.add(op.profileId)
+        break
+      case 'patch-default-story-settings':
+      case 'set-default-suggestion-categories':
+      case 'set-lore-create-cap':
+        break
+      // Every kind is named: one added later can't skip the reference guard unseen.
+      default: {
+        const unreachable: never = op
+        return unreachable
+      }
     }
   }
   return { providerIds: [...providerIds], profileIds: [...profileIds] }
