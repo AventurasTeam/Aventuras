@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type Dispatch,
+  type SetStateAction,
+} from 'react'
 
 import { chapterOverlaysStore } from '@/lib/stores'
 
@@ -28,7 +36,14 @@ export function useCardConfirm<T>({
   const latestPress = useRef<symbol | null>(null)
   const claim = chapterOverlaysStore.useOverlays((s) => s.cardConfirm)
 
+  const activeRef = useRef(active)
+  useLayoutEffect(() => {
+    activeRef.current = active
+  }, [active])
+
   const press = useCallback(() => {
+    // A guard's Save can press after focus went: the claim would close the focused screen's overlay.
+    if (!activeRef.current) return null
     const pressed = chapterOverlaysStore.openCardConfirm()
     if (pressed != null) latestPress.current = pressed
     return pressed
@@ -39,11 +54,10 @@ export function useCardConfirm<T>({
   )
 
   // A Stack keeps the Timeline mounted under a pushed screen: a read would toast over that screen,
-  // and the confirm would reopen on return with nothing kept current. On `claim` too: a guard's
-  // Save can press after focus went.
+  // and the confirm would reopen on return with nothing kept current.
   useEffect(() => {
-    if (claim != null && !active && !pending) close()
-  }, [claim, active, pending, close])
+    if (!active && !pending) close()
+  }, [active, pending, close])
   // An unmount renders no `active` false first.
   useEffect(() => () => void close(), [close])
 
