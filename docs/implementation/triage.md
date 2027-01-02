@@ -184,19 +184,6 @@ info`; edit the title before the "newer model" prompt comes up; press
   create a session; the core's own tests still run without them. Left as
   options because 7c.1 ruled out core changes. **Settled by** making both
   the core's one behaviour.
-- **A suggestion category's row doesn't fit a narrow desktop window.** At
-  390 px on web the label field is squeezed to 26 px, and the colour
-  swatches run past the card's right edge, under the delete icon.
-  `SuggestionCategoriesEditor`
-  (`components/compounds/suggestion-categories-editor.tsx`) picks its row
-  by platform (`Platform.OS !== 'web'`), not by width, so a desktop
-  window at phone width, which the app allows down to 360 px, gets the
-  wide row; a phone gets its own. Story Settings · Generation has shown it
-  since it first mounted the editor, and App Settings · Composer mounts it
-  too.
-  Seen in Storybook at Slice 7c.9's planning (2027-01-01). **Settled by**
-  choosing the row by the container's width.
-
 - **Small things beside Slice 7c.9's code.** `suggestionCount` in
   `lib/db/stories/story-config-schema.ts` has no `.int()`, so 2.5 parses.
   `fullChapterHint` in `locales/en/story-settings.json` prints its token

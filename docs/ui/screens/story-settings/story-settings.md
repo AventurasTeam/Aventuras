@@ -479,7 +479,9 @@ reuses the same compound):
 **Mobile expression.** Row collapses into a vertical stack inside
 an [`Accordion`](../../patterns/accordion.md) item; the
 [`ColorPicker`](../../patterns/color-picker.md) becomes a
-[`Sheet`](../../patterns/overlays.md) per its narrow-tier routing.
+[`Sheet`](../../patterns/overlays.md) per its narrow-tier routing. On
+web a list under 640 px, in a narrow window or beside the rail, shows
+the same stack open, with no accordion.
 
 **Add affordance.** `+ Add category` at the bottom of the list
 spawns a row with empty label, palette default color, empty prompt
