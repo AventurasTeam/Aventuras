@@ -26,10 +26,14 @@ export function swallowKeyRepeats(key: string): void {
     event.stopPropagation()
   }
   const onKeyUp = (event: KeyboardEvent) => {
-    if (event.key !== key) return
+    if (event.key === key) stop()
+  }
+  const stop = () => {
     document.removeEventListener('keydown', onKeyDown, true)
     document.removeEventListener('keyup', onKeyUp, true)
+    window.removeEventListener('blur', stop)
   }
   document.addEventListener('keydown', onKeyDown, true)
   document.addEventListener('keyup', onKeyUp, true)
+  window.addEventListener('blur', stop)
 }
