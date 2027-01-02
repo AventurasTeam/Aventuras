@@ -405,12 +405,12 @@ info`; edit the title before the "newer model" prompt comes up; press
   has NativeWind drop `className` on any Reanimated view, on web and
   native. `PhoneList` in
   `components/compounds/suggestion-categories-editor.tsx` puts its box's
-  border and corners on an `Animated.View`, and the slot's emulator shows
-  them (Slice 7c.9, 2027-01-02). Two comments repeat the lesson:
-  `components/diagnostics/pulse-dot.native.tsx` and
-  `components/diagnostics/delta-log/focus-tint.native.tsx`. Not looked
-  into. **Settled by** finding out what draws the border, then correcting
-  the lesson or the list.
+  border and corners on an `Animated.View`; the slot's emulator draws
+  them, and they go once the classes do (Slice 7c.9, 2027-01-02). Two
+  comments repeat the lesson: `components/diagnostics/pulse-dot.native.tsx`
+  and `components/diagnostics/delta-log/focus-tint.native.tsx`. Why it
+  works there wasn't looked into. **Settled by** finding that out and
+  correcting the lesson and both comments.
 
 - **A content edit moves a cut-off turn to "fell back" in the piggyback
   record.** The edit removes `metadata.cutOff`
