@@ -1133,8 +1133,8 @@ describe('saveStorySettingsSession with a definition', () => {
     })
   })
 
-  // Settings that don't parse throw as they always did; the definition is readable on its own, and
-  // the next turn would run on the old one.
+  // Unparseable settings throw, but the definition reads on its own, and the next turn would
+  // otherwise run on the old one.
   it.each([
     ['lands', (db: Seeded['db']) => db],
     ['fails', (db: Seeded['db']) => failingFromSelect(db, 3, 1)],
@@ -1542,9 +1542,8 @@ describe("the embedder's own settings keys", () => {
   })
 })
 
-// A save with columns reads the story's status first, so the store's re-read is the second select
-// and the action's own read of the row the third. One with a definition reads the stored one too,
-// before it writes, so each is one later.
+// Select counts: with columns, the status read is 1st, the store's re-read 2nd, the row read 3rd.
+// A definition save also reads the stored one before writing, so the last two move one later.
 describe('saveStorySettingsSession when the store cannot be re-read', () => {
   type TestDb = Awaited<ReturnType<typeof seed>>['db']
 

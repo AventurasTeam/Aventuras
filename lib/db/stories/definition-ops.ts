@@ -11,9 +11,8 @@ export function assertKnownDefinitionKeys(keys: readonly string[]): void {
 }
 
 /**
- * `setSettingsKeysOps` for `stories.definition`: each key's value is replaced whole, and an empty
- * patch gives no op. Over a null column `json_set` gives null, so no key lands and the column stays
- * null: the caller checks it first.
+ * `setSettingsKeysOps` for `stories.definition`: values replace whole, an empty patch gives no op.
+ * A null column stays null (`json_set` gives null), so the caller checks it first.
  *
  * @throws on an unknown key, which keeps the interpolated path safe, and on an `undefined` value.
  */

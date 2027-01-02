@@ -205,8 +205,7 @@ export const OfTwoWithOneNameThePressedOneIsSet: Story = {
   },
 }
 
-// lessons-learned/rnweb-disabled-under-focus-blurs.md: disabled, the field would lose the focus
-// the closing list hands back to it.
+// lessons-learned/rnweb-disabled-under-focus-blurs.md: disabled, the field would lose focus.
 export const TheFieldDimsAndKeepsFocusWhileItWrites: Story = {
   play: async () => {
     const release = holdWrites()

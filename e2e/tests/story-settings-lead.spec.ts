@@ -19,10 +19,8 @@ import { reader, undoText } from '../locators/reader'
 import { storySettings } from '../locators/story-settings'
 import { toast } from '../locators/toast'
 
-// The lead from Story Settings: a write outside the save that the reader's own undo reaches, and a
-// save that checks the lead and counts the other branches. Both cross the action layer and the
-// database; the field and the confirm themselves are in the panel's stories. What the route alone
-// holds is here too: a refused save's toast, and a hidden tab's list closing.
+// The lead write (outside the save, reader-undoable) and the save's lead check, end to end. The
+// field and confirm are in the panel's stories; route-only: the refusal toast, a hidden tab's list.
 
 const HERO_STORY = 'story_hero'
 const HERO_TITLE = 'The Veilstone Courier'

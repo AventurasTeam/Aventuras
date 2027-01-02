@@ -8,9 +8,7 @@ import { GENRE_PRESETS, TONE_PRESETS, type WizardPreset } from '@/lib/wizard'
 
 import { PresetBrowser } from './preset-browser'
 
-// PresetBrowser is a pure list-and-pick surface — no async, no state beyond
-// open/closed — so fixtures lean on the real GENRE_PRESETS catalog rather
-// than a hand-authored stand-in, exercising the actual 10-row shape.
+// Fixtures are the real preset catalogs, so the plays exercise the actual row shape.
 
 type DemoProps = {
   presets: readonly WizardPreset[]
@@ -96,10 +94,8 @@ export const TwoInstancesAreAddressableByDistinctNames: Story = {
     </View>
   ),
   play: async () => {
-    // Two triggers side by side (Step 3 renders one per field): a
-    // screen-reader user must be able to tell which field a pick will
-    // overwrite, so each needs a distinct accessible name. getByRole throws
-    // on an ambiguous match, so a shared name fails right here.
+    // getByRole throws on an ambiguous match: each trigger needs its own name, or a screen-reader
+    // user can't tell which field a pick overwrites.
     const genreTrigger = screen.getByRole('button', { name: 'Browse genre presets' })
     const toneTrigger = screen.getByRole('button', { name: 'Browse tone presets' })
 
@@ -147,9 +143,8 @@ export const SearchFiltersToMatchesOnNameAndTagline: Story = {
   },
 }
 
-// The row renders a clamped promptBody lead, so a phrase visible in the list has to
-// be findable — searching name and tagline alone empties the list on what the user
-// is looking straight at.
+// The row shows a clamped promptBody lead, so search must match it too, or typing a phrase
+// visible in the list empties it.
 export const SearchFindsAPhraseOnlyInThePromptBody: Story = {
   render: () => <Demo presets={GENRE_PRESETS} ariaLabel="Browse genre presets" onPick={fn()} />,
   play: async () => {
@@ -174,9 +169,8 @@ export const SearchFindsAPhraseOnlyInThePromptBody: Story = {
   },
 }
 
-// The row collapses the body's paragraph breaks to spaces, so a phrase the user
-// reads as one run of words spans a newline in the source. Matching the raw body
-// would empty the list on a phrase they can see.
+// Rows collapse paragraph breaks to spaces: matching the raw body would miss a visible phrase
+// that spans a newline in the source.
 export const SearchFindsAPhraseAcrossAParagraphBreak: Story = {
   render: () => <Demo presets={GENRE_PRESETS} ariaLabel="Browse genre presets" onPick={fn()} />,
   play: async () => {
@@ -223,9 +217,8 @@ export const SearchWithNoMatchesShowsEmptyState: Story = {
   },
 }
 
-// useTier() reads the real browser window width, not a wrapper's — resize
-// the Storybook preview below 640px to see the trigger open a bottom Sheet
-// instead of a Popover (mirrors AiAssist's PhoneSheetNote).
+// useTier() reads the window width, not a wrapper's: shrink the preview below 640px to get the
+// bottom Sheet instead of the Popover.
 export const PhoneSheetNote: Story = {
   render: () => (
     <View style={{ width: 360 }} className="gap-2 rounded-md bg-bg-base p-4">

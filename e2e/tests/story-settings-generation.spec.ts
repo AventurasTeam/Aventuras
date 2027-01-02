@@ -15,9 +15,8 @@ import { home } from '../locators/home'
 import { reader } from '../locators/reader'
 import { storySettings } from '../locators/story-settings'
 
-// Story Settings → Generation, the definition: a save through the real lock and transaction, and
-// the next turn running on it with no reload, which only a running app shows. What each field does
-// in the panel is in generation-panel.stories.tsx, and the write's refusals are unit tested.
+// The definition save through the real lock and transaction, and the next turn running on it with
+// no reload. Field behaviour is in generation-panel.stories.tsx; write refusals are unit tested.
 
 const HERO_STORY = 'story_hero'
 const HERO_TITLE = 'The Veilstone Courier'

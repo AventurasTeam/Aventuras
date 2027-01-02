@@ -196,15 +196,13 @@ function publishUnread(
 // write: no delta row, no CTRL-Z reversal.
 // See docs/data-model.md#diagram (deltas).
 /**
- * Commits the settings keys, the definition keys and the column patch as ONE transaction. Every
- * value is replaced wholesale; a key whose value is `undefined` is left untouched; unknown keys
- * reject rather than being silently dropped. Pass only the changed keys and columns: an unchanged
- * value spread in is still written and can lose a concurrent edit to it. A column or definition
- * patch on a draft story is refused; a settings-only patch goes through. A definition patch is
- * refused before the write when the stored one can't be read, or when it makes the story need a
- * lead and the current branch has none. Corrupt settings are detected on the read-back _after_ it:
- * a save whose own keys make them readable again succeeds, and otherwise the write, columns and
- * definition included, still commits and bumps `updated_at` before the call throws.
+ * Commits settings keys, definition keys and the column patch as ONE transaction. Values replace
+ * wholesale, `undefined` is untouched, unknown keys reject. Pass only what changed: an unchanged
+ * value spread in is still written and can lose a concurrent edit. Refused before the write: a
+ * column or definition patch on a draft; a definition patch when the stored one can't be read, or
+ * when it makes the story need a lead its current branch lacks. Corrupt settings surface on the
+ * read-back _after_ it: unless the save's own keys repair them, it commits, bumps `updated_at` and
+ * throws.
  */
 export async function saveStorySettingsSession(
   storyId: string,
@@ -230,9 +228,8 @@ export async function saveStorySettingsSession(
 
   const branchId = row.currentBranchId
   if (branchId === null) throw new Error('Story has no current branch')
-  // Held until the save settles: an unset reads the stored definition and writes in a transaction of
-  // its own, so it could clear the lead this save counts on. Taken before the save's turn among the
-  // story's saves, and never inside one.
+  // Held until the save settles, or an unset's own transaction could clear the lead it counts on.
+  // Lock order: taken before the story's save turn, never inside it.
   return withBranchLeadLock(branchId, async () => {
     const stored = await readStoredDefinition(storyId, ctx)
     if (stored === null) return { status: 'rejected', reason: 'definition unreadable' }

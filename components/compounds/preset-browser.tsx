@@ -24,9 +24,7 @@ export type PresetBrowserProps = {
   disabledReason?: string
 }
 
-// Bodies are multi-paragraph, and the row renders them with the paragraph breaks
-// collapsed to single spaces — so a phrase the user reads as one line is two lines
-// in the source. Match what is rendered, not what is stored.
+// Match what renders, not what is stored: the row collapses a body's paragraph breaks to spaces.
 function normalize(text: string): string {
   return oneLine(text).toLowerCase()
 }
