@@ -544,6 +544,16 @@ describe('http redaction', () => {
     )
   })
 
+  it('hides the whole of a key that holds a separator and begins with another', () => {
+    registerKeys('short1', 'short1&scope=private-long-key')
+    const plain = 'GET https://a.test/?key=short1&scope=private-long-key refused'
+    expect(redactSecretsInText(plain)).toBe('GET https://a.test/?key=*** refused')
+    const escaped = String.raw`GET https:\/\/a.test\/?key=short1\u0026scope=private-long-key refused`
+    expect(redactEscapedSecretsInText(escaped)).toBe(
+      String.raw`GET https:\/\/a.test\/?key=*** refused`,
+    )
+  })
+
   it('redactSecretsInText composes the URL pass and the substring pass', () => {
     registerKeys(REALISTIC_SECRET)
     // ';' doesn't terminate a query string, so the URL pass swallows the whole tail

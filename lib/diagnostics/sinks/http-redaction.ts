@@ -295,8 +295,10 @@ export function redactKnownSecretSubstrings(
   return result
 }
 
+// Longest first, so before the URL pass: that one splits a URL as it stands, and a shorter key it
+// hides first would leave the tail of a longer one with a separator in it.
 export function redactSecretsInText(text: string): string {
-  return redactKnownSecretSubstrings(redactUrlsInText(text))
+  return redactUrlsInText(redactKnownSecretSubstrings(text))
 }
 
 const ESCAPED_URL_PATTERN = /https?:(?:\\{0,8}\/){2}[^\s)"'>]+/gi
@@ -320,9 +322,8 @@ function redactEscapedUrlsInText(text: string): string {
 
 /** As `redactSecretsInText`, under JSON's escapes too: for a short text, as the search costs more. */
 export function redactEscapedSecretsInText(text: string): string {
-  return redactKnownSecretSubstrings(redactUrlsInText(redactEscapedUrlsInText(text)), {
-    jsonEscapes: true,
-  })
+  const substrings = redactKnownSecretSubstrings(text, { jsonEscapes: true })
+  return redactUrlsInText(redactEscapedUrlsInText(substrings))
 }
 
 // The scheme with any userinfo, then the host and port. A `\` ends the authority as a `/` does.
