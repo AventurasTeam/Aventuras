@@ -111,13 +111,6 @@ info`; edit the title before the "newer model" prompt comes up; press
   (2027-01-01). **Settled by** the core waiting for the sections to publish
   again, as after a good save, on a surface whose save hands over what it
   wrote.
-- **The draft-only comparison of a Models row isn't pinned.**
-  `ROW_RULES.same` (`components/story-settings/models-panel.tsx`) compares
-  an edit's draft and leaves its baseline out. Comparing the whole row
-  leaves both "Follows The Story Again" plays green, since `savesSame`
-  drops the edit instead; only those two were run. Found at 7c.1's reviews
-  (2027-01-01). **Settled by** a case that tells the two apart, or the
-  simpler comparison.
 - **The `save_blocked` log's payload isn't tested for a draft refused
   before the commit.** It logs the section's id
   (`components/settings/save-session-core.tsx`), and with the payload empty
