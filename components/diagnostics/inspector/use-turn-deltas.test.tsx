@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { logRewritten } from '@/lib/actions/delta/post-commit-hook'
 import { createQueryClient } from '@/lib/cache'
+import { flushReads } from '@/lib/cache/__tests__/flush-reads'
 import { db, type Delta } from '@/lib/db'
 import { logger } from '@/lib/diagnostics'
 import type { TurnBoundary } from '@/lib/history'
@@ -15,6 +16,7 @@ import type { TurnsScope } from './group-turns'
 import { useBoundariesRefresh, useTurnBoundaries, type BoundariesRead } from './use-turn-boundaries'
 import { useTurnDeltas, type TurnDeltasRead } from './use-turn-deltas'
 import { __setDeltaLogReads, deltaLogReads, type DeltaLogReads } from '../delta-log/reads'
+import { DELTA_LOG_REFRESH_MS } from '../delta-log/use-delta-log-refresh'
 import { storyDelta } from '../stories/delta-fixtures'
 import { runScope, storyRun, turnScope } from '../stories/turn-fixtures'
 
@@ -131,8 +133,6 @@ function renderOverBoundaries(scope: TurnsScope) {
   return { ...hook, seen }
 }
 
-const settle = (ms = 20) => act(() => new Promise<void>((resolve) => setTimeout(resolve, ms)))
-
 afterEach(() => {
   cleanup()
   vi.restoreAllMocks()
@@ -209,7 +209,7 @@ describe('useTurnDeltas', () => {
     const turnDeltas = swapRead().mockResolvedValue([D2])
     const { result, rerender } = renderDeltas({ scope: turnScope(TURN), read: null })
     act(() => logRewritten('br_main'))
-    await act(() => new Promise<void>((resolve) => setTimeout(resolve, 250)))
+    await flushReads(DELTA_LOG_REFRESH_MS)
     expect(turnDeltas).not.toHaveBeenCalled()
     expect(result.current).toEqual({ status: 'loading', rows: [] })
 
@@ -242,7 +242,7 @@ describe('useTurnDeltas', () => {
     })
     const { result } = renderOverBoundaries(runScope(TURN))
     await waitFor(() => expect(error).toHaveBeenCalledTimes(1))
-    await settle()
+    await flushReads()
     expect(result.current).toEqual({ status: 'loading', rows: [] })
 
     await act(async () => land([D2]))
@@ -260,7 +260,7 @@ describe('useTurnDeltas', () => {
     rerender({ scope: turnScope(TURN, PASS), read: READ })
     expect(result.current).toEqual({ status: 'ready', rows: [D2] })
     await waitFor(() => expect(turnDeltas).toHaveBeenCalledTimes(2))
-    await settle()
+    await flushReads()
     expect(result.current).toEqual({ status: 'ready', rows: [D2] })
 
     await act(async () => land([D3, D2]))
@@ -292,7 +292,7 @@ describe('useTurnDeltas', () => {
 
     act(() => logRewritten('br_main'))
     await waitFor(() => expect(turnDeltas).toHaveBeenCalledTimes(2))
-    await settle()
+    await flushReads()
     expect(result.current.rows).toBe(rows)
 
     act(() => logRewritten('br_main'))
@@ -329,11 +329,11 @@ describe('useTurnDeltas', () => {
     act(() => logRewritten('br_main'))
     await waitFor(() => expect(turnDeltas).toHaveBeenCalledTimes(2))
     act(() => logRewritten('br_main'))
-    await settle(250)
+    await flushReads(DELTA_LOG_REFRESH_MS)
     expect(turnDeltas).toHaveBeenCalledTimes(2)
     await act(async () => failRetry(new Error('busy')))
     await waitFor(() => expect(turnDeltas).toHaveBeenCalledTimes(3))
-    await settle()
+    await flushReads()
     expect(seen.slice(since)).not.toContain('loading')
 
     await act(async () => land([D2]))
@@ -348,7 +348,7 @@ describe('useTurnDeltas', () => {
     const { result, seen } = renderDeltas({ scope: runScope(TURN), read: null })
     await waitFor(() => expect(turnDeltas).toHaveBeenCalledTimes(1))
     act(() => logRewritten('br_main'))
-    await settle(250)
+    await flushReads(DELTA_LOG_REFRESH_MS)
     expect(turnDeltas).toHaveBeenCalledTimes(1)
 
     await act(async () => landOlder([D2]))
@@ -372,7 +372,7 @@ describe('useTurnDeltas', () => {
 
     act(() => logRewritten('br_main'))
     await waitFor(() => expect(turnDeltas).toHaveBeenCalledTimes(3))
-    await settle()
+    await flushReads()
     expect(result.current).toEqual({ status: 'failed', rows: [] })
     expect(seen.slice(since)).not.toContain('ready')
   })
@@ -385,7 +385,7 @@ describe('useTurnDeltas', () => {
 
     act(() => logRewritten('br_main'))
     await waitFor(() => expect(error).toHaveBeenCalledTimes(1))
-    await settle()
+    await flushReads()
     expect(result.current).toEqual({ status: 'ready', rows: [D2] })
   })
 
@@ -400,7 +400,7 @@ describe('useTurnDeltas', () => {
 
     unmount()
     await act(async () => fail(new Error('busy')))
-    await settle()
+    await flushReads()
     expect(error).not.toHaveBeenCalled()
   })
 
@@ -460,7 +460,7 @@ describe('useTurnDeltas', () => {
 
       act(() => logRewritten('br_main'))
       await waitFor(() => expect(turnDeltas).toHaveBeenCalledTimes(3))
-      await settle()
+      await flushReads()
       expect(result.current.rows).toBe(rows)
     })
 
@@ -485,9 +485,8 @@ describe('useTurnDeltas', () => {
       await waitFor(() => expect(idsOf(result.current)).toEqual(['d_11']))
 
       act(() => logRewritten('br_main'))
-      await waitFor(() => expect(turnDeltas).toHaveBeenCalledTimes(2))
-      await settle()
-      expect(idsOf(result.current)).toEqual(['d_14', 'd_11'])
+      await waitFor(() => expect(idsOf(result.current)).toEqual(['d_14', 'd_11']))
+      expect(turnDeltas).toHaveBeenCalledTimes(2)
       const { rows } = result.current
 
       await act(async () => landBoundaries(NEXT_ROWS))
@@ -497,11 +496,11 @@ describe('useTurnDeltas', () => {
         actionIds: ['act_next'],
         userEdits: { from: 9, to: 11 },
       })
-      await settle()
+      await flushReads()
       expect(result.current.rows).toBe(rows)
 
       await act(async () => landDeltas(withNextTurn().filter(({ id }) => /^d_1[14]$/.test(id))))
-      await settle()
+      await flushReads()
       expect(result.current.rows).toBe(rows)
       const shown = seen.filter((state, index) => state !== seen[index - 1])
       expect(shown).toEqual(['loading', 'ready d_11', 'ready d_14 d_11'])
@@ -530,10 +529,10 @@ describe('useTurnDeltas', () => {
       log = withNextTurn().filter(({ id }) => id !== 'd_14')
       act(() => logRewritten('br_main'))
       await waitFor(() => expect(turnDeltas).toHaveBeenCalledTimes(2))
-      await settle()
+      await flushReads()
       await act(async () => landBoundaries(NEXT_ROWS))
       await waitFor(() => expect(turnDeltas).toHaveBeenCalledTimes(3))
-      await settle()
+      await flushReads()
 
       log = [EDIT_11]
       act(() => logRewritten('br_main'))
@@ -544,7 +543,7 @@ describe('useTurnDeltas', () => {
           userEdits: { from: 9, to: null },
         }),
       )
-      await settle()
+      await flushReads()
       const shown = seen.filter((state, index) => state !== seen[index - 1])
       expect(shown).toEqual(['loading', 'ready d_11'])
     })
@@ -567,8 +566,7 @@ describe('useTurnDeltas', () => {
 
       act(() => logRewritten('br_main'))
       await waitFor(() => expect(error).toHaveBeenCalledTimes(1))
-      await settle()
-      expect(idsOf(result.current)).toEqual(['d_14', 'd_11'])
+      await waitFor(() => expect(idsOf(result.current)).toEqual(['d_14', 'd_11']))
     })
 
     it("leaves a run's own rows as they are", async () => {

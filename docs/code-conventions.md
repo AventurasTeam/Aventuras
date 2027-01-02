@@ -330,6 +330,14 @@ fail a test in which it caught a fault, and let the fault through after
 ten, so an endless update loop ends. A test that throws on purpose calls
 `allowSubscriberFaults()`.
 
+**Wait on a state or on timer order, never on a time.** A test that
+expects a change waits for it with `waitFor`. One that checks that a
+read changed nothing calls `flushReads()`
+([`lib/cache/__tests__/flush-reads.ts`](../lib/cache/__tests__/flush-reads.ts))
+first, which runs past every read asked for so far, whatever the
+machine's load. A pause of some milliseconds can end before the read
+does, and the check then passes without having looked.
+
 **Give `beforeEach` a block body.** Vitest treats a **callable**
 return value from `beforeEach` as a teardown callback and invokes it
 after each test. A concise arrow hides one: `mockReset` / `mockClear`

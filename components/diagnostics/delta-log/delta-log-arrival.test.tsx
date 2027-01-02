@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { stubNavigation } from '@/hooks/stub-navigation'
 import { createQueryClient } from '@/lib/cache'
+import { flushReads } from '@/lib/cache/__tests__/flush-reads'
 import type { Delta } from '@/lib/db'
 import { logger } from '@/lib/diagnostics'
 import {
@@ -245,8 +246,6 @@ async function refreshed(tabs = 1): Promise<void> {
     await Promise.all(reads.page.mock.results.slice(before).map(({ value }) => value))
   })
 }
-/** Past the passive effects of the last commit, so a "no read" check can fail. */
-const idle = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 20)))
 const expectRows = (count: number) => waitFor(() => expect(rows()).toHaveLength(count))
 
 describe('an arrival at a row deep in its action', () => {
@@ -293,7 +292,7 @@ describe('an arrival at a row deep in its action', () => {
     renderTab()
     expect(await screen.findByText('Loading the delta log…')).toBeDefined()
     expect(screen.getByTestId('toolbar')).toBeDefined()
-    await idle()
+    await flushReads()
     expect(reads.page).not.toHaveBeenCalled()
     read.resolve(LOG[5150] ?? null)
     await expectRows(300)
@@ -304,7 +303,7 @@ describe('an arrival at a row deep in its action', () => {
     await arrive(DEEP)
     renderTab()
     await waitFor(() => expect(screen.getByTestId('empty').textContent).toBe('focus-hidden'))
-    await idle()
+    await flushReads()
     expect(held()).toBeNull()
     expect(slot()).toMatchObject({
       actionId: 'act_close',
@@ -355,7 +354,7 @@ describe('an arrival with nothing to land on', () => {
     await arrive(DEEP)
     const { container } = renderTab()
     await waitFor(() => expect(held()).toBeNull())
-    await idle()
+    await flushReads()
     expect(slot()).toEqual({ ...DELTA_LOG_SLOT_DEFAULTS, actionId: 'act_close' })
     expect(container.innerHTML).toBe('')
     for (const read of Object.values(reads)) expect(read).not.toHaveBeenCalled()
@@ -366,7 +365,7 @@ describe('an arrival with nothing to land on', () => {
     const { navigation } = renderTab({ focused: false })
     // The covered body goes on under its own filters.
     await expectRows(50)
-    await idle()
+    await flushReads()
     expect(reads.row).not.toHaveBeenCalled()
     expect(held()).toEqual(DEEP)
     expect(slot()).toEqual(DELTA_LOG_SLOT_DEFAULTS)

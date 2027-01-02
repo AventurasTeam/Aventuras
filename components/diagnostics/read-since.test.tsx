@@ -5,6 +5,7 @@ import type { ReactNode } from 'react'
 import { afterEach, describe, expect, it } from 'vitest'
 
 import { createQueryClient } from '@/lib/cache'
+import { flushReads } from '@/lib/cache/__tests__/flush-reads'
 
 import { readSince, stamp, stamped } from './read-since'
 
@@ -18,19 +19,16 @@ function heldReads() {
     const { promise, resolve, reject } = Promise.withResolvers<number>()
     land.push(async (value) => {
       resolve(value)
-      await flush()
+      await flushReads()
     })
     fail.push(async () => {
       reject(new Error('busy'))
-      await flush()
+      await flushReads()
     })
     return promise
   }
   return { land, fail, read }
 }
-
-/** Past TanStack's own timers of 0, so a "no read" check can fail. */
-const flush = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 20)))
 
 async function openQuery() {
   const client = createQueryClient()
@@ -47,7 +45,7 @@ async function openQuery() {
   await waitFor(() => expect(land).toHaveLength(1))
   const write = async (since = stamp()) => {
     act(() => void readSince(client, KEY, since))
-    await flush()
+    await flushReads()
   }
   return { client, land, fail, result, unmount, write }
 }
@@ -84,7 +82,7 @@ describe('readSince', () => {
     await waitFor(() => expect(result.current).toBe(1))
     expect(land).toHaveLength(2)
     await land[1](2)
-    await flush()
+    await flushReads()
     await waitFor(() => expect(result.current).toBe(2))
     expect(land).toHaveLength(2)
   })
@@ -112,7 +110,7 @@ describe('readSince', () => {
     await write(since)
     await write(since)
     await land[1](2)
-    await flush()
+    await flushReads()
     expect(land).toHaveLength(2)
   })
 
@@ -125,7 +123,7 @@ describe('readSince', () => {
     await waitFor(() => expect(result.current).toBe(1))
     expect(land).toHaveLength(3)
     await fail[2]()
-    await flush()
+    await flushReads()
     expect(land).toHaveLength(3)
   })
 

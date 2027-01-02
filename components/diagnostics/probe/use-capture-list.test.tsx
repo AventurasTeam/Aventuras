@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { stubNavigation } from '@/hooks/stub-navigation'
 import { createQueryClient } from '@/lib/cache'
+import { flushReads } from '@/lib/cache/__tests__/flush-reads'
 import { __resetDiagnosticsGate, configureDiagnosticsGate, logger } from '@/lib/diagnostics'
 import { __resetCaptureChanges, capturesChanged, type CaptureColumns } from '@/lib/probe'
 import { diagnosticsHubStore } from '@/lib/stores'
@@ -49,7 +50,6 @@ function swapReads(...rows: CaptureColumns[]) {
 
 const quietErrors = () => vi.spyOn(logger, 'error').mockImplementation(() => {})
 const signal = () => act(() => capturesChanged())
-const settle = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 30)))
 
 function underRoute() {
   const client = createQueryClient()
@@ -98,7 +98,7 @@ describe('useCaptureList', () => {
 
     signal()
     act(() => result.current.retry())
-    await settle()
+    await flushReads()
 
     expect(result.current).toMatchObject({ rows: null, failed: false })
     expect(calls.list).toBe(0)
@@ -131,16 +131,15 @@ describe('useCaptureList', () => {
 
     vi.setSystemTime(1_005_000)
     signal()
-    await waitFor(() => expect(calls.list).toBe(2))
-    await settle()
-    expect(result.current.landedAt).toBe(1_005_000)
+    await waitFor(() => expect(result.current.landedAt).toBe(1_005_000))
+    expect(calls.list).toBe(2)
     expect(result.current.rows).toBe(rows)
 
     vi.setSystemTime(1_010_000)
     setFailing('list', true)
     signal()
     await waitFor(() => expect(error).toHaveBeenCalledTimes(1))
-    await settle()
+    await flushReads()
     expect(result.current.landedAt).toBe(1_005_000)
   })
 
@@ -157,7 +156,7 @@ describe('useCaptureList', () => {
     signal()
     const both = ['pc_default', 'pc_deep']
     await waitFor(() => expect(result.current.map(idsOf)).toEqual([both, both]))
-    await settle()
+    await flushReads()
     expect(calls.list).toBe(2)
   })
 
@@ -174,7 +173,7 @@ describe('useCaptureList', () => {
 
     signal()
     await waitFor(() => expect(calls.list).toBe(2))
-    await settle()
+    await flushReads()
     expect(error).toHaveBeenCalledTimes(1)
 
     addRow(damaged('pc_refused', 'tokens_used'))
@@ -224,7 +223,7 @@ describe('useCaptureList', () => {
     // The signal reaches only the branch being read.
     addRow(CAPTURE_ROWS.default)
     signal()
-    await settle()
+    await flushReads()
     rerender({ branchId: 'br_main' })
 
     await waitFor(() => expect(idsOf(result.current)).toEqual(['pc_default', 'pc_deep']))
@@ -238,7 +237,7 @@ describe('useCaptureList', () => {
 
     addRow(CAPTURE_ROWS.default)
     signal()
-    await settle()
+    await flushReads()
     expect(calls.list).toBe(1)
 
     act(() => {
@@ -267,7 +266,7 @@ describe('useCaptureList', () => {
 
     act(() => result.current.retry())
     await waitFor(() => expect(list).toHaveBeenCalledTimes(2))
-    await settle()
+    await flushReads()
     expect(result.current).toMatchObject({ rows: null, failed: true })
 
     await act(async () => landing.resolve([CAPTURE_ROWS.default]))
@@ -285,7 +284,7 @@ describe('useCaptureList', () => {
     setFailing('list', true)
     signal()
     await waitFor(() => expect(error).toHaveBeenCalledTimes(1))
-    await settle()
+    await flushReads()
 
     expect(idsOf(result.current)).toEqual(['pc_default'])
     expect(result.current.failed).toBe(false)
@@ -313,7 +312,7 @@ describe('useCaptureList', () => {
     const before = seen.length
     act(() => result.current.retry())
     await waitFor(() => expect(list).toHaveBeenCalledTimes(3))
-    await settle()
+    await flushReads()
     expect(seen.slice(before).map((read) => read.failed)).not.toContain(false)
     expect(result.current.failed).toBe(true)
 
@@ -339,7 +338,7 @@ describe('useCaptureList', () => {
     await waitFor(() => expect(list).toHaveBeenCalledTimes(3))
     signal()
     await waitFor(() => expect(list).toHaveBeenCalledTimes(4))
-    await settle()
+    await flushReads()
     expect(result.current.failed).toBe(true)
   })
 
@@ -357,7 +356,7 @@ describe('useCaptureList', () => {
     signal()
     await waitFor(() => expect(idsOf(result.current)).toEqual(['pc_default']))
     await act(async () => older.reject(new Error('busy')))
-    await settle()
+    await flushReads()
 
     expect(error).not.toHaveBeenCalled()
     expect(idsOf(result.current)).toEqual(['pc_default'])
@@ -377,7 +376,7 @@ describe('useCaptureList', () => {
     await act(async () => fork.resolve([ON_FORK]))
     await waitFor(() => expect(idsOf(result.current)).toEqual(['pc_fork']))
     await act(async () => main.resolve([CAPTURE_ROWS.default]))
-    await settle()
+    await flushReads()
 
     expect(idsOf(result.current)).toEqual(['pc_fork'])
     expect(seen.flatMap((read) => idsOf(read) ?? [])).not.toContain('pc_default')
@@ -394,7 +393,7 @@ describe('useCaptureList', () => {
 
     rerender({ branchId: 'br_fork' })
     expect(result.current.rows).toBeNull()
-    await settle()
+    await flushReads()
     expect(result.current.rows).toBeNull()
 
     await act(async () => fork.resolve([ON_FORK]))

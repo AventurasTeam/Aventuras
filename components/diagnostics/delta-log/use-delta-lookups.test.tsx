@@ -3,6 +3,7 @@ import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { STORY_DEFINITION } from '@/lib/actions/turns/__tests__/fixtures'
+import { flushReads } from '@/lib/cache/__tests__/flush-reads'
 import { resolveCalendar } from '@/lib/calendar'
 import { logger } from '@/lib/diagnostics'
 import type { DeltaLookups, DeltaRefIds } from '@/lib/history'
@@ -71,12 +72,10 @@ const renderLookups = (refs: Refs) =>
 const namesOn = (held: ReadonlyMap<string, DeltaLookups>, branchId: string) =>
   Object.fromEntries(held.get(branchId)?.targetNames ?? [])
 
-const pause = (ms: number) => act(() => new Promise<void>((resolve) => setTimeout(resolve, ms)))
-
 /** The hub regaining focus, one of the refresh's triggers, and the wait that follows a burst. */
 async function refresh(): Promise<void> {
   act(() => diagnosticsHubStore.bumpFocusTick())
-  await pause(DELTA_LOG_REFRESH_MS * 2)
+  await flushReads(DELTA_LOG_REFRESH_MS)
 }
 
 afterEach(() => {
@@ -126,7 +125,7 @@ describe('useDeltaLookups', () => {
 
     // Every id answered: a fresh map of the same ids asks for nothing.
     rerender({ refs: new Map([['br_main', refsOf(['ent_aria'])]]) })
-    await pause(20)
+    await flushReads()
     expect(lookups).toHaveBeenCalledTimes(2)
   })
 
@@ -186,7 +185,9 @@ describe('useDeltaLookups', () => {
     era = 'New Reckoning'
     await refresh()
 
-    expect(namesOn(result.current, 'br_main')).toEqual({ 'entities:ent_kael': 'ent_kael' })
+    await waitFor(() =>
+      expect(namesOn(result.current, 'br_main')).toEqual({ 'entities:ent_kael': 'ent_kael' }),
+    )
     expect(result.current.get('br_main')?.clock?.flips).toEqual([
       { at_worldtime: 0, era_name: 'New Reckoning' },
     ])
@@ -296,15 +297,17 @@ describe('useDeltaLookups', () => {
     await waitFor(() => expect(error).toHaveBeenCalledTimes(1))
 
     rerender({ refs: new Map([['br_main', refsOf(['ent_kael', 'ent_aria'])]]) })
-    await pause(20)
+    await flushReads()
     expect(lookups).toHaveBeenCalledTimes(1)
     expect(result.current.size).toBe(0)
 
     await refresh()
-    expect(namesOn(result.current, 'br_main')).toEqual({
-      'entities:ent_kael': 'Kael',
-      'entities:ent_aria': 'Kael',
-    })
+    await waitFor(() =>
+      expect(namesOn(result.current, 'br_main')).toEqual({
+        'entities:ent_kael': 'Kael',
+        'entities:ent_aria': 'Kael',
+      }),
+    )
     expect(error.mock.calls).toEqual([
       ['app.delta_lookups_failed', { branchId: 'br_main', error: 'database is locked' }],
     ])
@@ -315,7 +318,7 @@ describe('useDeltaLookups', () => {
     __setDeltaLogReads({ lookups })
     const { result } = renderLookups(new Map([['br_main', refsOf(['ent_kael', 'ent_aria'])]]))
     await waitFor(() => expect(result.current.size).toBe(1))
-    await pause(20)
+    await flushReads()
     expect(lookups).toHaveBeenCalledTimes(1)
     expect(namesOn(result.current, 'br_main')).toEqual({ 'entities:ent_kael': 'Kael' })
   })

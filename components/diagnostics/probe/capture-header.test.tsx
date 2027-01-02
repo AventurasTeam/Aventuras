@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { Tier } from '@/hooks/use-tier'
 import { createQueryClient } from '@/lib/cache'
+import { flushReads } from '@/lib/cache/__tests__/flush-reads'
 import { db, type ProbeCapturePayload } from '@/lib/db'
 import { logger } from '@/lib/diagnostics'
 import {
@@ -256,8 +257,6 @@ async function pickStory(): Promise<void> {
   await diagnosticsHubStore.pickStory('story_tower', HUB_STORY_DB)
 }
 
-const settle = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 20)))
-
 /** The header's `Delete`, confirmed, its action held until `commit`. */
 function deleteHeld(): { commit: () => Promise<void> } {
   let commit: () => void = () => {}
@@ -426,11 +425,11 @@ describe('CaptureHeader', () => {
       </>
     )
     const { rerender } = renderInHub(tab(false))
-    await settle()
+    await flushReads()
     expect(turnBoundaries.mock.calls).toEqual([['br_main']])
 
     rerender(tab(true))
-    await settle()
+    await flushReads()
     expect(screen.getByText('main')).toBeTruthy()
     expect(turnBoundaries).toHaveBeenCalledTimes(1)
   })
@@ -448,8 +447,7 @@ describe('CaptureHeader', () => {
     ])
     renderHeader()
     expect(entryLink).not.toHaveBeenCalled()
-    await settle()
-    expect(entryLink).toHaveBeenLastCalledWith('br_main', 'entry_46')
+    await waitFor(() => expect(entryLink).toHaveBeenLastCalledWith('br_main', 'entry_46'))
   })
 
   it("opens the capture's run in the inspector", () => {

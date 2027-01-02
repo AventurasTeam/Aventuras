@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } fr
 
 import { stubNavigation } from '@/hooks/stub-navigation'
 import { createQueryClient } from '@/lib/cache'
+import { flushReads } from '@/lib/cache/__tests__/flush-reads'
 import { CAPTURE_VERSION } from '@/lib/db'
 import { logger } from '@/lib/diagnostics'
 import {
@@ -66,7 +67,6 @@ const openId = () => {
   const { open } = diagnosticsHubStore.getHub().slots.probe
   return open?.kind === 'capture' ? open.captureId : null
 }
-const settle = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 20)))
 
 /** Serves the row with no task between, as native's read does; `then` runs in the next task. */
 function serveAtOnce(then: () => void): void {
@@ -156,7 +156,7 @@ describe('the capture it reads', () => {
   it('unpacks nothing for a body that goes before its unpack', async () => {
     serveAtOnce(() => view.unmount())
     const view = renderOpened()
-    await settle()
+    await flushReads()
     expect(capture).toHaveBeenCalledTimes(1)
     expect(onDecode).not.toHaveBeenCalled()
     expect(error).not.toHaveBeenCalled()
@@ -212,7 +212,7 @@ describe('the capture it reads', () => {
     expect(result.current).toMatchObject({ columns: { id: 'pc_1' } })
     rerender(PC_1)
     rerender(PC_1)
-    await settle()
+    await flushReads()
     expect(error.mock.calls).toStrictEqual([
       ['app.probe_capture_damaged', { branchId: 'br_main', captureId: 'pc_1', ...logged }],
     ])
@@ -232,7 +232,7 @@ describe('the capture it reads', () => {
     capture.mockResolvedValue(null)
     const { seen } = renderOpened()
     await waitFor(() => expect(openId()).toBeNull())
-    await settle()
+    await flushReads()
     expect([...seen]).toEqual(['loading'])
     expect(error).not.toHaveBeenCalled()
   })
@@ -264,7 +264,7 @@ describe('the capture it reads', () => {
     if (read.status !== 'failed') throw new Error('the read has not failed')
     act(() => read.retry())
     await waitFor(() => expect(capture).toHaveBeenCalledTimes(2))
-    await settle()
+    await flushReads()
     expect(result.current.status).toBe('failed')
     await act(async () => land(row()))
     await expectStatus('ready')
@@ -293,10 +293,10 @@ describe('the capture it reads', () => {
     let leave: () => void = () => {}
     arrange(new Promise<void>((resolve) => (leave = resolve)))
     const { unmount } = renderOpened()
-    await settle()
+    await flushReads()
     unmount()
     await act(async () => leave())
-    await settle()
+    await flushReads()
     expect(error).not.toHaveBeenCalled()
   })
 
@@ -306,8 +306,7 @@ describe('the capture it reads', () => {
     const { unmount, expectStatus } = renderOpened({ client })
     await expectStatus('ready')
     unmount()
-    await settle()
-    expect(client.getQueryCache().getAll()).toHaveLength(0)
+    await waitFor(() => expect(client.getQueryCache().getAll()).toHaveLength(0))
   })
 
   // A hub pushed over another opens the same capture in its own body.
@@ -318,14 +317,14 @@ describe('the capture it reads', () => {
     const payload = payloadOf(first)
 
     const second = renderOpened({ client })
-    await settle()
+    await flushReads()
     expect(capture).toHaveBeenCalledTimes(1)
     expect(payloadOf(second)).toBe(payload)
     expect(payloadOf(first)).toBe(payload)
 
     first.unmount()
     second.unmount()
-    await settle()
+    await flushReads()
     const next = renderOpened({ client })
     await next.expectStatus('ready')
     expect(capture).toHaveBeenCalledTimes(2)
@@ -337,14 +336,14 @@ describe('what closes it (R16)', () => {
   it('stays through a capture change with its row gone, and asks nothing', async () => {
     const { expectStatus } = renderOpened()
     await expectStatus('ready')
-    await settle()
+    await flushReads()
     exists.mockResolvedValue(false)
     capture.mockResolvedValue(null)
     const checks = exists.mock.calls.length
     const reads = capture.mock.calls.length
 
     act(() => capturesChanged())
-    await settle()
+    await flushReads()
 
     expect(exists).toHaveBeenCalledTimes(checks)
     expect(capture).toHaveBeenCalledTimes(reads)
@@ -373,7 +372,7 @@ describe('what closes it (R16)', () => {
   it('closes as the hub regains the focus with the row gone', async () => {
     const { expectStatus } = renderOpened()
     await expectStatus('ready')
-    await settle()
+    await flushReads()
     exists.mockResolvedValue(false)
 
     act(() => diagnosticsHubStore.bumpFocusTick())
@@ -386,7 +385,7 @@ describe('what closes it (R16)', () => {
   ])('holds the answer of %s while the hub is covered', async (_what, arrange) => {
     arrange()
     const { focus } = renderOpened({ focused: false })
-    await settle()
+    await flushReads()
     expect(openId()).toBe('pc_1')
     focus()
     expect(openId()).toBeNull()
@@ -395,13 +394,13 @@ describe('what closes it (R16)', () => {
   it('keeps a "gone" held while covered to its own capture', async () => {
     exists.mockResolvedValueOnce(false)
     const { rerender, focus } = renderOpened({ focused: false })
-    await settle()
+    await flushReads()
     // The hub on top opened another in the slot they share.
     openInSlot(PC_2)
     rerender(PC_2)
-    await settle()
+    await flushReads()
     focus()
-    await settle()
+    await flushReads()
     expect(openId()).toBe('pc_2')
   })
 
@@ -412,7 +411,7 @@ describe('what closes it (R16)', () => {
     // The slot has moved on; this body hasn't rendered again.
     openInSlot(PC_2)
     await act(async () => answer(false))
-    await settle()
+    await flushReads()
     expect(openId()).toBe('pc_2')
   })
 
@@ -424,7 +423,7 @@ describe('what closes it (R16)', () => {
     rerender(PC_2)
     await act(async () => answer(false))
     await expectStatus('ready')
-    await settle()
+    await flushReads()
     expect(openId()).toBe('pc_2')
     expect(exists).toHaveBeenLastCalledWith('br_main', 'pc_2')
   })

@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } fr
 
 import { stubNavigation } from '@/hooks/stub-navigation'
 import { createQueryClient } from '@/lib/cache'
+import { flushReads } from '@/lib/cache/__tests__/flush-reads'
 import { logger } from '@/lib/diagnostics'
 import { generationStore, type RunState } from '@/lib/stores'
 
@@ -38,26 +39,19 @@ function heldRead(branchId: string): Promise<string> {
   return promise
 }
 
-// By timer order, never elapsed time: a read settles in microtasks, then TanStack notifies on a
-// zero timer. Two hops are past both, so a "no read" check can fail; the third is slack.
-const flush = () =>
-  act(async () => {
-    for (let hop = 0; hop < 3; hop++) await new Promise((resolve) => setTimeout(resolve, 0))
-  })
-
 async function doing(change: () => void): Promise<void> {
   act(change)
-  await flush()
+  await flushReads()
 }
 
 async function land(at: number, value: string): Promise<void> {
   reads[at].resolve(value)
-  await flush()
+  await flushReads()
 }
 
 async function fail(at: number, message = 'bridge down'): Promise<void> {
   reads[at].reject(new Error(message))
-  await flush()
+  await flushReads()
 }
 
 const RUN: RunState = {
@@ -145,7 +139,7 @@ afterEach(() => {
 describe('useBranchRead', () => {
   it('has no data until its first read lands', async () => {
     const mounted = mountRead()
-    await flush()
+    await flushReads()
     expect(reads.map((read) => read.branchId)).toEqual(['br_1'])
     expect(mounted.latest()).toEqual({ data: null, failed: false, current: false })
 
@@ -196,7 +190,7 @@ describe('useBranchRead', () => {
         ),
       },
     )
-    await flush()
+    await flushReads()
     expect(read.mock.calls).toEqual([['classifier-panel'], ['piggyback-record']])
     await waitFor(() =>
       expect(result.current.map((shown) => shown.data)).toEqual([
@@ -318,7 +312,7 @@ describe('a read that fails', () => {
         <QueryClientProvider client={client}>{children}</QueryClientProvider>
       ),
     })
-    await flush()
+    await flushReads()
     expect(reads).toHaveLength(1)
     await fail(0)
     await waitFor(() => expect(result.current.map((read) => read.failed)).toEqual([true, true]))

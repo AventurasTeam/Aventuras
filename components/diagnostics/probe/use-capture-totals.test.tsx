@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { stubNavigation } from '@/hooks/stub-navigation'
 import { createQueryClient } from '@/lib/cache'
+import { flushReads } from '@/lib/cache/__tests__/flush-reads'
 import { logger } from '@/lib/diagnostics'
 import {
   __resetCaptureChanges,
@@ -57,7 +58,6 @@ function swapReads(...rows: CaptureColumns[]) {
 
 const quietErrors = () => vi.spyOn(logger, 'error').mockImplementation(() => {})
 const signal = () => act(() => capturesChanged())
-const settle = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 30)))
 
 function underRoute() {
   const client = createQueryClient()
@@ -110,7 +110,7 @@ describe('useCaptureTotals', () => {
 
     signal()
     act(() => result.current.retry())
-    await settle()
+    await flushReads()
 
     expect(result.current).toMatchObject({ totals: null, failed: false })
     expect(calls.totals).toBe(0)
@@ -144,7 +144,7 @@ describe('useCaptureTotals', () => {
     addRow(ON_FORK)
     signal()
     await waitFor(() => expect(result.current.map(countOf)).toEqual([2, 2]))
-    await settle()
+    await flushReads()
     expect(calls.totals).toBe(2)
   })
 
@@ -176,7 +176,7 @@ describe('useCaptureTotals', () => {
     // The signal reaches only the story being read.
     towerCount = 2
     signal()
-    await settle()
+    await flushReads()
     rerender({ storyId: 'story_tower', resting: true })
 
     await waitFor(() => expect(countOf(result.current)).toBe(2))
@@ -190,7 +190,7 @@ describe('useCaptureTotals', () => {
 
     addRow(ON_FORK)
     signal()
-    await settle()
+    await flushReads()
     expect(calls.totals).toBe(1)
 
     act(() => {
@@ -222,7 +222,7 @@ describe('useCaptureTotals', () => {
 
     signal()
     act(() => result.current.retry())
-    await settle()
+    await flushReads()
     expect(result.current).toMatchObject({ totals: null, failed: false })
     expect(calls.totals).toBe(0)
 
@@ -247,7 +247,7 @@ describe('useCaptureTotals', () => {
     act(() => navigation.emit('blur'))
 
     signal()
-    await settle()
+    await flushReads()
 
     expect(calls.totals).toBe(1)
   })
@@ -270,7 +270,7 @@ describe('useCaptureTotals', () => {
 
     act(() => result.current.retry())
     await waitFor(() => expect(totals).toHaveBeenCalledTimes(2))
-    await settle()
+    await flushReads()
     expect(result.current).toMatchObject({ totals: null, failed: true })
 
     await act(async () => landing.resolve(totalsOf(7)))
@@ -298,7 +298,7 @@ describe('useCaptureTotals', () => {
 
     act(() => result.current.retry())
     await waitFor(() => expect(totals).toHaveBeenCalledTimes(3))
-    await settle()
+    await flushReads()
     expect(countOf(result.current)).toBe(1)
     expect(result.current.failed).toBe(true)
 
@@ -321,7 +321,7 @@ describe('useCaptureTotals', () => {
     signal()
     await waitFor(() => expect(countOf(result.current)).toBe(8))
     await act(async () => older.reject(new Error('busy')))
-    await settle()
+    await flushReads()
 
     expect(error).not.toHaveBeenCalled()
     expect(countOf(result.current)).toBe(8)
@@ -341,7 +341,7 @@ describe('useCaptureTotals', () => {
     await act(async () => harbor.resolve(totalsOf(3)))
     await waitFor(() => expect(countOf(result.current)).toBe(3))
     await act(async () => tower.resolve(totalsOf(47)))
-    await settle()
+    await flushReads()
 
     expect(countOf(result.current)).toBe(3)
     expect(seen.map(countOf)).not.toContain(47)
@@ -358,7 +358,7 @@ describe('useCaptureTotals', () => {
 
     rerender({ storyId: 'story_harbor', resting: true })
     expect(result.current.totals).toBeNull()
-    await settle()
+    await flushReads()
     expect(result.current.totals).toBeNull()
 
     await act(async () => harbor.resolve(totalsOf(3)))

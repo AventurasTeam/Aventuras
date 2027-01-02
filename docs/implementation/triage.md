@@ -261,23 +261,6 @@ info`; edit the title before the "newer model" prompt comes up; press
   [`app-settings.html`](../ui/screens/app-settings/app-settings.html)
   are redrawn, to copy from. **Settled by** redrawing them.
 
-- **Fourteen hook and component tests wait a fixed 20 or 30 ms for a
-  read.** `settle`, `flush` or `idle` is such a timer in
-  `components/history/` (`history-tab`, `use-diff-outcomes`),
-  `components/story-settings/probe-section`, and
-  `components/diagnostics/` (`read-since`; `use-turn-deltas` under
-  `inspector/`; `delta-log-arrival` and
-  `use-delta-log-count` under `delta-log/`; `capture-header`,
-  `probe-badge`, `use-capture-list`, `use-capture-totals`,
-  `use-missing-capture`, `use-opened-capture` and `use-probe-arrival`
-  under `probe/`). A
-  stalled run can pass it before TanStack sets its zero timer: an
-  expected change then fails, and a "nothing changed" check can't fail.
-  The same wait failed one of the classifier panel's hook tests under
-  load. Found at Slice 7c.3 (2027-01-01). **Settled by** waiting on the
-  state where a change is expected, and on timer order where none is, as
-  `components/story-settings/use-branch-read.test.tsx` does.
-
 - **Four small pieces are written by hand in several places.** A guarded
   JSON read (`CASE WHEN json_valid(…) THEN json_extract(…) END`) in
   `lib/piggyback/record.ts`, `lib/db/story-entries/lead-stamps.ts` and

@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { stubNavigation } from '@/hooks/stub-navigation'
 import { createQueryClient } from '@/lib/cache'
+import { flushReads } from '@/lib/cache/__tests__/flush-reads'
 import { STORY_SETTINGS_DEFAULTS, type StorySettings } from '@/lib/db'
 import { logger } from '@/lib/diagnostics'
 import type { ClassifierPanelRead } from '@/lib/pipeline'
@@ -45,16 +46,9 @@ const idleState = (readThrough: number, waiting = 0): ClassifierPanelState => ({
   waiting,
 })
 
-// By timer order, never elapsed time: a read settles in microtasks, then TanStack notifies on a
-// zero timer. Two hops are past both, so a "no read" check can fail; the third is slack.
-const flush = () =>
-  act(async () => {
-    for (let hop = 0; hop < 3; hop++) await new Promise((resolve) => setTimeout(resolve, 0))
-  })
-
 async function doing(change: () => void): Promise<void> {
   act(change)
-  await flush()
+  await flushReads()
 }
 
 function run(kind: string, branchId: string): RunState {
@@ -113,7 +107,7 @@ const shows = (panel: Mounted, state: ClassifierPanelState) =>
 async function mountRead() {
   reads.panel.mockResolvedValueOnce(idleRead(47, 3))
   const panel = mountPanel()
-  await flush()
+  await flushReads()
   await shows(panel, idleState(47, 3))
   return panel
 }
@@ -199,7 +193,7 @@ describe('useClassifierPanel', () => {
     const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {})
     reads.panel.mockRejectedValueOnce(new Error('bridge down'))
     const panel = mountPanel()
-    await flush()
+    await flushReads()
 
     await shows(panel, { kind: 'unreadable' })
     expect(warn.mock.calls).toEqual([
@@ -233,17 +227,17 @@ describe('useClassifierPanel', () => {
     expect(panel.latest()).toEqual({ kind: 'loading' })
 
     old.resolve(idleRead(49))
-    await flush()
+    await flushReads()
     expect(panel.latest()).toEqual({ kind: 'loading' })
     theirs.resolve(idleRead(12, 1))
-    await flush()
+    await flushReads()
     await shows(panel, idleState(12, 1))
     expect(panel.shown).not.toContainEqual(idleState(49))
   })
 
   it('reads nothing while its tab is hidden', async () => {
     const panel = mountPanel({ active: false })
-    await flush()
+    await flushReads()
     expect(reads.panel).not.toHaveBeenCalled()
     expect(panel.latest()).toEqual({ kind: 'loading' })
   })
@@ -281,12 +275,12 @@ type HeldRead = ReturnType<typeof holdRead>
 
 async function land(held: HeldRead, read: ClassifierPanelRead): Promise<void> {
   held.resolve(read)
-  await flush()
+  await flushReads()
 }
 
 async function fail(held: HeldRead): Promise<void> {
   held.reject(new Error('bridge down'))
-  await flush()
+  await flushReads()
 }
 
 const abort = (branchId: string) =>
@@ -296,7 +290,7 @@ const abort = (branchId: string) =>
 async function mountFailed() {
   reads.panel.mockResolvedValueOnce(failedRead)
   const panel = mountPanel()
-  await flush()
+  await flushReads()
   await shows(panel, FAILED)
   return panel
 }
@@ -353,7 +347,7 @@ describe('useClassifierPanel after a pass', () => {
     await start(PASS, 'br_1')
     const first = holdRead()
     const panel = mountPanel()
-    await flush()
+    await flushReads()
     const next = holdRead()
     await finish('br_1')
     await land(first, failedRead)
@@ -402,7 +396,7 @@ describe('useClassifierPanel after a pass', () => {
     vi.spyOn(logger, 'warn').mockImplementation(() => {})
     reads.panel.mockRejectedValueOnce(new Error('bridge down'))
     const panel = mountPanel()
-    await flush()
+    await flushReads()
     await shows(panel, UNREADABLE)
 
     await start(PASS, 'br_1')
