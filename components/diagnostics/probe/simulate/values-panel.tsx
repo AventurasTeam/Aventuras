@@ -43,7 +43,7 @@ export type ValuesPanelProps = {
   onUseCurrentBudgets: (() => void) | null
 }
 
-// A style, not a class: on web NativeWind doesn't style gorhom's scroll view, the Sheet's.
+// A style, as a class on gorhom's scroll view can't be relied on (plain-scrollview-in-sheet.md).
 const FILL: ViewStyle = { flex: 1 }
 
 function leafLabel(leaf: PanelLeaf): string {

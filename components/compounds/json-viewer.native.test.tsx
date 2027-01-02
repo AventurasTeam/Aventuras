@@ -58,7 +58,7 @@ describe("the viewer's body in a phone Sheet", () => {
     const scroll = screen.getByTestId('sheet-scroll')
     expect(within(scroll).getByText('{"alpha":1}')).toBeTruthy()
     expect(within(scroll).queryByText('Call')).toBeNull()
-    // gorhom's scroll view takes no className, so the size has to come as a style.
+    // A class on gorhom's scroll view can't be relied on, so the size has to come as a style.
     expect(scroll.dataset.flex).toBe('1')
     expect(scroll.dataset.persistTaps).toBe('handled')
   })
