@@ -574,10 +574,13 @@ const DESCRIBED_CELLS = [
   ['Long', 'As much as it takes.'],
 ] as const
 
-/** Both lines of every cell, the picked one's in the accent's own text colour. */
+/** Both lines of every cell in cells of one width, the picked one's in the accent's own text colour. */
 function expectTwoLines(group: HTMLElement, picked: number): void {
   const cells = within(group).getAllByRole('radio')
   expect(cells).toHaveLength(3)
+  // Past the divider, the 1 px left border of every cell but the first.
+  const widths = cells.map((cell) => cell.getBoundingClientRect().width - cell.clientLeft)
+  for (const width of widths) expect(width).toBeCloseTo(widths[0]!, 0)
   for (const [i, [label, line]] of DESCRIBED_CELLS.entries()) {
     const cell = cells[i]!
     expect(cell).toHaveAccessibleName(`${label} ${line}`)
@@ -588,6 +591,10 @@ function expectTwoLines(group: HTMLElement, picked: number): void {
     expect(under.getBoundingClientRect().top).toBeGreaterThanOrEqual(
       top.getBoundingClientRect().bottom,
     )
+    expect(getComputedStyle(cell).padding).toBe('10px 12px')
+    expect(getComputedStyle(cell).gap).toBe('2px')
+    expect(getComputedStyle(top).fontWeight).toBe('500')
+    expect(getComputedStyle(under).fontWeight).toBe('400')
     expect(getComputedStyle(top).fontSize).toBe('14px')
     expect(getComputedStyle(under).fontSize).toBe('12px')
     const [over, below] = [getComputedStyle(top).color, getComputedStyle(under).color]

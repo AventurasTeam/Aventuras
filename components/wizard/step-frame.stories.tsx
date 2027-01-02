@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-native-web-vite'
 import { View } from 'react-native'
-import { expect, screen } from 'storybook/test'
+import { expect, screen, within } from 'storybook/test'
 
 import { __withTestUiLanguage } from '@/lib/i18n'
 import { wizardStore } from '@/lib/stores'
@@ -52,6 +52,26 @@ export const AdventureFirst: Story = {
     expect(
       await screen.findByText('This combination will require a lead character in Cast.'),
     ).toBeInTheDocument()
+  },
+}
+
+export const ExplainsEachModeAndNarration: Story = {
+  beforeEach: () => {
+    wizardStore.reset()
+  },
+  play: async () => {
+    expect(await screen.findByText('How is this story told?')).toBeInTheDocument()
+    for (const [label, line] of [
+      ['Adventure', 'You play a character. AI runs the world.'],
+      ['Creative', 'You direct or write. AI continues the story.'],
+      ['First', '"I drew…"'],
+      ['Second', '"You drew…"'],
+      ['Third', '"Aria drew…"'],
+    ] as const) {
+      const cell = screen.getByRole('radio', { name: `${label} ${line}` })
+      expect(within(cell).getByText(label)).toBeVisible()
+      expect(within(cell).getByText(line)).toBeVisible()
+    }
   },
 }
 

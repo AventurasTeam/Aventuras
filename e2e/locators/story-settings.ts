@@ -249,6 +249,16 @@ export const storySettings = {
       .getByRole('alertdialog')
       .getByText(knownCopy('storySettings:confirm.otherBranchesNoLead', { count })),
 
+  // The save bar's own line for a lead the draft needs: the reason after its tab's name.
+  leadRequiredReason: (page: Page): Locator =>
+    saveSession.saveBar(page).getByLabel(
+      knownCopy('storySettings:save.invalidOnTab', {
+        tab: knownCopy('storySettings:tabs.generation'),
+        reason: knownCopy('storySettings:generation.leadRequired'),
+      }),
+      { exact: true },
+    ),
+
   authoringAidsPanel: (page: Page): Locator => page.getByTestId('authoring-aids-panel'),
 
   suggestionsToggle: (page: Page): Locator =>
