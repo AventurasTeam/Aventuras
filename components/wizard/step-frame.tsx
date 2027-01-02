@@ -1,19 +1,15 @@
-import * as RadioGroupBase from '@rn-primitives/radio-group'
-import { Platform, View } from 'react-native'
+import { View } from 'react-native'
 
 import { FormRow } from '@/components/compounds/form-row'
 import { Heading } from '@/components/ui/heading'
-import { Text } from '@/components/ui/text'
+import { Select, type SelectOption } from '@/components/ui/select'
 import { t } from '@/lib/i18n'
 import { wizardStore } from '@/lib/stores'
-import { cn } from '@/lib/utils'
 import { needsLead } from '@/lib/world'
 
 import { StepNotice } from './step-notice'
 
-type FrameOption = { value: string; label: string; description: string }
-
-function modeOptions(): FrameOption[] {
+function modeOptions(): SelectOption[] {
   return [
     {
       value: 'adventure',
@@ -28,7 +24,7 @@ function modeOptions(): FrameOption[] {
   ]
 }
 
-function narrationOptions(): FrameOption[] {
+function narrationOptions(): SelectOption[] {
   return [
     {
       value: 'first',
@@ -48,63 +44,6 @@ function narrationOptions(): FrameOption[] {
   ]
 }
 
-// Select's segment branch (components/ui/select.tsx) renders label-only
-// cells; wizard.md's step 1 calls for two-line cells (label + explanation)
-// visible on every option at once, not just the selected one. That's a
-// different contract from what Select's segment mode implements today, so
-// this stays a small local control instead of a Select consumer.
-function FrameSegment({
-  options,
-  value,
-  onValueChange,
-}: {
-  options: FrameOption[]
-  value: string
-  onValueChange: (value: string) => void
-}) {
-  return (
-    <RadioGroupBase.Root
-      value={value}
-      onValueChange={onValueChange}
-      className="w-full flex-row overflow-hidden rounded-md border border-border-strong bg-bg-base"
-    >
-      {options.map((opt, i) => {
-        const selected = opt.value === value
-        return (
-          <RadioGroupBase.Item
-            key={opt.value}
-            value={opt.value}
-            className={cn(
-              'flex-1 items-center justify-center gap-0.5 px-3 py-2.5',
-              i > 0 && 'border-l border-l-border-strong',
-              selected ? 'bg-accent' : 'active:bg-tint-press',
-              Platform.select({
-                web: cn(
-                  !selected && 'hover:bg-tint-hover',
-                  'focus-visible:ring-focus-ring/50 cursor-pointer outline-none focus-visible:ring-[3px]',
-                ),
-              }),
-            )}
-          >
-            <Text size="sm" className={cn('text-center font-medium', selected && 'text-accent-fg')}>
-              {opt.label}
-            </Text>
-            <Text
-              size="xs"
-              className={cn(
-                'text-center',
-                selected ? 'text-accent-fg opacity-80' : 'text-fg-muted',
-              )}
-            >
-              {opt.description}
-            </Text>
-          </RadioGroupBase.Item>
-        )
-      })}
-    </RadioGroupBase.Root>
-  )
-}
-
 export function StepFrame() {
   const mode = wizardStore.useWizard((s) => s.state.definition.mode)
   const narration = wizardStore.useWizard((s) => s.state.definition.narration)
@@ -116,7 +55,9 @@ export function StepFrame() {
       <Heading level={1}>{t('wizard:frame.heading')}</Heading>
 
       <FormRow label={t('wizard:frame.mode.label')}>
-        <FrameSegment
+        <Select
+          mode="segment"
+          label={t('wizard:frame.mode.label')}
           options={modeOptions()}
           value={mode}
           onValueChange={(next) =>
@@ -126,7 +67,9 @@ export function StepFrame() {
       </FormRow>
 
       <FormRow label={t('wizard:frame.narration.label')}>
-        <FrameSegment
+        <Select
+          mode="segment"
+          label={t('wizard:frame.narration.label')}
           options={narrationOptions()}
           value={narration}
           onValueChange={(next) =>
@@ -139,5 +82,3 @@ export function StepFrame() {
     </View>
   )
 }
-
-export type { FrameOption }

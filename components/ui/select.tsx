@@ -511,6 +511,7 @@ export const SelectPrimitive = {
 export type SelectOption = {
   value: string
   label: string
+  /** Drawn under the label by `radio` and `segment`; `dropdown` leaves it to `renderRow`. */
   description?: string
   group?: string
   disabled?: boolean
@@ -523,10 +524,8 @@ export type SelectProps = {
   value: string | undefined
   onValueChange: (value: string) => void
   /**
-   * Override the auto-derivation cascade: by default Select picks
-   * `'segment'` (≤3 short options, no descriptions, desktop tier),
-   * `'radio'` (4–7 options or any have descriptions), or
-   * `'dropdown'` (8+, or mobile, or grouped).
+   * Override the auto-derivation cascade: by default Select picks `'radio'` when any option has a
+   * description, else `'segment'` for up to 3 options (2 on phone), else `'dropdown'`.
    */
   mode?: SelectMode
   placeholder?: string
@@ -612,8 +611,8 @@ const NO_RADIO_VALUE = '\u0000'
 // wrap its longer label, and the form row's padding would lift it past the chips beside it. A cell
 // that grows takes the whole bar on native, and pushes the toolbar's other controls off it.
 const SEGMENT_CLASS = {
-  form: { root: 'min-h-control-md', cell: 'flex-1 px-3 py-1.5' },
-  xs: { root: 'min-h-control-xs', cell: 'flex-initial px-3 py-1' },
+  form: { root: 'min-h-control-md', cell: 'flex-1 px-3 py-1.5', described: 'gap-0.5 py-2.5' },
+  xs: { root: 'min-h-control-xs', cell: 'flex-initial px-3 py-1', described: '' },
 } as const
 
 function SegmentBranch({
@@ -669,6 +668,7 @@ function SegmentBranch({
             className={cn(
               'items-center justify-center',
               sizing.cell,
+              opt.description && sizing.described,
               // Not on the group, where it would replace `min-h-control-md`: 48 px at comfortable.
               isPhone && !dense && PHONE_FLOOR,
               i > 0 && 'border-l border-l-border-strong',
@@ -682,9 +682,27 @@ function SegmentBranch({
               optDisabled && 'opacity-50',
             )}
           >
-            <Text size="sm" className={cn('text-center', selected && 'text-accent-fg')}>
+            <Text
+              size="sm"
+              className={cn(
+                'text-center',
+                opt.description && 'font-medium',
+                selected && 'text-accent-fg',
+              )}
+            >
               {opt.label}
             </Text>
+            {opt.description ? (
+              <Text
+                size="xs"
+                className={cn(
+                  'text-center',
+                  selected ? 'text-accent-fg opacity-80' : 'text-fg-muted',
+                )}
+              >
+                {opt.description}
+              </Text>
+            ) : null}
           </RadioGroupBase.Item>
         )
       })}
