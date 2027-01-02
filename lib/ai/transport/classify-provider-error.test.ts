@@ -440,20 +440,6 @@ describe('describeProviderError', () => {
     ).toBe('Failed to process successful response ← model not loaded')
   })
 
-  // A router reached through an OpenAI-compatible provider: its message alone is generic.
-  it("gives the upstream provider's words from a router's error inside a 200", () => {
-    const error = { message: 'Provider returned error', code: 429 }
-    const raw = 'rate-limited upstream'
-    expect(describeProviderError(unknownShape({ error: { ...error, metadata: { raw } } }))).toBe(
-      raw,
-    )
-    expect(
-      describeProviderError(
-        unknownShape({ error: { ...error, metadata: { raw: `{"error":{"message":"${raw}"}}` } } }),
-      ),
-    ).toBe(raw)
-  })
-
   it('quotes such a reply that holds no message, with the fields it missed', () => {
     const missed = 'choices: expected array, received undefined'
     expect(describeProviderError(unknownShape({ hello: 'world' }))).toBe(
@@ -512,24 +498,6 @@ describe('describeProviderError', () => {
       'an abort before the request',
       new FetchError('The operation was aborted.'),
       'fetch failed: The operation was aborted.',
-    ],
-    // As Android and OkHttp are known to word them; not seen on a device.
-    ...[
-      'java.io.IOException: Canceled',
-      'java.net.SocketException: Software caused connection abort',
-      'java.net.SocketException: Socket closed',
-      'java.net.SocketException: Broken pipe',
-      'okhttp3.internal.http2.StreamResetException: stream was reset: INTERNAL_ERROR',
-      'okhttp3.internal.http2.ConnectionShutdownException',
-    ].map((text): [string, unknown, string] => [
-      text,
-      FetchError.createFromError(new Error(text)),
-      `fetch failed: ${text}`,
-    ]),
-    [
-      "Node's closed socket",
-      notConnected('other side closed'),
-      'Cannot connect to API: other side closed',
     ],
     [
       'an abort under way',

@@ -72,18 +72,12 @@ function isRawFetchFailure(error: unknown): boolean {
 const SDK_CONNECT_FAILED_PREFIX = 'Cannot connect to API: '
 const NOT_REACHED = "the provider couldn't be reached"
 
-const ABORTED = /was aborted|cancell?ed/i
-// Node's words, then Java's and OkHttp's.
-const BROKEN_OFF = [
-  /connection reset|econnreset|socket hang up|other side closed/i,
-  /connection abort|socket closed|broken pipe|unexpected end of stream/i,
-  /stream was reset|connectionshutdown/i,
-]
-
 // An abort on native rejects as any failed request does, and a wait that ran out after the
 // connection, or one that broke off, had a provider behind it: none is one that couldn't be reached.
 function endedUnderWay(transport: string): boolean {
-  if (ABORTED.test(transport) || BROKEN_OFF.some((words) => words.test(transport))) return true
+  if (/was aborted|been cancell?ed/i.test(transport)) return true
+  if (/connection reset|econnreset|unexpected end of stream|socket hang up/i.test(transport))
+    return true
   return /time(?:d ?)?out/i.test(transport) && !/connect/i.test(transport)
 }
 
@@ -327,12 +321,7 @@ function quotedBody(body: string): string | undefined {
 
 /** A reply in a shape the SDK's schema doesn't know, whose own text holds it and the issues as JSON. */
 function unknownReplyText(value: unknown): string {
-  return (
-    upstreamMessage(value) ??
-    messageOf(value) ??
-    quotedBody(JSON.stringify(value) ?? '') ??
-    'Type validation failed'
-  )
+  return messageOf(value) ?? quotedBody(JSON.stringify(value) ?? '') ?? 'Type validation failed'
 }
 
 /** A reply that isn't JSON, a login page's among them; the SDK's own text holds all of it. */
