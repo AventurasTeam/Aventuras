@@ -12,6 +12,7 @@ import { Text } from '@/components/ui/text'
 import { t } from '@/lib/i18n'
 import { appSettingsStore } from '@/lib/stores'
 
+import { DefaultCategoriesSection } from './default-categories-section'
 import { useAppSettingsSection } from './save-session'
 import { composerDefaultsOf, composerDefaultsOps } from './story-defaults-draft'
 import { useHeldEdits } from './use-held-edits'
@@ -24,7 +25,7 @@ const PREF_FIELD = {
   suggestionCount: 'suggestionCount',
 } as const satisfies Record<keyof ComposerPrefs, string>
 
-/** Story Defaults · Composer: what a new story's composer and suggestions start with. */
+/** Story Defaults · Composer: the Composer prefs, and each mode's suggestion categories. */
 export function StoryDefaultsComposerPanel(): ReactElement {
   const defaults = appSettingsStore.useAppSettings((s) => s.defaultStorySettings)
   const stored = useMemo(() => composerDefaultsOf(defaults), [defaults])
@@ -56,6 +57,7 @@ export function StoryDefaultsComposerPanel(): ReactElement {
           onChange={(next) => edit(() => pickKeys(next, changedComposerPrefs(next, draft)))}
         />
       </View>
+      <DefaultCategoriesSection rank={1} />
     </View>
   )
 }

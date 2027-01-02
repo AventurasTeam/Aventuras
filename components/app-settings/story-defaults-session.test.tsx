@@ -1,8 +1,11 @@
 // @vitest-environment jsdom
-import { act, cleanup, render } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import type { ComponentProps, ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import type { DetailTabs } from '@/components/compounds/detail-tabs'
+import type { OverflowMenu } from '@/components/compounds/overflow-menu'
+import type { SuggestionCategoriesEditor } from '@/components/compounds/suggestion-categories-editor'
 import type { SaveOutcome } from '@/components/settings/save-session-core'
 import type { ComposerControls } from '@/components/story-settings/composer-controls'
 import type { ComposerPrefs } from '@/components/story-settings/composer-prefs'
@@ -12,6 +15,7 @@ import type {
 } from '@/components/story-settings/memory-knob-sections'
 import { commitAppSettingsOps, setEmbedderDefaults } from '@/lib/actions'
 import { seedSettings } from '@/lib/actions/settings/__tests__/settings-fixtures'
+import type { StoryMode, SuggestionCategory } from '@/lib/db'
 import { appSettingsStore, rehydrateAppSettings, resetAllStores } from '@/lib/stores'
 import { toastStore } from '@/lib/toast'
 
@@ -45,6 +49,9 @@ const shown = vi.hoisted(() => ({
   summary: null as unknown,
   cap: null as unknown,
   composer: null as unknown,
+  editor: null as unknown,
+  modes: null as unknown,
+  menu: null as unknown,
   manage: () => {},
 }))
 
@@ -93,11 +100,74 @@ vi.mock('@/components/story-settings/composer-controls', () => ({
     return null
   },
 }))
+vi.mock('@/components/compounds/suggestion-categories-editor', () => ({
+  SuggestionCategoriesEditor: (props: unknown) => {
+    shown.editor = props
+    return null
+  },
+}))
+vi.mock('@/components/compounds/detail-tabs', () => ({
+  DetailTabs: (props: unknown) => {
+    shown.modes = props
+    return null
+  },
+}))
+vi.mock('@/components/compounds/overflow-menu', () => ({
+  OverflowMenu: (props: unknown) => {
+    shown.menu = props
+    return null
+  },
+}))
+// As the real ones: a pane mounts only while its tab is the shown one.
+vi.mock('@/components/ui/tabs', async () => {
+  const { createContext, useContext } = await import('react')
+  const Shown = createContext('')
+  function Tabs({ value, children }: { value: string; children?: ReactNode }) {
+    return <Shown.Provider value={value}>{children}</Shown.Provider>
+  }
+  function TabsContent({ value, children }: { value: string; children?: ReactNode }) {
+    return useContext(Shown) === value ? children : null
+  }
+  return { Tabs, TabsContent }
+})
+vi.mock('@/components/ui/alert-dialog', () => {
+  const Part = ({ children }: { children?: ReactNode }) => children
+  const Line = ({ children }: { children?: ReactNode }) => <p>{children}</p>
+  return {
+    AlertDialog: ({ open, children }: { open?: boolean; children?: ReactNode }) =>
+      open === true ? children : null,
+    AlertDialogCancel: Part,
+    AlertDialogContent: Part,
+    AlertDialogDescription: Line,
+    AlertDialogFooter: Part,
+    AlertDialogHeader: Part,
+    AlertDialogTitle: Line,
+  }
+})
+vi.mock('@/components/ui/button', () => ({
+  Button: ({
+    testID,
+    onPress,
+    children,
+  }: {
+    testID?: string
+    onPress?: () => void
+    children?: ReactNode
+  }) => (
+    <button type="button" data-testid={testID} onClick={onPress}>
+      {children}
+    </button>
+  ),
+}))
 
 const section = () => shown.sections.get('classifier') as SectionProps
 const summary = () => shown.summary as ComponentProps<typeof StoryDefaultsBudgetsSummary>
 const cap = () => shown.cap as ComponentProps<typeof LoreCreateCapRow>
 const composer = () => shown.composer as ComponentProps<typeof ComposerControls>
+const editor = () => shown.editor as ComponentProps<typeof SuggestionCategoriesEditor>
+const modes = () => shown.modes as ComponentProps<typeof DetailTabs>
+const menu = () => shown.menu as ComponentProps<typeof OverflowMenu>
+const labels = () => editor().categories.map((row) => row.label)
 
 const CLEAN_SAVE: SaveOutcome = { status: 'committed', stillDirty: false, storeStale: false }
 
@@ -453,5 +523,188 @@ describe('the Composer defaults in the save session', () => {
 
     expect(composer().value).toMatchObject({ composerModesEnabled: false, suggestionCount: 5 })
     expect(tab.dirty()).toEqual(['composer modes', 'suggestion count'])
+  })
+})
+
+function category(id: string, label: string, order: number): SuggestionCategory {
+  return { id, label, promptHint: '', color: 'red', enabled: true, order }
+}
+
+const PALETTES = {
+  adventure: [category('adv_strike', 'Strike', 0), category('adv_talk', 'Talk', 1)],
+  creative: [category('cre_beat', 'Beat', 0), category('cre_turn', 'Turn', 1)],
+}
+
+const rowPalettes = () => JSON.parse(String(seeded.row().default_suggestion_categories)) as unknown
+
+const showMode = (mode: StoryMode) => act(() => modes().onValueChange(mode))
+
+const rename = (id: string, label: string) =>
+  act(() =>
+    editor().onChange(editor().categories.map((row) => (row.id === id ? { ...row, label } : row))),
+  )
+
+describe('the default palettes in the save session', () => {
+  beforeEach(async () => {
+    seeded = await seedSettings({ defaultSuggestionCategories: PALETTES })
+  })
+
+  // Creative is edited first, and each palette's section id sorts before the prefs': the ranks
+  // alone put the prefs first.
+  it('commit with the prefs in one call, in the order the tab shows them', async () => {
+    const tab = mountComposer()
+    showMode('creative')
+    rename('cre_beat', 'Pulse')
+    showMode('adventure')
+    rename('adv_strike', 'Hit')
+    tab.change({ suggestionCount: 5 })
+    expect(tab.dirty()).toEqual([
+      'suggestion count',
+      'Adventure suggestion categories',
+      'Creative suggestion categories',
+    ])
+
+    expect(await tab.save()).toEqual(CLEAN_SAVE)
+
+    const adventure = [category('adv_strike', 'Hit', 0), category('adv_talk', 'Talk', 1)]
+    const creative = [category('cre_beat', 'Pulse', 0), category('cre_turn', 'Turn', 1)]
+    expect(commitSpy).toHaveBeenCalledExactlyOnceWith(
+      [
+        { kind: 'patch-default-story-settings', patch: { set: { suggestionCount: 5 } } },
+        { kind: 'set-default-suggestion-categories', mode: 'adventure', categories: adventure },
+        { kind: 'set-default-suggestion-categories', mode: 'creative', categories: creative },
+      ],
+      seeded.ctx,
+    )
+    expect(rowPalettes()).toEqual({ adventure, creative })
+    expect(tab.dirty()).toEqual([])
+  })
+
+  it('keep a hidden mode’s edit, which still reads as unsaved', () => {
+    const tab = mountComposer()
+    rename('adv_strike', 'Hit')
+
+    showMode('creative')
+    expect(labels()).toEqual(['Beat', 'Turn'])
+    expect(tab.dirty()).toEqual(['Adventure suggestion categories'])
+
+    showMode('adventure')
+    expect(labels()).toEqual(['Hit', 'Talk'])
+  })
+
+  it('name the mode whose labels refuse the Save, shown or not', async () => {
+    const tab = mountComposer()
+    rename('adv_talk', 'strike')
+    showMode('creative')
+    rename('cre_beat', 'Pulse')
+
+    expect(await tab.save()).toEqual({
+      status: 'invalid',
+      reason: 'Adventure: Two categories share a label',
+    })
+    expect(commitSpy).not.toHaveBeenCalled()
+  })
+
+  it('read clean over two equal labels already stored, and let a pref save', async () => {
+    const stored = {
+      ...PALETTES,
+      adventure: [category('adv_strike', 'Strike', 0), category('adv_talk', 'STRIKE', 1)],
+    }
+    seeded = await seedSettings({ defaultSuggestionCategories: stored })
+    const tab = mountComposer()
+    expect(tab.dirty()).toEqual([])
+
+    tab.change({ suggestionCount: 5 })
+    expect(await tab.save()).toEqual(CLEAN_SAVE)
+
+    expect(commitSpy).toHaveBeenCalledExactlyOnceWith(
+      [{ kind: 'patch-default-story-settings', patch: { set: { suggestionCount: 5 } } }],
+      seeded.ctx,
+    )
+    expect(rowPalettes()).toEqual(stored)
+  })
+
+  it('commit an emptied list as an empty one, and say what new stories then get', async () => {
+    const tab = mountComposer()
+    act(() => editor().onChange([]))
+    const line = 'No categories set: new adventure stories start with the built-in ones.'
+    expect(screen.getByText(line)).toBeTruthy()
+
+    expect(await tab.save()).toEqual(CLEAN_SAVE)
+
+    expect(commitSpy).toHaveBeenCalledExactlyOnceWith(
+      [{ kind: 'set-default-suggestion-categories', mode: 'adventure', categories: [] }],
+      seeded.ctx,
+    )
+    expect(rowPalettes()).toEqual({ adventure: [], creative: PALETTES.creative })
+    expect(screen.getByText(line)).toBeTruthy()
+    showMode('creative')
+    expect(screen.queryByText(/^No categories set/)).toBeNull()
+  })
+
+  it('read a space typed after a label as no edit, and give it up to a rename', async () => {
+    const tab = mountComposer()
+    rename('adv_strike', 'Strike ')
+    expect(labels()).toEqual(['Strike ', 'Talk'])
+    expect(tab.dirty()).toEqual([])
+
+    await act(async () => {
+      seeded.sqlite.exec(
+        "UPDATE app_settings SET default_suggestion_categories = json_set(default_suggestion_categories, '$.adventure[0].label', 'Hit')",
+      )
+      await rehydrateAppSettings(seeded.ctx.db)
+    })
+
+    expect(labels()).toEqual(['Hit', 'Talk'])
+    expect(tab.dirty()).toEqual([])
+  })
+
+  it('stay editable with the default suggestions off, down to no row at all', async () => {
+    seeded = await seedSettings({
+      defaultStorySettings: { suggestionsEnabled: false },
+      defaultSuggestionCategories: PALETTES,
+    })
+    mountComposer()
+    expect(editor().disabled ?? false).toBe(false)
+    expect(editor().minRows ?? 0).toBe(0)
+  })
+
+  it('ask before a delete, in the defaults’ own words', () => {
+    const tab = mountComposer()
+    act(() => editor().onRequestDelete?.('adv_strike'))
+    expect(
+      screen.getByText(
+        'New stories start without this category. Existing stories keep their list.',
+      ),
+    ).toBeTruthy()
+    expect(labels()).toEqual(['Strike', 'Talk'])
+
+    fireEvent.click(screen.getByTestId('confirm-delete-category'))
+
+    expect(labels()).toEqual(['Talk'])
+    expect(tab.dirty()).toEqual(['Adventure suggestion categories'])
+    expect(screen.queryByTestId('confirm-delete-category')).toBeNull()
+  })
+
+  it('reset the shown mode alone, once confirmed', () => {
+    const tab = mountComposer()
+    showMode('creative')
+    rename('cre_beat', 'Pulse')
+    showMode('adventure')
+    const [entry] = menu().entries
+    expect(entry?.label).toBe('Reset to bundled defaults')
+    act(() => entry?.onPress())
+    expect(screen.getByText('Reset Adventure categories to the bundled defaults?')).toBeTruthy()
+    expect(labels()).toEqual(['Strike', 'Talk'])
+
+    fireEvent.click(screen.getByTestId('confirm-reset-categories'))
+
+    expect(labels()).toEqual(['Action', 'Dialogue', 'Examine', 'Move'])
+    showMode('creative')
+    expect(labels()).toEqual(['Pulse', 'Turn'])
+    expect(tab.dirty()).toEqual([
+      'Adventure suggestion categories',
+      'Creative suggestion categories',
+    ])
   })
 })

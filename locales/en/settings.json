@@ -645,6 +645,31 @@
     },
     "composer": {
       "heading": "Composer prefs"
+    },
+    "categories": {
+      "heading": "Suggestion categories",
+      "menu": "Suggestion categories actions",
+      "mode": {
+        "adventure": "Adventure",
+        "creative": "Creative"
+      },
+      "field": {
+        "adventure": "Adventure suggestion categories",
+        "creative": "Creative suggestion categories"
+      },
+      "invalid": "{{mode}}: {{reason}}",
+      "empty": {
+        "adventure": "No categories set: new adventure stories start with the built-in ones.",
+        "creative": "No categories set: new creative stories start with the built-in ones."
+      },
+      "reset": "Reset to bundled defaults",
+      "resetTitle": {
+        "adventure": "Reset Adventure categories to the bundled defaults?",
+        "creative": "Reset Creative categories to the bundled defaults?"
+      },
+      "resetBody": "Replaces this list with the categories the app ships with. Your edits to it are discarded.",
+      "resetConfirm": "Reset",
+      "deleteBody": "New stories start without this category. Existing stories keep their list."
     }
   }
 }
