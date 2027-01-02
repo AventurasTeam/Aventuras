@@ -1139,9 +1139,8 @@ R2's, R3's and R6.7's own text landed with the canon pass (C9,
   null definition if planning wants one, a branch's lead flag cleared)
   beside `flagSeededLead`, and a `setLead` row locator in
   `e2e/locators/chrome.ts`.
-- **Device.** Optional and non-blocking: the picker as a Sheet and the
-  wrapped preset row on the slot emulator, recorded in Implementation
-  notes.
+- **Device.** The picker as a Sheet and the preset row on the slot
+  emulator, and the picker's dialog at a tablet's width.
 
 ## Open questions
 
@@ -1193,9 +1192,10 @@ then `Set lead character…` with its picker.
 - **Genre's and tone's preset button ends the label's line at every
   width,** as in the wizard. Canon and criterion 26 put it on a line of
   its own below 440 px, a rule made for a wide dropdown; it is an icon
-  button now. Android never wrapped: Yoga keeps the width it measured
-  first, so a wrap by `flex-basis` shows on web alone. The alternative:
-  a line of its own below 440 px, measured, on both.
+  button now. Android never wrapped, since Yoga
+  [drops the basis](../../../lessons-learned/yoga-drops-a-lone-flexible-childs-basis.md)
+  the wrap went by. The alternative: a line of its own below 440 px on
+  both, which takes two more classes on the row.
 
 ### Deviations
 
