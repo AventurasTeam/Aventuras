@@ -50,8 +50,9 @@ function refuse<Code extends LeadRejectionCode>(
 }
 
 /**
- * Runs a branch's lead writers one at a time: each reads the flag before its group takes the row
- * locks. Not reentrant; taken after a tail's metadata lock and before any branch or row lock.
+ * Runs a branch's lead writers, and the definition saves that count on its lead, one at a time. Each
+ * reads the flag before it commits, and a save holds the lock until it has settled. Not reentrant;
+ * taken after a tail's metadata lock, and before a story's save turn or any branch or row lock.
  */
 export function withBranchLeadLock<Result>(
   branchId: string,

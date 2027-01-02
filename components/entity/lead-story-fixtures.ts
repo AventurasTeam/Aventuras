@@ -75,8 +75,11 @@ export function leadBridge(): DbBridge {
         branch.leadId = named
         return { rows: named === null ? [] : [[named]] }
       }
-      named = String(params[1])
-      return { rows: [['character', 'active']] }
+      if (sql.startsWith('select "kind", "status" from "entities"')) {
+        named = String(params[1])
+        return { rows: [['character', 'active']] }
+      }
+      return unavailable()
     },
   }
 }
