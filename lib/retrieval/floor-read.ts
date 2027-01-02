@@ -19,16 +19,13 @@ export type FloorRead = {
   disabledPlaceIds: ReadonlySet<string>
 }
 
-/**
- * The structural floor a turn would seat, with no pass behind it: no sync, no embed, no write.
- * Composed as runRetrieval composes its own; floor-read.test.ts holds the two equal.
- */
-export async function readStructuralFloor(
-  queryAll: QueryAll,
-  input: FloorReadInput,
-): Promise<FloorRead> {
-  const { branchId, storeEntities, sceneEntityIds, currentLocationId } = input
-  const sourceRows = await loadSourceRows(queryAll, branchId)
+/** The structural floor over rows already read, and the places disabled around the scene. */
+export function composeStructuralFloor(
+  sourceRows: SourceRows,
+  { storeEntities, sceneEntityIds, currentLocationId }: Omit<FloorReadInput, 'branchId'>,
+): Omit<FloorRead, 'sourceRows'> {
+  // Around the same location the prompt's map is built from, so a place the map hides stays out
+  // of the `always` seat, the pools and keyword injection.
   const modes = placeModes(storeEntities, currentLocationId)
   const disabledPlaceIds = new Set(
     storeEntities.filter((e) => e.kind === 'location' && modes.isDisabled(e.id)).map((e) => e.id),
@@ -42,5 +39,14 @@ export async function readStructuralFloor(
     currentLocationId,
     disabledPlaceIds,
   })
-  return { floor, sourceRows, disabledPlaceIds }
+  return { floor, disabledPlaceIds }
+}
+
+/** The structural floor a turn would seat, with no pass behind it: no sync, no embed, no write. */
+export async function readStructuralFloor(
+  queryAll: QueryAll,
+  input: FloorReadInput,
+): Promise<FloorRead> {
+  const sourceRows = await loadSourceRows(queryAll, input.branchId)
+  return { ...composeStructuralFloor(sourceRows, input), sourceRows }
 }

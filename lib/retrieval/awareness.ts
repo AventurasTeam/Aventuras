@@ -19,6 +19,17 @@ export type AwarenessRow = {
   retrievalCount: number
 }
 
+/** The rows of each happening, in the order read. */
+export function awarenessByHappening(rows: readonly AwarenessRow[]): Map<string, AwarenessRow[]> {
+  const byHappening = new Map<string, AwarenessRow[]>()
+  for (const row of rows) {
+    const bucket = byHappening.get(row.happeningId)
+    if (bucket) bucket.push(row)
+    else byHappening.set(row.happeningId, [row])
+  }
+  return byHappening
+}
+
 /**
  * retrieval.md → POV-awareness scope: the scene's characters, plus the lead where the story is told
  * from their side, so a missed scene tag can't wipe what they know. `leadId` is resolved, or null.

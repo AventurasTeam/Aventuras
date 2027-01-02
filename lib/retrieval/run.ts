@@ -12,9 +12,9 @@ import { logger } from '@/lib/diagnostics'
 import { EmbedderCancelledError, type EmbedderErrorKind } from '@/lib/embedder'
 import { messageOf } from '@/lib/thrown'
 import { countTokens } from '@/lib/tokens'
-import { placeModes, stateOf } from '@/lib/world'
+import { stateOf } from '@/lib/world'
 
-import { loadAwarenessForScene, type AwarenessRow } from './awareness'
+import { awarenessByHappening, loadAwarenessForScene, type AwarenessRow } from './awareness'
 import {
   characterChaptersOld,
   happeningAge,
@@ -23,10 +23,10 @@ import {
 } from './chapters-old'
 import { KNN_K, RANKER_DEFAULTS, REDUNDANCY_K } from './constants'
 import { decodeVector } from './decode-vector'
+import { composeStructuralFloor } from './floor-read'
 import { buildKeywordInjections, type KeywordRetrievalSettings } from './injection'
 import { entityNameIndexFrom, matchTerms, normalizeTerm, type EntityNameIndex } from './name-index'
 import {
-  buildStructuralFloor,
   filterEntityPool,
   filterLorePool,
   filterThreadPool,
@@ -346,24 +346,7 @@ async function runRetrievalPass(
     ])
   partial.stage = 'floor_queries'
   const index = entityNameIndexFrom(sourceRows.entities)
-  // Around the same location the prompt's map is built from, so a place the map hides stays out
-  // of the `always` seat, the pools and keyword injection.
-  const modes = placeModes(params.storeEntities, params.currentLocationId)
-  const disabledPlaceIds = new Set(
-    params.storeEntities
-      .filter((e) => e.kind === 'location' && modes.isDisabled(e.id))
-      .map((e) => e.id),
-  )
-
-  const floor = buildStructuralFloor({
-    entities: sourceRows.entities,
-    storeEntities: params.storeEntities,
-    lore: sourceRows.lore,
-    threads: sourceRows.threads,
-    sceneEntityIds: params.sceneEntityIds,
-    currentLocationId: params.currentLocationId,
-    disabledPlaceIds,
-  })
+  const { floor, disabledPlaceIds } = composeStructuralFloor(sourceRows, params)
   partial.floor = floor
 
   const queries = buildQueryStack({
@@ -847,12 +830,7 @@ function assembleCandidates(
 
     case 'happening': {
       const nameOf = new Map(sourceRows.entities.map((e) => [e.id, e.name]))
-      const byHappening = new Map<string, AwarenessRow[]>()
-      for (const a of awareness) {
-        const bucket = byHappening.get(a.happeningId)
-        if (bucket) bucket.push(a)
-        else byHappening.set(a.happeningId, [a])
-      }
+      const byHappening = awarenessByHappening(awareness)
       // `awareness` is already the in-scene POV union (retrieval.md →
       // POV-awareness scope), so membership here IS the POV filter; common
       // knowledge bypasses the graph outright.

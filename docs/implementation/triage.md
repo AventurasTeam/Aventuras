@@ -312,16 +312,6 @@ info`; edit the title before the "newer model" prompt comes up; press
   Slice 7c.3 (2027-01-01). **Settled by** judging a stream by where the
   reader stood before the turn's own rows, or canon accepting the miss.
 
-- **The structural floor is composed twice.** `readStructuralFloor`
-  (`lib/retrieval/floor-read.ts`) repeats about ten lines of
-  `runRetrieval`'s (`lib/retrieval/run.ts`), and `floor-read.test.ts`
-  holds the two equal. Slice 7c.8 kept the copy to stay off lines that
-  Slice 7b.2 was changing, but 7b.2 was on `main` already. One shared
-  function, tried at the slice's review (2027-01-01), is nine lines
-  shorter with every test of both passing. `row-costs.ts` and `run.ts`
-  also each group awareness rows by happening and build the name map.
-  **Settled by** sharing the three.
-
 - **A new prompt variable or close template trips hand-kept test lists
   that don't say what to do.** Adding a close task's template fails
   `system-half-stability.test.ts` with an assertion that `closeTurns`
