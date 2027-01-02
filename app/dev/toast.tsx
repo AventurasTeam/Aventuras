@@ -17,7 +17,7 @@ export default function ToastDevRoute() {
             <Heading level={3}>Fire toasts</Heading>
             <Text variant="muted" size="xs" className="mt-1">
               Per-severity auto-dismiss durations: success 3s, info 5s, error 7s. Queue caps at 3 —
-              fourth arrival accelerates the oldest.
+              a fourth takes the place of the oldest.
             </Text>
             <View className="mt-3 flex-row flex-wrap gap-2">
               <Button variant="secondary" onPress={() => toast.success('Saved.')}>

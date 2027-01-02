@@ -236,7 +236,6 @@ export const ReopeningCancelsPendingEntryPhone: Story = {
   },
 }
 
-/** The Popover has no stacking to wait out: the same entry runs at once there. */
 /** Phone: a second press before the closing Sheet's inert re-render still runs the entry once. */
 export const SecondPressOnClosingSheetRunsOncePhone: Story = {
   globals: { viewport: { value: 'mobile1' } },
@@ -254,6 +253,7 @@ export const SecondPressOnClosingSheetRunsOncePhone: Story = {
   },
 }
 
+/** The Popover has no stacking to wait out: the same entry runs at once there. */
 export const OpensSheetRunsAtOnceDesktop: Story = {
   args: { entries: OPENS_SHEET_ENTRIES.map((entry) => ({ ...entry, onPress: fn() })) },
   play: async ({ args }) => {
