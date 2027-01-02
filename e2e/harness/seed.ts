@@ -602,6 +602,29 @@ function setStorySetting(dbPath: string, storyId: string, key: string, value: un
   }
 }
 
+/** Set a story's stored mode or narration, leaving the rest of its definition. Runs before launch. */
+export function setStoryDefinition(
+  dbPath: string,
+  storyId: string,
+  patch: { mode?: 'adventure' | 'creative'; narration?: 'first' | 'second' | 'third' },
+): void {
+  const db = new DatabaseSync(dbPath)
+  try {
+    const row = db.prepare(`SELECT definition FROM stories WHERE id = ?`).get(storyId) as
+      | { definition: string | null }
+      | undefined
+    // Unwritten, the spec would run on the seeded mode and fail much later, reading as a product bug.
+    if (row?.definition == null) throw new Error(`${storyId} has no definition in the fixture`)
+    const definition = JSON.parse(row.definition) as Record<string, unknown>
+    db.prepare(`UPDATE stories SET definition = ? WHERE id = ?`).run(
+      JSON.stringify({ ...definition, ...patch }),
+      storyId,
+    )
+  } finally {
+    db.close()
+  }
+}
+
 // Force the classifier to fire on the next committed turn. Runs before launch.
 export function setClassifierCadence(dbPath: string, storyId: string, cadence: number): void {
   setStorySetting(dbPath, storyId, 'classifierCadence', cadence)
@@ -1117,6 +1140,20 @@ export function flagSeededLead(
       branchId,
       target.id,
     )
+  } finally {
+    db.close()
+  }
+}
+
+/** Before launch: unflags every row on `branchId`; a branch that has no lead already throws. */
+export function clearSeededLead(dbPath: string, branchId: string): void {
+  const db = new DatabaseSync(dbPath)
+  try {
+    db.exec('PRAGMA busy_timeout = 10000')
+    const { changes } = db
+      .prepare(`UPDATE entities SET is_lead = 0 WHERE branch_id = ? AND is_lead = 1`)
+      .run(branchId)
+    if (Number(changes) === 0) throw new Error(`${branchId} has no flagged lead to clear`)
   } finally {
     db.close()
   }

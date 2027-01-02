@@ -198,6 +198,56 @@ export const storySettings = {
   generationTab: (page: Page): Locator =>
     page.getByRole('tab', { name: t('storySettings:tabs.generation') }),
 
+  // Tier 3: the tab's scope. Every tab's panel stays mounted, so its visibility says which shows.
+  generationPanel: (page: Page): Locator => page.getByTestId('generation-panel'),
+
+  // Each in its own group: wrap point of view's options start with `1st` and `3rd` too.
+  modeOption: (page: Page, mode: 'adventure' | 'creative'): Locator =>
+    page
+      .getByRole('radiogroup', { name: knownCopy('storySettings:generation.mode'), exact: true })
+      .getByRole('radio', {
+        name: knownCopy(`storySettings:generation.modeOption.${mode}`),
+        exact: true,
+      }),
+  narrationOption: (page: Page, narration: 'first' | 'second' | 'third'): Locator =>
+    page
+      .getByRole('radiogroup', {
+        name: knownCopy('storySettings:generation.narration'),
+        exact: true,
+      })
+      .getByRole('radio', {
+        name: knownCopy(`storySettings:generation.narrationOption.${narration}`),
+        exact: true,
+      }),
+
+  // The closed field: its name goes on with the lead's own once the branch has one.
+  leadField: (page: Page): Locator =>
+    page.getByRole('button', {
+      name: new RegExp(`^${escapeRegExp(knownCopy('storySettings:generation.lead'))}`),
+    }),
+  // Page-scoped: the list portals out of the field. An option's name holds its kind's too.
+  leadOption: (page: Page, name: string): Locator => page.getByRole('option', { name }),
+  leadNoneOption: (page: Page): Locator =>
+    page.getByRole('option', {
+      name: knownCopy('storySettings:generation.leadNone'),
+      exact: true,
+    }),
+
+  // Exact: the prose under it is named `Genre description`.
+  genreLabel: (page: Page): Locator =>
+    page.getByRole('textbox', { name: knownCopy('storySettings:generation.genre'), exact: true }),
+  toneBody: (page: Page): Locator =>
+    page.getByRole('textbox', {
+      name: knownCopy('storySettings:generation.toneBody'),
+      exact: true,
+    }),
+
+  // The definitional confirm's line about the branches a save doesn't check.
+  otherBranchesNote: (page: Page, count: number): Locator =>
+    page
+      .getByRole('alertdialog')
+      .getByText(knownCopy('storySettings:confirm.otherBranchesNoLead', { count })),
+
   authoringAidsPanel: (page: Page): Locator => page.getByTestId('authoring-aids-panel'),
 
   suggestionsToggle: (page: Page): Locator =>
