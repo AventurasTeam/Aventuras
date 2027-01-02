@@ -26,12 +26,18 @@ test.describe('App Settings · the embedder link', () => {
     removeUserDataDir(userDataDir)
   })
 
-  test("Home's banner lands on the default embedder's card", async () => {
+  test("a double click on Home's banner lands on the default embedder's card", async () => {
     const page = app.window
     await expect(home.appBannerMessage(page, 'no-embedder')).toBeVisible({ timeout: 20_000 })
     expect((await readStoredSettings(page)).embeddingModelId).toBeNull()
 
-    await home.appBannerCta(page, 'no-embedder').click()
+    await home.appBannerCta(page, 'no-embedder').hover()
+    await page.mouse.down()
+    // Answered only once App Settings has rendered, and the second press comes before that.
+    const released = page.mouse.up()
+    await page.waitForTimeout(100)
+    await page.mouse.down()
+    await Promise.all([released, page.mouse.up()])
 
     await expect(appSettings.memoryTab(page)).toHaveAttribute('aria-selected', 'true', {
       timeout: 20_000,

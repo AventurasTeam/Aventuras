@@ -65,12 +65,14 @@ export function useEmbedderLanding({
     if (!asksForEmbedder(linkRequest.link)) return
     const follow = new AbortController()
     following.current = follow
-    onUserAct(() => follow.abort(), follow.signal)
     const timers: ReturnType<typeof setTimeout>[] = []
     // The tab shows first, so the pane measures the card where it stands.
     const frame = requestAnimationFrame(() => {
       if (follow.signal.aborted) return
       scrollToHead()
+      // Not before the scroll: input queued while the screen rendered, such as a double click's
+      // second press, was made on the screen the link left.
+      onUserAct(() => follow.abort(), follow.signal)
       timers.push(
         // A dialog the link waited behind hands focus back in a timer set as it closed.
         setTimeout(() => {

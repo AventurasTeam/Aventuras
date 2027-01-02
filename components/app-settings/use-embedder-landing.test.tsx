@@ -168,6 +168,19 @@ describe('a link for the embedder', () => {
     expect(document.activeElement).toBe(head())
   })
 
+  // A double click's second press, queued while the screen rendered.
+  it('lands over a press that comes before the first frame', () => {
+    mount(EMBEDDER)
+    expect(scrolled).toEqual([])
+
+    act(() => void elsewhere().dispatchEvent(new MouseEvent('pointerdown', { bubbles: true })))
+    act(() => elsewhere().focus())
+    land()
+
+    expect(scrolled).toEqual([head()])
+    expect(document.activeElement).toBe(head())
+  })
+
   it('lands again each time the same link arrives', () => {
     const screenOf = mount(EMBEDDER)
     settle()
@@ -311,29 +324,16 @@ describe('growth above the card', () => {
     expect(document.activeElement).toBe(elsewhere())
   })
 
-  it('neither scrolls nor takes focus over a press that came before the first frame', () => {
-    const screenOf = mount()
-    screenOf.arrive(EMBEDDER)
-
-    act(() => void elsewhere().dispatchEvent(new MouseEvent('pointerdown', { bubbles: true })))
-    act(() => elsewhere().focus())
+  it("takes focus through a held key's repeats", () => {
+    mount(EMBEDDER)
     act(() => vi.advanceTimersToNextFrame())
-
-    expect(scrolled).toEqual([])
-    expect(vi.getTimerCount()).toBe(0)
-    settle()
-    expect(document.activeElement).toBe(elsewhere())
-  })
-
-  it("lands through a held key's repeats that come before the first frame", () => {
-    const screenOf = mount()
-    screenOf.arrive(EMBEDDER)
+    expect(scrolled).toEqual([head()])
+    expect(document.activeElement).toBe(document.body)
 
     const repeat = new KeyboardEvent('keydown', { key: 'Enter', repeat: true, bubbles: true })
     act(() => void elsewhere().dispatchEvent(repeat))
     land()
 
-    expect(scrolled).toEqual([head()])
     expect(document.activeElement).toBe(head())
   })
 
