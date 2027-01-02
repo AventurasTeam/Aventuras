@@ -1,6 +1,13 @@
 import { and, asc, eq } from 'drizzle-orm'
 
-import { branches, entities, stories, type DbCtx } from '@/lib/db'
+import {
+  branches,
+  entities,
+  readableJson,
+  stories,
+  type DbCtx,
+  type StoryDefinition,
+} from '@/lib/db'
 import { logger } from '@/lib/diagnostics'
 import { generateId } from '@/lib/ids'
 import { generationStore, isUserEditBlocked } from '@/lib/stores'
@@ -63,7 +70,11 @@ export function withBranchLeadLock<Result>(
 
 async function storyOf(branchId: string, ctx: DbCtx) {
   const [owner] = await ctx.db
-    .select({ status: stories.status, definition: stories.definition })
+    .select({
+      status: stories.status,
+      // The column's own mapper throws on text that isn't JSON, and a set needs the status alone.
+      definition: readableJson<StoryDefinition>(stories.definition),
+    })
     .from(branches)
     .innerJoin(stories, eq(stories.id, branches.storyId))
     .where(eq(branches.id, branchId))
