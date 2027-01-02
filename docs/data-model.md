@@ -2233,8 +2233,9 @@ It writes only the keys the user changed, each value whole, and removes
 one set back to the code default, so that key follows the default again.
 For `composerWrapPov` that default is adventure's `first`, since a
 stored one reaches new adventure stories alone. The embedder default's
-own two keys here, `embeddingBackend` and `effectiveDim`, are written by
-its card, at once, and a Save never touches them.
+own two keys here, `embeddingBackend` and `effectiveDim`, are written at
+once by its card, by a first local install and by onboarding, and a Save
+never touches them.
 
 On story creation the stored keys copy into the new `stories.settings`;
 the story owns its values thereafter.

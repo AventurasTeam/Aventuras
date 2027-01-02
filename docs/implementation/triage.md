@@ -339,7 +339,8 @@ info`; edit the title before the "newer model" prompt comes up; press
   by platform (`Platform.OS !== 'web'`), not by width, so a desktop
   window at phone width, which the app allows down to 360 px, gets the
   wide row; a phone gets its own. Story Settings · Generation has shown it
-  since the editor shipped, and App Settings · Composer mounts it too.
+  since it first mounted the editor, and App Settings · Composer mounts it
+  too.
   Seen in Storybook at Slice 7c.9's planning (2027-01-01). **Settled by**
   choosing the row by the container's width.
 
@@ -350,10 +351,22 @@ info`; edit the title before the "newer model" prompt comes up; press
   before `noteToolCall`, having counted the step as sent. When every step
   of a close ends so, its Review shows the no-tool note beside
   `Stopped early`, and can blame a model that did call a tool in the cut
-  reply. Read in the code, not run. Found at Slice 7c.9 (2027-01-02).
-  **Settled by** the note needing a reply that came back whole, with
+  reply. Found at Slice 7c.9 (2027-01-02), and run at its final review: a
+  close at a cap of 0 with one lore row and a cut-off step recorded
+  `stopped: [cut-off]` with `noToolCalls: true`. **Settled by** the note
+  needing a reply that came back whole, with
   [chapter-close.md → Tool calling](../memory/chapter-close.md#tool-calling)
   saying so.
+
+- **The no-tool note can say a close wrote only the chapter when it wrote
+  more.** `review.noToolCalls` (`locales/en/chapters.json`) reads "this
+  close wrote only the chapter itself". A code step writes outside any
+  task: `normalizeStackablesStep`
+  (`lib/pipeline/definitions/close-agent/close-stackables.ts`) folds
+  characters' stackables before the first task. When it changed a row and
+  the model then answered every step in plain text, the note still shows.
+  Read in the code, not run. Found at Slice 7c.9 (2027-01-02). **Settled
+  by** a note that claims only what the tasks did.
 
 - **Small things beside Slice 7c.9's code.** `suggestionCount` in
   `lib/db/stories/story-config-schema.ts` has no `.int()`, so 2.5 parses.
@@ -371,6 +384,21 @@ info`; edit the title before the "newer model" prompt comes up; press
   **Settled by** `.int()`, `{{tokens, number}}`, a level 3 heading, a save
   bar that keeps the list readable at that width, and a longer limit for
   the lint test.
+
+- **Slice 7c.9 left three pieces written twice.** `planPatch`
+  (`lib/actions/settings/story-defaults.ts`) repeats the patch rules of
+  `checkedPatch` and `withPatch` (`element-patch.ts`, beside it). The two
+  confirms of `components/app-settings/default-categories-section.tsx`
+  are near copies of Authoring aids'
+  (`components/story-settings/authoring-aids-panel.tsx`); for the delete
+  one, `components/compounds/delete-confirm-dialog.tsx` lacks only a
+  `testID`, though Authoring aids' also disables its button during a run,
+  and the reset confirms aren't destructive, so it doesn't fit them. The
+  over-window tag and sentence of
+  `components/app-settings/story-defaults-budgets-summary.tsx` copy
+  `HeadroomWarning` (`components/story-settings/memory-headroom.tsx`).
+  Found at Slice 7c.9 (2027-01-02). **Settled by** one patch check, a
+  confirm both panels share, and an exported `HeadroomWarning`.
 
 - **A content edit moves a cut-off turn to "fell back" in the piggyback
   record.** The edit removes `metadata.cutOff`

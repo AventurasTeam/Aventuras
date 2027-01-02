@@ -1129,7 +1129,9 @@ ran. Try again.`). The latest pick wins:
   [banner](../../patterns/banners.md#variants), the wizard's
   [embedder gate](../wizard/wizard.md#embedder-gate-dialogs) and its
   [failed Finish](../wizard/wizard.md#embedder-unavailable-on-finish))
-  open `/settings?tab=memory&highlight=embedder`. Memory consumes the
+  open `/settings?tab=memory&highlight=embedder`; the banner and the
+  gate do so only when the reason leads to Memory, and other reasons
+  route to Embedding models or Providers. Memory consumes the
   params once on landing: the card's head scrolls into view and focus
   moves to the card, the screen reader's on native. What lays out late
   above the card is followed for a moment, until the user scrolls,

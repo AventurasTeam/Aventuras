@@ -866,8 +866,8 @@ One pull request.
   above 0, and only the model reads it.
 - **The links that exist for the embedder land on its card
   (2027-01-02).** The story list's banner, the wizard's embedder gate and
-  its `Open Memory settings` opened the Memory tab, whose only content used
-  to be that card. The five knob sections put it 1,700 to 2,400 px down
+  its failed Finish opened the Memory tab, whose only content used to be
+  that card. The five knob sections put it 1,700 to 2,400 px down
   the tab, so those links now open
   `/settings?tab=memory&highlight=embedder` (`settingsEmbedderHref`,
   `components/app-settings/settings-links.ts`): the card's head scrolls
