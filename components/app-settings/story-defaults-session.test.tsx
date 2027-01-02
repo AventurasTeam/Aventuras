@@ -323,6 +323,29 @@ describe('the Memory defaults in the save session', () => {
     expect(rowDefaults()).toEqual({ classifierCadence: 9 })
     expect(tab.dirty()).toEqual([])
   })
+
+  it('keep two knobs changed before the screen redraws', async () => {
+    const tab = mountMemory()
+    const rendered = section()
+    act(() => {
+      rendered.onChange({ ...rendered.draft, classifierCadence: 7 })
+      rendered.onChange({ ...rendered.draft, protectedBuffer: 3 })
+    })
+    expect(tab.dirty()).toEqual(['protected buffer', 'classifier cadence'])
+
+    expect(await tab.save()).toEqual(CLEAN_SAVE)
+
+    expect(commitSpy).toHaveBeenCalledExactlyOnceWith(
+      [
+        {
+          kind: 'patch-default-story-settings',
+          patch: { set: { protectedBuffer: 3, classifierCadence: 7 } },
+        },
+      ],
+      seeded.ctx,
+    )
+    expect(rowDefaults()).toMatchObject({ protectedBuffer: 3, classifierCadence: 7 })
+  })
 })
 
 describe('the embedder card on the Memory tab', () => {
