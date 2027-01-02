@@ -195,6 +195,9 @@
     "field": {
       "mode": "mode",
       "narration": "narration",
+      "genre": "genre",
+      "tone": "tone",
+      "setting": "setting",
       "suggestions": "suggestions",
       "suggestionCount": "suggestion count",
       "suggestionCategories": "suggestion categories",
