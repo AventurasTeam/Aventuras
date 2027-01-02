@@ -628,8 +628,8 @@ could delete a model under a turn that is embedding with it. `Remove`
 is refused, with a message naming why, while any story using the model
 has a run, a drain or a swap in flight, or while any call on the model
 is running, `Test embedder` and an execution-provider change among
-them. A call that never settles holds its model, and the run that made
-it, until the app restarts: its session can't be released under it, and
+them. A call that never settles holds its model, and a turn or a close
+that waits on it, until the app restarts: its session can't be released under it, and
 every later call on the model waits for the same one. The message names
 what is running:
 

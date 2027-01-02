@@ -902,7 +902,9 @@ The close first embeds the happenings in its range: the catch-up passes'
 rows have no vectors until the next sync stage, and only a re-run of the
 close revisits a closed range, so their duplicates would otherwise stay.
 The embed takes the 300 s bound per-turn retrieval's embeds take, and an
-embedder failure, the bound's expiry included, fails the close. It then
+embedder failure, the bound's expiry included, fails the close; a local
+embed has to answer the bound for that
+([model-management.md → Removal](./model-management.md#removal)). It then
 clusters happenings within the closed chapter range by:
 
 - Embedding similarity ≥ 0.80 (cosine).

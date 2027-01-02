@@ -174,10 +174,10 @@ screen shell already pads. Padding, not translation: the column holds
 it compresses, keeping its top edge. Web and Electron have no soft
 keyboard, and the column is a plain `flex-1` view there.
 
-**Not `KeyboardAvoidingView`.** Under the claimed mode, React
-Native's `KeyboardAvoidingView` with `behavior="height"` corrects a
-second time on Android, and the library's own with
-`automaticOffset` measures once and races an entering container's
+**Not `KeyboardAvoidingView`.** React Native's with
+`behavior="height"` went wrong on Android under the claimed mode
+([lessons-learned](../../../implementation/lessons-learned/keyboard-resize-mode-must-be-claimed.md#the-mode-is-claimed-but-nothing-else-may-assume-a-resized-window)),
+and the library's own with `automaticOffset` measures once and races an entering container's
 animation
 ([lessons-learned](../../../implementation/lessons-learned/kav-automatic-offset-animation-race.md)).
 

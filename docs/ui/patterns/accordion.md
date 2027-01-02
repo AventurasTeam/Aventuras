@@ -34,7 +34,7 @@ Card chrome is purely visual — adding a variant would mix presentation with be
 
 The explicit `border` + `rounded-md` + `bg-bg-raised` make each item card-shaped; the baseline's `border-b border-border` doubles up with consumer-side `border` to produce a uniform 1px outline on all four sides. `mb-3.5` provides the gap between cards.
 
-On native, `AccordionItem` sets `asChild`, so its `className` would land on a Reanimated `Animated.View`, which draws it there but not on web ([`nativewind-classname-on-animated-view.md`](../../implementation/lessons-learned/nativewind-classname-on-animated-view.md)). Both the baseline border and the consumer's classes therefore sit on a plain `View` inside it, and nowhere else, so card styling renders once on both platforms.
+`AccordionItem`'s own element would draw a `className` too, on native through the Reanimated `Animated.View` that `asChild` hands it to ([`nativewind-classname-on-animated-view.md`](../../implementation/lessons-learned/nativewind-classname-on-animated-view.md)). Both the baseline border and the consumer's classes therefore sit on a plain `View` inside it, and nowhere else, so card styling renders once on both platforms.
 
 ## Single vs multi-open
 
