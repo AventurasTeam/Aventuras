@@ -334,8 +334,9 @@ ten, so an endless update loop ends. A test that throws on purpose calls
 expects a change waits for it with `waitFor`. One that checks that a
 read changed nothing calls `flushReads()`
 ([`lib/cache/__tests__/flush-reads.ts`](../lib/cache/__tests__/flush-reads.ts))
-first, which runs past every read asked for so far, whatever the
-machine's load. A pause of some milliseconds can end before the read
+first, which runs past every read whose stand-in answers at once,
+whatever the machine's load. A slower read is held by a promise the test
+resolves itself. A pause of some milliseconds can end before the read
 does, and the check then passes without having looked.
 
 **Give `beforeEach` a block body.** Vitest treats a **callable**

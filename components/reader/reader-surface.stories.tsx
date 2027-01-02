@@ -4855,8 +4855,10 @@ export const SliceStreamBehindAnotherScreenHolds: Story = {
     press('Next chunk')
     await screen.findByText(REPLY_TEXT)
     box.style.display = ''
-    // Past the rest that catches a following reader up once it shows again.
-    await new Promise((resolve) => setTimeout(resolve, 400))
+    // Showing again starts a rest that catches a following reader up; this one's timer ends after it.
+    await waitFor(() => expect(scroller.clientHeight).toBeGreaterThan(0), SLICE_WAIT)
+    await frames(3)
+    await waitRest()
     expect(distanceFromBottom(scroller)).toBeGreaterThan(500)
   },
 }
@@ -4880,8 +4882,8 @@ export const SliceTrimThenShrinkStaysAtTheBottom: Story = {
     const height = box.offsetHeight
     box.style.flex = 'none'
     box.style.height = `${height - BANNER_HEIGHT_PX}px`
-    // The reader's answer to the shrink can come a frame after the scroll has settled.
-    await waitFor(() => expect(distanceFromBottom(scroller)).toBeLessThanOrEqual(1))
+    // The trim's own move reads as a scroll, so the re-pin waits for the next rest.
+    await waitFor(() => expect(distanceFromBottom(scroller)).toBeLessThanOrEqual(1), SLICE_WAIT)
   },
 }
 
