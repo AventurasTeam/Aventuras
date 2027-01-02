@@ -794,3 +794,12 @@ info`; edit the title before the "newer model" prompt comes up; press
   on a tablet-sized emulator, and more weren't tried. Found at its review
   (2027-01-02). **Settled by** a windowed list for the lists that hang in
   a portal, or by canon naming the exception.
+
+- **The searchable list's "Used by" leaves out five consumers.**
+  [`searchable-overlay-list.md`](../ui/patterns/searchable-overlay-list.md)
+  names four, and these use it too: `calendar-picker.tsx`,
+  `entity-picker.tsx`, `entry-ref-picker.tsx` and `preset-browser.tsx` in
+  `components/compounds/`, and World's `placement-field.tsx`. The page's
+  closing sentence on the calendar picker says it isn't a consumer. Found
+  at Slice 7c.2's review (2027-01-02). **Settled by** the five bullets and
+  that sentence put right.

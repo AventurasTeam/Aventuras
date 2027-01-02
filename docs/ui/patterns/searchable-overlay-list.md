@@ -6,7 +6,7 @@ on phone — hosting a search field and a virtualized,
 optionally-sectioned result list with keyboard navigation. A host
 with no trigger to anchor on takes the
 [centered form](#per-tier-dispatch), a Dialog in the Popover's place.
-Three patterns reduce to a search-and-pick-from-an-overlay
+Several patterns reduce to a search-and-pick-from-an-overlay
 interaction; this primitive is the part they share.
 
 Sister patterns: [`forms.md`](./forms.md) (the Input primitive the
