@@ -406,6 +406,12 @@ pub fn run() {
             app.handle()
                 .plugin(tauri_plugin_updater::Builder::new().build())?;
 
+            // The product name, so a dev build's window can't be mistaken for the real app's.
+            #[cfg(desktop)]
+            if let Some(window) = app.get_webview_window("main") {
+                window.set_title(&app.package_info().name)?;
+            }
+
             Ok(())
         })
         .plugin(tauri_plugin_fs::init())
