@@ -1135,7 +1135,7 @@ ran. Try again.`). The latest pick wins:
   params once on landing: the card's head scrolls into view and focus
   moves to the card, the screen reader's on native. What lays out late
   above the card is followed for a moment, until the user scrolls,
-  types or presses. A plain `tab=memory` link lands at the tab's top.
+  types or presses. A plain `tab=memory` link only shows the tab.
 
 - **Effective-dim default.** Conditional row, only when the
   selected default backend is `provider`, the picked model has
