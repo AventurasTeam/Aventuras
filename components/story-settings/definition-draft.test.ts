@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import type { BranchLeadRead } from '@/hooks/use-branch-lead'
 import type { Entity } from '@/lib/db'
+import { i18n } from '@/lib/i18n'
 import type { WizardPreset } from '@/lib/wizard'
 
 import {
@@ -15,7 +16,9 @@ import {
   toDefinitionDraft,
   type DefinitionDraft,
   type DefinitionEdits,
+  type DefinitionKey,
 } from './definition-draft'
+import type { FlaggedChange } from './flagged-fields'
 
 const STORED: DefinitionDraft = {
   mode: 'creative',
@@ -83,6 +86,16 @@ describe('definitionDirtyKeys', () => {
     expect(definitionDirtyKeys({ mode: 'creative', narration: 'third' }, STORED)).toEqual([])
   })
 
+  it('trims the stored side before it compares', () => {
+    const PADDED: DefinitionDraft = {
+      ...STORED,
+      setting: '  A harbour city.\n\nIt never dried out.\n',
+    }
+    expect(
+      savesSameDefinition('setting', { setting: 'A harbour city.\n\nIt never dried out.' }, PADDED),
+    ).toBe(true)
+  })
+
   it.each<[string, DefinitionEdits, string[]]>([
     ['a mode', { mode: 'adventure' }, ['mode']],
     ['a narration', { narration: 'second' }, ['narration']],
@@ -120,9 +133,28 @@ describe('definitionDirtyFields', () => {
       'setting',
     ])
   })
+
+  it('reads each label from the copy, not from the key', () => {
+    const original = String(i18n.getResource('en', 'storySettings', 'generation.field.genre'))
+    i18n.addResource('en', 'storySettings', 'generation.field.genre', 'Genre of the story')
+    try {
+      expect(definitionDirtyFields(['genre', 'mode'])).toEqual(['Genre of the story', 'mode'])
+    } finally {
+      i18n.addResource('en', 'storySettings', 'generation.field.genre', original)
+    }
+  })
 })
 
 describe('definitionFlaggedChanges', () => {
+  it.each<[string, DefinitionKey, FlaggedChange[]]>([
+    ['narration', 'narration', [{ key: 'narration' }]],
+    ['mode', 'mode', [{ key: 'mode', to: 'adventure' }]],
+  ])('flags %s on its own', (_name, key, changes) => {
+    expect(
+      definitionFlaggedChanges([key], { ...STORED, mode: 'adventure', narration: 'first' }),
+    ).toEqual(changes)
+  })
+
   it('flags mode, by what the draft makes it, and narration', () => {
     expect(
       definitionFlaggedChanges(['mode', 'narration', 'genre'], {
@@ -197,5 +229,16 @@ describe('pickReplacesTyping', () => {
     ['the stored text with more typed', { label: 'Noir', promptBody: 'Rain, debt, and dogs.' }],
   ])('is true over %s', (_name, current) => {
     expect(pickReplacesTyping(current, STORED.genre, PRESETS)).toBe(true)
+  })
+
+  it('compares the stored text trimmed, as it compares the field', () => {
+    const PADDED: Labeled = { label: ' Noir ', promptBody: '\nRain, debt, and bad options.\n' }
+    expect(
+      pickReplacesTyping(
+        { label: 'Noir', promptBody: 'Rain, debt, and bad options.' },
+        PADDED,
+        PRESETS,
+      ),
+    ).toBe(false)
   })
 })
