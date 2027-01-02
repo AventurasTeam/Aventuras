@@ -4697,13 +4697,6 @@ Steps: fork a branch, return to the hub and pick another branch before
 the list has updated. Read, not run. **Revisit signal:** a fork missing
 from the hub's picker. Routed from triage 2026-12-29.
 
-#### The Delta log filter's placeholder is cut at large font scale
-
-At a system font scale of 1.8 the filter field's placeholder loses its
-top on Android. Seen once, in passing, on the emulator: Diagnostics Hub,
-Delta log tab. **Revisit signal:** seen again, or a pass over large
-text. Routed from triage 2026-12-29.
-
 ### Code structure (parked)
 
 #### The E2E embedder cache can rebuild under a parallel run
