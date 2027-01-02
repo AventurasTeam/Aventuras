@@ -1091,6 +1091,14 @@ export const CenteredOpensATitledDialog: Story = {
     }, LIST_WAIT)
     expect(search.getBoundingClientRect().top).toBeCloseTo(searchTop, 0)
 
+    // The field holds still while the results narrow and come back.
+    await userEvent.type(search, '199')
+    await waitFor(() => expect(screen.getAllByRole('option')).toHaveLength(1), LIST_WAIT)
+    expect(search.getBoundingClientRect().top).toBeCloseTo(searchTop, 0)
+    await userEvent.clear(search)
+    await waitFor(() => expect(screen.getAllByRole('option').length).toBeGreaterThan(1), LIST_WAIT)
+    expect(search.getBoundingClientRect().top).toBeCloseTo(searchTop, 0)
+
     await userEvent.keyboard('{Escape}')
     await listGone()
     await waitFor(() => expect(centeredOpener()).toHaveFocus())
@@ -1130,6 +1138,115 @@ export const EscapeClearsTheCenteredListsQueryFirst: Story = {
 
     await userEvent.keyboard('{Escape}')
     await listGone()
+  },
+}
+
+// F2 lands every row, as a late read does; F3 leaves a short list.
+function LateRowsDemo() {
+  const [open, setOpen] = useState(false)
+  const [count, setCount] = useState(0)
+  const [query, setQuery] = useState('')
+  const sections = useMemo(
+    () =>
+      filterLong(query)
+        .map((section) => ({ ...section, rows: section.rows.slice(0, count) }))
+        .filter((section) => section.rows.length > 0),
+    [query, count],
+  )
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'F2') setCount(200)
+      else if (e.key === 'F3') setCount(3)
+    }
+    document.addEventListener('keydown', onKeyDown, true)
+    return () => document.removeEventListener('keydown', onKeyDown, true)
+  }, [])
+  return (
+    <View className="min-h-screen w-80 flex-col items-stretch gap-3 p-8">
+      <TierMark />
+      <Button onPress={() => setOpen(true)}>
+        <Text>Open from code</Text>
+      </Button>
+      <SearchableOverlayList<Item>
+        searchPlacement="in-overlay"
+        centered
+        open={open}
+        onOpenChange={setOpen}
+        ariaLabel="Item picker"
+        searchPlaceholder="Search items…"
+        sections={sections}
+        onQueryChange={setQuery}
+        renderRow={(row) => <Text size="sm">{row.data.label}</Text>}
+        onActivate={(row) => centeredPicked(row.data.label)}
+      />
+    </View>
+  )
+}
+
+const heightOf = (element: HTMLElement) => element.getBoundingClientRect().height
+
+/** searchable-overlay-list.md → Per-tier dispatch: it keeps its tallest height until it closes. */
+export const CenteredKeepsItsTallestHeightUntilItCloses: Story = {
+  render: () => <LateRowsDemo />,
+  play: async () => {
+    await waitForTier('desktop')
+    const { dialog, search } = await openCentered()
+    await waitForStableHeight(dialog)
+    const loading = heightOf(dialog)
+    expect(loading).toBeLessThan(250)
+
+    await userEvent.keyboard('{F2}')
+    await waitFor(() => expect(heightOf(dialog)).toBeGreaterThan(400), LIST_WAIT)
+    await waitForStableHeight(dialog)
+    const tall = heightOf(dialog)
+    const searchTop = search.getBoundingClientRect().top
+    await userEvent.type(search, 'zzz')
+    await waitFor(() => expect(screen.queryByRole('listbox')).toBeNull())
+    expect(search.getBoundingClientRect().top).toBeCloseTo(searchTop, 0)
+    expect(heightOf(dialog)).toBeCloseTo(tall, 0)
+    await userEvent.clear(search)
+    await screen.findByRole('listbox', undefined, LIST_WAIT)
+    expect(search.getBoundingClientRect().top).toBeCloseTo(searchTop, 0)
+
+    await userEvent.keyboard('{Escape}')
+    await listGone()
+    await userEvent.keyboard('{F3}')
+    const reopened = await openCentered()
+    await waitFor(() => expect(screen.getAllByRole('option')).toHaveLength(3), LIST_WAIT)
+    await waitForStableHeight(reopened.dialog)
+    expect(heightOf(reopened.dialog)).toBeLessThan(300)
+  },
+}
+
+export const CenteredCapsTheHeightItKept: Story = {
+  render: () => <CenteredDemo />,
+  play: async () => {
+    // Storybook's own page can't resize the window.
+    const browser = await import('vitest/browser').catch(() => null)
+    if (browser === null) return
+    const { innerWidth, innerHeight } = window
+    await waitForTier('desktop')
+    const { dialog, search } = await openCentered()
+    await waitForStableHeight(dialog)
+    const tall = heightOf(dialog)
+    await userEvent.type(search, '199')
+    const row = await screen.findByRole('option', { name: 'Item 199' })
+
+    try {
+      await browser.page.viewport(innerWidth, 360)
+      await waitFor(() => expect(heightOf(dialog)).toBeLessThanOrEqual(360 * 0.9 + 1), LIST_WAIT)
+      const box = dialog.getBoundingClientRect()
+      expect(box.top).toBeGreaterThanOrEqual(0)
+      expect(box.bottom).toBeLessThanOrEqual(360)
+      expect(search.getBoundingClientRect().top).toBeGreaterThanOrEqual(box.top)
+      expect(row.getBoundingClientRect().bottom).toBeLessThanOrEqual(box.bottom)
+      const listbox = within(dialog).getByRole('listbox')
+      expect(listbox.getBoundingClientRect().bottom).toBeLessThanOrEqual(box.bottom)
+    } finally {
+      await browser.page.viewport(innerWidth, innerHeight)
+    }
+    // The cap held it down without taking the height it keeps.
+    await waitFor(() => expect(heightOf(dialog)).toBeCloseTo(tall, 0), LIST_WAIT)
   },
 }
 

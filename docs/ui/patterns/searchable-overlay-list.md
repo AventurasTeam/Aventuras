@@ -105,7 +105,9 @@ type TriggerProps = {
 type SearchableOverlayListProps<T> = {
   // — mode (required) —
   searchPlacement: 'as-trigger' | 'in-overlay'
-  centered?: boolean // 'in-overlay', no trigger: a Dialog off phone (see Per-tier dispatch)
+  // A Dialog off phone (see Per-tier dispatch). With it the type requires 'in-overlay', open,
+  // onOpenChange and ariaLabel, and refuses renderTrigger.
+  centered?: boolean
 
   // — open lifecycle —
   open?: boolean // controlled; omit → uncontrolled
@@ -131,7 +133,7 @@ type SearchableOverlayListProps<T> = {
   scrollRequest?: { sectionId: string; key: number } // either shape: while open, each new key scrolls that header to the top once
 
   // — 'in-overlay' mode —
-  renderTrigger?: (p: TriggerProps) => ReactNode // required when searchPlacement='in-overlay'
+  renderTrigger?: (p: TriggerProps) => ReactNode // 'in-overlay' needs it, a centered list takes none
 
   // — 'as-trigger' mode (substrate renders the trigger-as-input) —
   valueLabel?: string // committed value shown when idle
@@ -265,7 +267,10 @@ native that cap stands alone, since it makes room for the soft
 keyboard. The Dialog registers itself as a blocking overlay, so
 `suppressOverlayRegistration` doesn't reach it. It is driven through the
 controlled `open`, and a list that is open while the window narrows to
-phone closes, as the anchored one does.
+phone closes, as the anchored one does. It opens at the size of its
+list and then keeps the tallest height it has had until it closes, so
+the search field holds still while the results narrow; the cap still
+wins when the window or the soft keyboard takes the room.
 
 ### The two shapes differ in only three switches
 
@@ -354,13 +359,16 @@ since the Sheet whose exit it waits for is gone. Off phone the row
 acts at once, like any other.
 
 **Open/close behavior.** On close, focus returns to the trigger and
-`query` resets to the empty string — the overlay always opens fresh.
-On open, behavior keys off `searchPlacement`: `in-overlay` opens
-with an empty query (a pure picker browses the full list);
-`as-trigger` seeds `query` from `valueLabel`, text-selected and
-editable, because a combobox field must open showing its committed
-value, not blank. When `valueLabel` is empty the `as-trigger` field
-opens empty too.
+`query` resets to the empty string — the overlay always opens fresh. A
+centered list has no trigger: its Dialog returns focus as every Dialog
+does ([Close focus](./overlays.md#close-focus)), and its phone Sheet
+has nowhere to return it, as any
+[Sheet](./overlays.md#sheet--aria-contract) opened without one. On
+open, behavior keys off `searchPlacement`: `in-overlay` opens with an
+empty query (a pure picker browses the full list); `as-trigger` seeds
+`query` from `valueLabel`, text-selected and editable, because a
+combobox field must open showing its committed value, not blank. When
+`valueLabel` is empty the `as-trigger` field opens empty too.
 
 **`initialScrollRowId`.** On open, the substrate scrolls that row
 into view, mid-viewport. This keeps three concepts separate:
@@ -481,9 +489,9 @@ therefore not a substrate consumer either.
   `Section.header` — is consumer-supplied. Consumers route their own
   copy through the translation surface; the substrate has nothing to
   translate.
-- **Baseline:** composed from the existing `Popover`, `Sheet`, and
-  `Input` primitives plus the virtualizer — no react-native-reusables
-  scaffold of its own. Per
+- **Baseline:** composed from the existing `Popover`, `Sheet`, `Dialog`
+  and `Input` primitives plus the virtualizer — no
+  react-native-reusables scaffold of its own. Per
   [`components.md`](../components.md), it lives in `components/ui/`
   as a primitive.
 

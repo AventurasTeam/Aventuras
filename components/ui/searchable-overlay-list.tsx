@@ -105,13 +105,8 @@ type TriggerProps = {
   'aria-controls'?: string
 }
 
-type SearchableOverlayListProps<T> = {
+type ListProps<T> = {
   searchPlacement: 'as-trigger' | 'in-overlay'
-  /**
-   * Off phone, opens as a Dialog titled `ariaLabel` rather than a popover on its trigger: for a
-   * host with no trigger to anchor on. Takes `in-overlay` and a controlled `open`.
-   */
-  centered?: boolean
 
   open?: boolean
   onOpenChange?: (open: boolean) => void
@@ -189,6 +184,21 @@ type SearchableOverlayListProps<T> = {
   className?: string
 }
 
+// A centered list has no trigger: its host opens and closes it, and its name is the Dialog's title.
+type CenteredProps =
+  | { centered?: false }
+  | {
+      /** Off phone, opens as a Dialog titled `ariaLabel` rather than a popover on a trigger. */
+      centered: true
+      searchPlacement: 'in-overlay'
+      open: boolean
+      onOpenChange: (open: boolean) => void
+      ariaLabel: string
+      renderTrigger?: never
+    }
+
+type SearchableOverlayListProps<T> = ListProps<T> & CenteredProps
+
 // w-full so the row Pressable spans its parent container — without it
 // RN-Web's View defaults make the Pressable size to its content, leaving
 // a flex-1 + trailing-aligned cell layout floating short of the right edge.
@@ -229,6 +239,8 @@ function inlinePopoverStyle({ x, y, width, height }: WindowRect): ViewStyle {
 
 const STATIC_STYLES = {
   flex1: { flex: 1 } as ViewStyle,
+  // The Dialog panel has a cap and no height, where Yoga gives a zero basis no height at all.
+  sizedByRows: { flexGrow: 1, flexShrink: 1 } as ViewStyle,
   overlayChrome: {
     maxHeight: OVERLAY_MAX_HEIGHT,
     overflow: 'hidden' as const,
@@ -1428,11 +1440,29 @@ function SearchInput({
   )
 }
 
+// Keeps the tallest height its content has had while mounted, so a centered panel never re-centres
+// as a list narrows. A strut, not a min-height: under the panel's cap the row shrinks past it.
+function HeldHeight({ children }: { children: ReactNode }) {
+  const [tallest, setTallest] = useState(0)
+  return (
+    <View
+      className="shrink flex-row"
+      onLayout={(e) => {
+        const { height } = e.nativeEvent.layout
+        setTallest((held) => Math.max(held, height))
+      }}
+    >
+      <View className="flex-1">{children}</View>
+      <View style={{ height: tallest }} />
+    </View>
+  )
+}
+
 type CenteredDialogProps = {
   open: boolean
   onOpenChange: (open: boolean) => void
   /** Names the dialog: `DialogContent` takes its name from a title, never from `aria-label`. */
-  title: string | undefined
+  title: string
   onEscapeKeyDown: (event: Event) => void
   children: ReactNode
 }
@@ -1455,15 +1485,17 @@ function CenteredDialog({
         className="gap-0"
         style={{ maxHeight }}
       >
-        <DialogTitle className="mb-4 pr-8">{title}</DialogTitle>
-        {children}
+        <HeldHeight>
+          <DialogTitle className="mb-4 pr-8">{title}</DialogTitle>
+          {children}
+        </HeldHeight>
       </DialogContent>
     </Dialog>
   )
 }
 
-// Shape 2 — dialog wrapping a combobox + listbox. Phone uses Sheet, non-phone uses
-// rn-primitives Popover with a portaled dialog. Both render role="dialog" with a
+// Shape 2 — dialog wrapping a combobox + listbox. Phone uses Sheet; off phone an rn-primitives
+// Popover with a portaled dialog, or a Dialog when centered. Each renders role="dialog" with a
 // pinned search input, a results region, and an optional sticky footer.
 function Shape2Dialog<T>(props: SearchableOverlayListProps<T>) {
   const tier = useTier()
@@ -1672,6 +1704,7 @@ function Shape2Dialog<T>(props: SearchableOverlayListProps<T>) {
     if (clearsFirst) event.preventDefault()
   }
 
+  const centeredOffPhone = centered && !isPhone
   const body = (
     <>
       <SearchInput
@@ -1716,8 +1749,8 @@ function Shape2Dialog<T>(props: SearchableOverlayListProps<T>) {
         // Sheet has p-6 outer padding — bleed rows full-width via -mx-6 so dividers /
         // tint hover reach the sheet edge. Popover has p-4 + lighter row chrome, so no
         // bleed (rows respect the container padding; text aligns with the search field).
-        className={cn(isPhone ? '-mx-6' : '', 'flex-1')}
-        style={STATIC_STYLES.flex1}
+        className={cn(isPhone ? '-mx-6' : '', !centeredOffPhone && 'flex-1')}
+        style={centeredOffPhone ? STATIC_STYLES.sizedByRows : STATIC_STYLES.flex1}
       />
       {renderFooter ? (
         <View className="mt-3 border-t border-border pt-3">
@@ -1756,12 +1789,12 @@ function Shape2Dialog<T>(props: SearchableOverlayListProps<T>) {
     )
   }
 
-  if (centered) {
+  if (props.centered) {
     return (
       <CenteredDialog
         open={open}
         onOpenChange={setOpen}
-        title={ariaLabel}
+        title={props.ariaLabel}
         onEscapeKeyDown={onEscapeKeyDown}
       >
         {body}

@@ -6,13 +6,18 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { __addTestUiLanguage, __resetUiLanguages, applyUiLanguage } from '@/lib/i18n'
 
 import { Autocomplete } from './autocomplete'
-import { SearchableOverlayList } from './searchable-overlay-list'
+import {
+  SearchableOverlayList,
+  type Section,
+  type SearchableOverlayListProps,
+} from './searchable-overlay-list'
 
 type FieldProps = { value: string; onChangeText: (text: string) => void }
 const device = vi.hoisted(() => ({
   tier: 'phone',
   type: (_text: string): void => {},
   mountedWith: '',
+  list: null as { className?: string; style?: unknown } | null,
 }))
 vi.mock('@/hooks/use-tier', () => ({ useTier: () => device.tier }))
 // This project resolves react-native to RN Web, so the native branch needs its platform pinned.
@@ -34,8 +39,8 @@ vi.mock('react-native', async (importOriginal) => {
     },
   }
 })
-// Stubbed: each ships native code, JSX or Flow the unit bundler can't load, and the closed list
-// renders only its trigger.
+// Stubbed: each ships native code, JSX or Flow the unit bundler can't load, and none of their
+// output is under test.
 vi.mock('@gorhom/bottom-sheet', () => ({
   BottomSheetSectionList: null,
   SCROLLABLE_STATUS: {},
@@ -46,15 +51,18 @@ vi.mock('@rn-primitives/portal', () => ({ Portal: null }))
 vi.mock('@rn-primitives/slot', () => ({ Slot: null }))
 vi.mock('lucide-react-native', () => ({ Check: null, Search: null, X: null }))
 vi.mock('react-native-gesture-handler', () => ({
-  ScrollView: ({ children }: { children: ReactNode }) => children,
+  ScrollView: ({ children, className, style }: Record<string, unknown>) => {
+    device.list = { className: className as string | undefined, style }
+    return children
+  },
 }))
 vi.mock('react-native-reanimated', () => ({ useAnimatedReaction: () => {} }))
 vi.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: null }))
 vi.mock('react-native-screens', () => ({ FullWindowOverlay: null }))
 vi.mock('@/components/ui/icon', () => ({ Icon: () => null }))
 vi.mock('@/components/ui/dialog', () => ({
-  Dialog: () => null,
-  DialogContent: () => null,
+  Dialog: ({ open, children }: { open: boolean; children: ReactNode }) => (open ? children : null),
+  DialogContent: ({ children }: { children: ReactNode }) => children,
   DialogTitle: () => null,
 }))
 vi.mock('@/components/ui/sheet', () => ({ Sheet: () => null, SheetContent: () => null }))
@@ -68,6 +76,57 @@ afterEach(() => {
   cleanup()
   __resetUiLanguages()
   device.tier = 'phone'
+  device.list = null
+})
+
+describe("a native tablet's centered list", () => {
+  it('sizes by its rows and shrinks under the cap: a zero basis leaves it no height', () => {
+    device.tier = 'tablet'
+    render(
+      <SearchableOverlayList<string>
+        searchPlacement="in-overlay"
+        centered
+        open
+        onOpenChange={() => {}}
+        ariaLabel="Lead"
+        sections={[{ id: 'all', rows: [{ id: 'a', data: 'A' }] }]}
+        onQueryChange={() => {}}
+        renderRow={() => null}
+        onActivate={() => {}}
+      />,
+    )
+
+    expect(device.list).toEqual({ className: '', style: { flexGrow: 1, flexShrink: 1 } })
+  })
+})
+
+describe('the props of a centered list', () => {
+  it('ask for a name and a controlled open, and take no trigger, at the type level', () => {
+    type Props = SearchableOverlayListProps<string>
+    const base = {
+      sections: [] as Section<string>[],
+      onQueryChange: () => {},
+      renderRow: () => null,
+      onActivate: () => {},
+    }
+    const named = { ...base, ariaLabel: 'Lead', onOpenChange: () => {} }
+    const whole = { ...named, centered: true, open: false, searchPlacement: 'in-overlay' } as const
+    const accepted: Props = whole
+
+    // @ts-expect-error a centered list is named by `ariaLabel`.
+    const unnamed: Props = { ...whole, ariaLabel: undefined }
+    // @ts-expect-error it has no trigger to draw.
+    const triggered: Props = { ...whole, renderTrigger: () => null }
+    // @ts-expect-error it opens by `open` alone.
+    const uncontrolled: Props = { ...whole, open: undefined }
+    // @ts-expect-error and reports its closing.
+    const silent: Props = { ...whole, onOpenChange: undefined }
+    // @ts-expect-error its search field is inside it.
+    const inline: Props = { ...whole, searchPlacement: 'as-trigger' }
+
+    const all = [accepted, unnamed, triggered, uncontrolled, silent, inline]
+    expect(all.map((props) => props.centered)).toEqual([true, true, true, true, true, true])
+  })
 })
 
 describe("a native phone list's field-shaped trigger", () => {
