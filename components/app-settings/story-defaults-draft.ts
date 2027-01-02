@@ -1,3 +1,4 @@
+import { pickKeys } from '@/components/settings/use-held-edits'
 import {
   changedComposerPrefs,
   type ComposerPrefs,
@@ -48,9 +49,7 @@ function patchOps<K extends DefaultStorySettingsKey>(
     {
       kind: 'patch-default-story-settings',
       patch: {
-        ...(set.length === 0
-          ? {}
-          : { set: Object.fromEntries(set.map((key) => [key, values[key]])) }),
+        ...(set.length === 0 ? {} : { set: pickKeys(values, set) }),
         ...(remove.length === 0 ? {} : { remove }),
       },
     },

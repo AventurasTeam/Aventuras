@@ -937,7 +937,7 @@ describe('App Settings session hooks', () => {
     >()
   })
 
-  it('make every section pass its draft, since every section’s ops diff the live store', () => {
+  it('make every section pass the draft its after-commit check compares', () => {
     expectTypeOf<AppSettingsSectionRegistration['getDraftSnapshot']>().toEqualTypeOf<
       () => unknown
     >()

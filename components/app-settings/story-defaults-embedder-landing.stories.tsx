@@ -151,6 +151,11 @@ async function expectAtTop() {
   expect(isInPane(heading(COPY.embedder))).toBe(false)
 }
 
+/** A landing's layout event, its measure and its scroll each take a step of their own. */
+async function aFewFrames() {
+  for (let frame = 0; frame < 6; frame += 1) await new Promise(requestAnimationFrame)
+}
+
 /** Makes the first section taller, as a row that lays out again does. */
 function growAbove(by: number) {
   const section = heading(COPY.chapterClose).parentElement!
@@ -203,6 +208,8 @@ export const PlainMemoryLinkStaysAtTheTop: Story = {
   play: async () => {
     await waitForTier('desktop', WAIT)
     arrive({ tab: 'memory' })
+    await screen.findByRole('heading', { name: COPY.embedder }, WAIT)
+    await aFewFrames()
     await expectAtTop()
     expect(document.body).toHaveFocus()
   },
@@ -302,8 +309,7 @@ export const OwnScrollEndsTheLanding: Story = {
     growAbove(1400)
     await waitFor(() => expect(sizes).toBe(2), WAIT)
     observer.disconnect()
-    // The layout event, its measure and the scroll it would ask for each take a step of their own.
-    for (let frame = 0; frame < 6; frame += 1) await new Promise(requestAnimationFrame)
+    await aFewFrames()
     expect(pane.scrollTop).toBe(0)
   },
 }

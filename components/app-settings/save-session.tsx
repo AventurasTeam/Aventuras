@@ -153,7 +153,10 @@ export type AppSettingsSectionRegistration = {
   dirtyFields: readonly string[]
   /** This section's ops for the save; side-effect free. */
   getOps: () => readonly AppSettingsOp[]
-  /** After-commit check's draft. Required: ops diff the live store, which the commit reloads. */
+  /**
+   * The draft the after-commit check compares, read before and after the commit. Required: the
+   * commit reloads the stored values an op was built against, so ops can't show a draft that moved.
+   */
   getDraftSnapshot: () => unknown
   invalidReason?: string
   reset: () => void

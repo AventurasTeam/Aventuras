@@ -418,6 +418,34 @@ describe('the Memory defaults in the save session', () => {
     expect(tab.dirty()).toEqual([])
   })
 
+  it('read clean once a Save lands, whatever another write changed while it was out', async () => {
+    const tab = mountMemory()
+    tab.edit({ classifierCadence: 7 })
+    const release = holdNextCommit()
+    let saving: Promise<SaveOutcome> | undefined
+    await act(async () => {
+      saving = tab.session().save()
+    })
+    await act(async () => {
+      seeded.sqlite.exec(
+        "UPDATE app_settings SET default_story_settings = json_set(default_story_settings, '$.protectedBuffer', 3)",
+      )
+      await rehydrateAppSettings(seeded.ctx.db)
+    })
+    expect(section().draft).toMatchObject({ classifierCadence: 7, protectedBuffer: 3 })
+
+    let outcome: SaveOutcome | undefined
+    await act(async () => {
+      release()
+      outcome = await saving
+    })
+
+    expect(outcome).toEqual(CLEAN_SAVE)
+    expect(rowDefaults()).toMatchObject({ classifierCadence: 7, protectedBuffer: 3 })
+    expect(section().draft).toMatchObject({ classifierCadence: 7, protectedBuffer: 3 })
+    expect(tab.dirty()).toEqual([])
+  })
+
   it('keep the lore cap put back while its Save is out, and write it back on the next one', async () => {
     const tab = mountMemory()
     act(() => cap().onChange(0))
@@ -470,7 +498,7 @@ describe('the Memory defaults in the save session', () => {
 })
 
 describe('the embedder card on the Memory tab', () => {
-  it('writes at once and leaves the draft and its dirty fields as they were', async () => {
+  it('keeps a knob’s edit through a write of the embedder defaults, and its Save keeps them', async () => {
     const tab = mountMemory()
     tab.edit({ protectedBuffer: 3 })
 
@@ -554,6 +582,21 @@ describe('the Composer defaults in the save session', () => {
 
     expect(composer().value).toMatchObject({ composerModesEnabled: false, suggestionCount: 5 })
     expect(tab.dirty()).toEqual(['composer modes', 'suggestion count'])
+  })
+
+  it('go back to the stored prefs on Discard, writing nothing', () => {
+    const before = seeded.row()
+    const tab = mountComposer()
+    const stored = composer().value
+    tab.change({ composerWrapPov: 'third', suggestionCount: 5 })
+    expect(tab.dirty()).toHaveLength(2)
+
+    act(() => tab.session().discard())
+
+    expect(composer().value).toEqual(stored)
+    expect(tab.dirty()).toEqual([])
+    expect(commitSpy).not.toHaveBeenCalled()
+    expect(seeded.row()).toEqual(before)
   })
 
   it('keep a count put back while its Save is out, and write it back on the next one', async () => {
@@ -659,6 +702,18 @@ describe('the default palettes in the save session', () => {
     expect(await tab.save()).toEqual({
       status: 'invalid',
       reason: 'Adventure: Two categories share a label',
+    })
+    expect(commitSpy).not.toHaveBeenCalled()
+  })
+
+  it('name Creative when it is the one whose labels refuse the Save', async () => {
+    const tab = mountComposer()
+    showMode('creative')
+    rename('cre_turn', 'beat')
+
+    expect(await tab.save()).toEqual({
+      status: 'invalid',
+      reason: 'Creative: Two categories share a label',
     })
     expect(commitSpy).not.toHaveBeenCalled()
   })

@@ -113,7 +113,7 @@ export const OverTheWindow: Story = {
     const body = t('storySettings:memory.headroom.budgetsOver', { window: 8192 })
     expect(shown()).toBe(`${ofWindowLine(9000, 8192)}${tag}${body}`)
     expect(figuresIn(shown())).toEqual(['9,000', '8,192', '8,192'])
-    // App Settings has no story, so nothing here leads to a model's window.
+    // app-settings.md → Memory: a warning alone, with no `Set window` link.
     expect(screen.queryByRole('link')).not.toBeInTheDocument()
   },
 }
