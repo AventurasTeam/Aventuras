@@ -20,9 +20,14 @@ afterEach(() => {
 
 const nextFrame = () => vi.advanceTimersToNextFrame()
 
-/** On a field inside the page, since a listener on the page alone would miss one that stops there. */
+// RN-Web's text field stops its keydowns (lessons-learned/rnweb-textinput-stops-keydown.md), so only
+// a listener on the way down hears one.
+const KEPT = ['keydown', 'wheel', 'mousedown']
+
+/** Sends them from a field that lets none of `KEPT` bubble. */
 function send(...events: Event[]) {
   const field = document.body.appendChild(document.createElement('input'))
+  for (const type of KEPT) field.addEventListener(type, (event) => event.stopPropagation())
   for (const event of events) field.dispatchEvent(event)
 }
 
