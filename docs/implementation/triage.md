@@ -118,15 +118,6 @@ info`; edit the title before the "newer model" prompt comes up; press
   tested. Older than Slice 7c.1,
   found at its final review (2027-01-01). **Settled by** one assertion in
   the core's test.
-- **Two tests that can fail under load alone.**
-  `lib/actions/stories/duplicate-story.test.ts`, "picks the copy's current
-  branch over more branches than an SQL function takes arguments", once
-  ran past its 5 s limit in a whole-project run, and
-  `components/reader/worldtime-edit-sheet.stories.tsx`, "Backdrop Closes
-  Untouched", once found `pointer-events: none` on the scrim it presses
-  (`components/ui/sheet-scrim-probe.ts`). Both passed alone and on a rerun
-  (2027-01-01). **Settled by** a longer limit for the first, and a wait on
-  the scrim for the second.
 - **An edit and a fold in the same instant leave a phone's tab list over an
   unsaved settings tab.** Steps, on Story Settings and App Settings alike:
   the wide layout shows the first tab without selecting it; a key lands in

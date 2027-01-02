@@ -316,9 +316,10 @@ export const BackdropPressCloses: Story = {
   render: () => <BackdropHarness />,
   play: async () => {
     const trigger = await openSheet()
-    const { scrim, coords } = await findSheetScrim(screen.getByText(LANDMARK))
+    const landmark = screen.getByText(LANDMARK)
+    const { scrim } = await findSheetScrim(landmark)
     await waitFor(() => expect(getComputedStyle(scrim).opacity).toBe('0.4'), BACKDROP_WAIT)
-    await userEvent.pointer([{ keys: '[MouseLeft]', target: scrim, coords }])
+    await pressSheetScrim(landmark)
     await waitFor(() => expect(trigger).toHaveAttribute('aria-expanded', 'false'), BACKDROP_WAIT)
   },
 }
