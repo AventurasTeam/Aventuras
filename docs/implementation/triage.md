@@ -375,15 +375,59 @@ info`; edit the title before the "newer model" prompt comes up; press
   `5,500 tokens`. The default-embedder card's heading
   (`components/compounds/embedder-default-card.tsx`) is level 2 and
   smaller among the Memory tab's level 3 headings, so a screen reader puts
-  App-wide limits under it. At phone width the save bar
+  App-wide limits under it. A Memory knob takes a whole number the schema
+  refuses, past 9,007,199,254,740,991 (`isCount` in
+  `components/story-settings/memory-knobs.ts`), so Save is offered and then
+  fails with no field named, on Story Settings as well. A comment in
+  `components/story-settings/suggestion-categories-draft.ts` says a story
+  with no categories still emits suggestions; `settingsAllowEmission`
+  refuses it. At phone width the save bar
   (`components/compounds/save-bar.tsx`) cuts its list of unsaved fields to
   an ellipsis (seen at 390 px on web). And
   `lib/stores/__tests__/saved-settings-lint.test.ts`, "flags
   storiesStore.applySaved outside its save", once ran past its 5 s limit
   under load and passes alone. Found at Slice 7c.9 (2027-01-02).
-  **Settled by** `.int()`, `{{tokens, number}}`, a level 3 heading, a save
-  bar that keeps the list readable at that width, and a longer limit for
-  the lint test.
+  **Settled by** `.int()`, `{{tokens, number}}`, a level 3 heading,
+  `Number.isSafeInteger`, a true comment, a save bar that keeps the list
+  readable at that width, and a longer limit for the lint test.
+
+- **A space typed after a category's name can undo a saved rename, after a
+  Save whose re-read failed.** In App Settings · Composer rename Action to
+  Hit and Save; the write lands, its re-read fails, and the toast asks for
+  a restart. Instead, type a space after the Action still shown, which
+  counts as no edit, go to Memory, change a knob and Save. That re-read
+  works, and the space now reads as an unsaved edit of a hidden tab: the
+  next Save writes Action over Hit, and a dev build stops with "dirty at
+  once". `useHeldEditsCore` (`components/settings/use-held-edits.ts`)
+  drops an edit that saves the same once the stored value under it moves,
+  but not while a Save is out, and by then it has taken the moved value for
+  the one it knew. The rule came with Story Settings' panels (#1074), which
+  share the hook. Found by a random run at Slice 7c.9's review
+  (2027-01-02). **Settled by** the hook telling an edit made before the
+  Save from a value put back while it is out, which it must keep.
+
+- **Deleting a suggestion category by keyboard drops the focus.** On web,
+  press Enter on a row's trash button and again on `Delete`: the button
+  goes with its row, focus falls to the page, and the next Tab starts from
+  the top of the panel. A screen reader loses its place too. Cancel returns
+  to the trash button as it should. Story Settings · Generation has had it
+  since it first asked; App Settings · Composer has the same confirm. Ran in
+  Storybook at Slice 7c.9's review (2027-01-02).
+  [`overlays.md → Close focus`](../ui/patterns/overlays.md#close-focus)
+  allows nowhere as the last resort, so canon isn't broken. **Settled by**
+  `returnFocusTo` naming the editor's `+ Add category`, which
+  `SuggestionCategoriesEditor` would hand out.
+
+- **On Android the keyboard covers the wizard's last step.** Open step 5 on
+  a phone and tap `Description`: the keyboard covers the field, and dragging
+  the step doesn't bring it up, nor the `Open Memory settings` button of a
+  failed Finish below it, until the keyboard is closed.
+  [`wizard.md → Mobile expression`](../ui/screens/wizard/wizard.md#mobile-expression)
+  says the step reflows above the keyboard. Seen once on a slot's emulator
+  (a dev client built 2026-12-17) at Slice 7c.9's review (2027-01-02); the
+  cause wasn't looked into, and the wizard's layout isn't this slice's.
+  **Settled by** a look on a phone with a current build, then a fix or a
+  corrected canon line.
 
 - **Slice 7c.9 left three pieces written twice.** `planPatch`
   (`lib/actions/settings/story-defaults.ts`) repeats the patch rules of
@@ -406,24 +450,34 @@ info`; edit the title before the "newer model" prompt comes up; press
   native. `PhoneList` in
   `components/compounds/suggestion-categories-editor.tsx` puts its box's
   border and corners on an `Animated.View`; the slot's emulator draws
-  them, and they go once the classes do (Slice 7c.9, 2027-01-02). Two
-  comments repeat the lesson: `components/diagnostics/pulse-dot.native.tsx`
-  and `components/diagnostics/delta-log/focus-tint.native.tsx`. Why it
-  works there wasn't looked into. **Settled by** finding that out and
-  correcting the lesson and both comments.
+  them, and they go once the classes do (Slice 7c.9, 2027-01-02). Canon
+  repeats the lesson
+  ([`accordion.md → Card vs strip`](../ui/patterns/accordion.md#card-vs-strip--composition)),
+  and so do comments in `components/ui/accordion.tsx`,
+  `components/ui/keyboard-inset-column.native.tsx`,
+  `components/reader/rail/rail-column.tsx`,
+  `components/diagnostics/pulse-dot.native.tsx` and
+  `components/diagnostics/delta-log/focus-tint.native.tsx` with its test.
+  Why it works there wasn't looked into. **Settled by** finding that out
+  and correcting the lesson and each of those places.
 
-- **On native a settings landing can scroll once after the user has moved
-  on.** Press a link that lands on a provider's model, a profile's card or
-  the default embedder's card, and touch the pane as it opens: the touch
-  ends the landing, and the pane may still jump to the target. On native
-  `PaneScroller`'s `scrollIntoView` (`components/shells/settings-shell.tsx`)
-  measures the pane and then the target, each asynchronously, and asks
-  nobody before it scrolls, so a touch in those few milliseconds comes too
-  late. All three landings share it; web scrolls at once. On the slot's
-  emulator a drag right after the embedder's landing wasn't pulled back.
-  Found in review at Slice 7c.9 (2027-01-02). **Settled by** an abort
-  signal handed to `scrollIntoView` and checked in both callbacks, with a
-  native test that delays the measuring.
+- **A settings landing can scroll after the user has moved on.** Two
+  causes, neither seen in use. (1) On native `PaneScroller`'s
+  `scrollIntoView` (`components/shells/settings-shell.tsx`) measures the
+  pane and then the target, each asynchronously, and asks nobody before it
+  scrolls. A touch ends the default embedder's landing, and one in those
+  few milliseconds still gets the jump. On the slot's emulator a drag right
+  after that landing wasn't pulled back. (2) The Providers and Profiles
+  landings (`runLanding` in `components/app-settings/providers-panel.tsx`,
+  `landOnCard` in `profiles-panel.tsx`) listen for no input at all: only a
+  newer link or leaving the tab stops them. They wait for the card first,
+  so a scroll meanwhile is pulled back to the target, on web too. Story
+  Settings · Models' slot link and the Assignments row scroll through the
+  same handle. Found in review at Slice 7c.9 (2027-01-02), by reading.
+  **Settled by** one way for a landing to hear that the user moved on, as
+  `use-embedder-landing.ts` has, and its abort signal handed to
+  `scrollIntoView` and checked in both callbacks, with a native test that
+  delays the measuring.
 
 - **A content edit moves a cut-off turn to "fell back" in the piggyback
   record.** The edit removes `metadata.cutOff`

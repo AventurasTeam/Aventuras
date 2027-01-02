@@ -301,7 +301,7 @@ In a new `lib/actions/settings/story-defaults.ts`, dispatched by
     `Pick<StorySettings, 'composerModesEnabled' | 'composerWrapPov' | 'suggestionsEnabled' | 'suggestionCount'>`,
     exported with `COMPOSER_PREFS_KEYS`;
   - `onChange: (next: ComposerPrefs) => void`;
-  - `mode?: StoryMode | ComposerModeProblem`, where
+  - `mode: StoryMode | ComposerModeProblem | 'new-stories'`, where
     `ComposerModeProblem` is `'missing' | 'unrecognized'`, today's two
     problem copies (`authoring-aids-panel.tsx:166-182`), declared and
     exported here; if Slice 7c.2 landed first, it moves here from
@@ -310,10 +310,10 @@ In a new `lib/actions/settings/story-defaults.ts`, dispatched by
   - `disabled?: boolean` and `disabledReason?: string`, the host's run
     gate.
 - **The gates move with the controls.** `modesGateHint` and
-  `wrapPovInert` (`:177-186`) become the component's. With `mode`
-  absent nothing gates on mode: the modes switch is live and wrap POV
-  is inert only while modes and suggestions are both off. `creative`
-  and the two problems gate as today. With `mode` absent, wrap POV's
+  `wrapPovInert` (`:177-186`) become the component's. With
+  `new-stories` nothing gates on mode: the modes switch is live and wrap
+  POV is inert only while modes and suggestions are both off. `creative`
+  and the two problems gate as today. With `new-stories`, wrap POV's
   hint says the default reaches new adventure stories only and a new
   creative story starts in third person; one new key in
   `locales/en/story-settings.json`.
@@ -399,7 +399,8 @@ panel. It doesn't mount `MemoryKnobsPanel` and adds nothing to the
 knobs' files.
 
 - **A line at the top** says these are defaults for new stories and that
-  existing stories keep their own, as Composer's does.
+  existing stories keep their own, as Composer's does, and that the
+  app-wide limits at the end apply to every story.
 - **The five sections, in canon's order:** `ChapterCloseSection`,
   `PromptContextSection`, `ClassifierCadenceSection`,
   `RetrievalBudgetsSection` and `KeywordRetrievalSection` (R6.8), each
@@ -449,7 +450,7 @@ knobs' files.
 `components/app-settings/story-defaults-composer-panel.tsx`, a form
 tab's panel.
 
-- **Composer prefs:** `ComposerControls` with no `mode`, over the
+- **Composer prefs:** `ComposerControls` with `new-stories`, over the
   Composer draft above, under canon's heading and a line saying these
   are defaults for new stories. Section `story-defaults-composer`,
   dirty labels from `storySettings:generation.field.*`, returning the
@@ -459,8 +460,9 @@ tab's panel.
   mode's draft (`toDraft`, `toStored` and `sameStoredCategories` from
   `components/story-settings/suggestion-categories-draft.ts`), with
   `minRows={0}`, the shared swatches, and delete behind a confirm shaped
-  as Authoring aids', whose body is its own: new stories start without
-  the category, and existing stories keep their list. Authoring aids'
+  as Authoring aids', whose body is its own: new stories of that mode
+  start without the category, or with the built-in set when it is the
+  last one, and existing stories keep their list. Authoring aids'
   body speaks of chips a story already shows. Not dimmed by the default
   `suggestionsEnabled`: the list still seeds a story that turns
   suggestions on later.
@@ -656,7 +658,7 @@ on `createTestDb`):
 **The Composer controls:**
 
 10. `components/story-settings/composer-controls.stories.tsx` (new),
-    plays: with no `mode`, the modes switch and wrap POV are enabled and
+    plays: with `new-stories`, the modes switch and wrap POV are enabled and
     wrap POV's hint is the new-stories copy; with `creative`, the modes
     switch is disabled with the creative hint and wrap POV is disabled;
     `missing` and `unrecognized` each show their copy; with modes and
@@ -873,7 +875,9 @@ One pull request.
   `components/app-settings/settings-links.ts`): the card's head scrolls
   into view and focus moves to it, as a Providers or Profiles link lands
   (`components/app-settings/use-embedder-landing.ts`). The reading order
-  stays canon's, and a plain `tab=memory` link still means the tab. It
+  stays canon's, and a plain `tab=memory` link still means the tab. A
+  double click lands too: its second press arrives while App Settings
+  renders, so the landing hears input only from its first scroll on. It
   has an E2E spec of its own, `app-settings-embedder-link.spec.ts`.
 
 ### The brief's other open question
