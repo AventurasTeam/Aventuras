@@ -59,8 +59,8 @@ export type ModuleListProps<
   surface?: EntityListPaneSurface
 }
 
-// Style, not `className`: NativeWind drops classes on a component it doesn't register, and the
-// injected scroll component may be gorhom's.
+// Style, not `className`: on web NativeWind doesn't style gorhom's scroll view, which the injected
+// scroll component may be.
 const SCROLL_FILL: ViewStyle = { flex: 1 }
 
 /** List-pane shell's row list: chips, search, All view's grouped accordion with `⚠ N` badges. */

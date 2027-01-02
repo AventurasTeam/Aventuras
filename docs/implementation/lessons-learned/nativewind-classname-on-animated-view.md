@@ -41,7 +41,8 @@ compiles the `<ChildComponent {...props}>` that Reanimated renders inside it.
    `{ style: true }`. `className` is not in any of the forwarded groups, so
    it never reaches the DOM.
 
-React Native's own `Animated` splits the same way.
+React Native's own `Animated` splits the same way, and so does gorhom's
+`BottomSheetScrollView`, whose package ships its source too.
 
 The native half rests on Reanimated shipping its source under `react-native`. An
 upgrade that drops the field gives native web's behaviour, and blanks what relies

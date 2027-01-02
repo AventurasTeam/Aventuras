@@ -107,7 +107,7 @@ function Body({
   }
   return (
     <ContextScrollView keyboardShouldPersistTaps="handled" style={FILL}>
-      {/* NativeWind never registered gorhom's scroll view, so its content classes would drop. */}
+      {/* On web NativeWind doesn't style gorhom's scroll view: its content classes would drop. */}
       <View className="gap-3 pb-3">{children}</View>
     </ContextScrollView>
   )

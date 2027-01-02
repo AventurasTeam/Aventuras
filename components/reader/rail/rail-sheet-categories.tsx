@@ -15,7 +15,7 @@ import { TintLayer } from './tint-layer'
 
 const GROUP_ORDER: readonly RailGroup[] = ['world', 'plot']
 
-// In the Sheet the scroll view is gorhom's Animated one, which NativeWind never styles.
+// A style, not a class: on web NativeWind doesn't style gorhom's scroll view, the Sheet's.
 const FILL = { flex: 1 } satisfies ViewStyle
 
 export type RailSheetCategoriesProps = {

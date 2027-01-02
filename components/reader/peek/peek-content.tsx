@@ -25,7 +25,7 @@ export type PeekContentProps = {
   onRegionPress: PeekRegionPress
 }
 
-// On native the phone Sheet's scroll view is gorhom's, which NativeWind never styles.
+// A style, not a class: on web NativeWind doesn't style gorhom's scroll view, the phone Sheet's.
 const FILL = { flex: 1 } satisfies ViewStyle
 
 function identityOf(model: PeekModel, lead: PeekLeadControl): PeekHeadIdentity {
