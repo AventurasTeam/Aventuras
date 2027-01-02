@@ -934,9 +934,10 @@ branch's lead, which the screen's Actions menu reads too.
   when the line turns active (the tab shown, or the screen focused
   again), on a `branchId` change or a branch head-entry change, when a
   run or a reversal settles (a classifier pass or a close changes the
-  floor without moving the head), when the branch's lead changes (the
-  prompt names the lead, a happening's knowers are counted with it, and
-  a lead set from the Actions menu settles no run), and when the stored
+  floor without moving the head), when the branch's lead changes or
+  reading it again fails (the prompt names the lead, a happening's
+  knowers are counted with it, and a lead set from the Actions menu
+  settles no run), and when the stored
   settings or definition change, as a save on any tab does. The first
   estimate waits for the lead to be read, so a first show estimates
   once; a failed read holds nothing back, since the estimate reads the

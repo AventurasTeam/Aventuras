@@ -546,6 +546,25 @@ export const AnotherLeadReadsBothAgain: Story = {
   },
 }
 
+/** With no lead before and none known after, only the failure tells that one may have been set. */
+export const AFirstLeadReadsBothAgainWhenItsReadFails: Story = {
+  render: () => <Panel />,
+  beforeEach: () => {
+    readCharacters.mockResolvedValue([])
+  },
+  play: async () => {
+    await land(13_080)
+    await waitFor(() => expect(shown()).toBe(remainingLine(5500, 52_400, WINDOW)), WAIT)
+
+    readCharacters.mockRejectedValue(new Error('disk I/O error'))
+    await userEvent.click(screen.getByRole('button', { name: 'Lead written' }))
+    await waitFor(() => expect(stub.estimates).toHaveLength(2), WAIT)
+    expect(stub.rowReads()).toBe(2)
+    await land(14_000)
+    await waitFor(() => expect(shown()).toBe(remainingLine(5500, 51_500, WINDOW)), WAIT)
+  },
+}
+
 let answerLead: (rows: readonly Entity[]) => void = () => {}
 
 /** Started before the lead is known, the first show would estimate twice. */

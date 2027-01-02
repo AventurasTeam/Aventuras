@@ -32,8 +32,11 @@ export type MemoryHeadroomHookInput = {
   settings: StorySettings
   /** Null while the stored definition is missing or unreadable. By identity: a new object re-reads. */
   definition: StoryDefinition | null
-  /** The branch's lead, whose knowledge prices a happening: a change re-reads at once. */
-  leadId: string | null
+  /**
+   * The branch's lead, whose knowledge prices a happening: a change re-reads at once. Undefined when
+   * it can't be read, apart from null, so a first lead whose own read failed counts as a change.
+   */
+  leadId: string | null | undefined
   draft: MemoryKnobsDraft
   /** The Memory tab is shown on a focused screen; nothing is read otherwise. */
   active: boolean
