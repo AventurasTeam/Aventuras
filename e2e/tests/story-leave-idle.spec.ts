@@ -150,7 +150,7 @@ test.describe('what the user typed, when their story goes idle under the leave d
     await expect(storyLeave.dialog(page)).toBeVisible()
 
     mock.releaseStructured()
-    await expect(storyLeave.dialog(page)).toBeHidden({ timeout: 10_000 })
+    await storyLeave.closed(page)
     await expect(chrome.back(page)).toBeFocused()
     await page.keyboard.press('Enter')
 

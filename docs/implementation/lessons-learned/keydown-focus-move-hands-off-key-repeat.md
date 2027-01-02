@@ -35,7 +35,8 @@ to `PressResponder` or a guard in `Button` fixes neither.
 - Where the action has to run on keydown, as `SearchableOverlayList`'s
   Enter does (RN-Web's `TextInput` submits on keydown), call
   `swallowKeyRepeats(key)` (`components/ui/swallow-key-repeats.ts`) as it
-  acts: it drops every keydown of that key until its release.
+  acts: it drops every keydown of that key until its release, or until
+  the window loses focus, where the release would go unseen.
 
 **Testing.** user-event's held keys (`{Enter>4/}`) send each repeat as a
 plain keydown with `repeat: false`, which is why the helper checks no

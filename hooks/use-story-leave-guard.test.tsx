@@ -506,6 +506,33 @@ describe('useStoryLeaveGuard', () => {
     expect(push).toHaveBeenCalledOnce()
   })
 
+  it("lets a back go in that half second onto the story's own screen", () => {
+    nav.routes = [HOME, READER, WORLD]
+    nav.routeKey = 'world'
+    generationStore.startRun(inFlightRun('story_1'))
+    const { result } = renderHook(() => useStoryLeaveGuard('story_1', 'br_1'))
+    act(() => result.current.guardLeave(vi.fn()))
+    expect(result.current.dialog?.props.open).toBe(true)
+
+    act(() => void generationStore.finishRun('run_story_1'))
+
+    expect(result.current.dialog?.props.open).toBe(false)
+    expect(nav.preventRemove).toBe(false)
+  })
+
+  it('leaves no timer behind when its screen goes in that half second', () => {
+    vi.useFakeTimers()
+    generationStore.startRun(inFlightRun('story_1'))
+    const { unmount } = renderHook(() => useStoryLeaveGuard('story_1', 'br_1'))
+    act(() => nav.onPrevented?.({ data: { action: BACK } }))
+    act(() => void generationStore.finishRun('run_story_1'))
+    expect(vi.getTimerCount()).toBe(1)
+
+    unmount()
+
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
   it('asks as ever when a run starts in that half second', () => {
     generationStore.startRun(inFlightRun('story_1'))
     const { result } = renderHook(() => useStoryLeaveGuard('story_1', 'br_1'))
@@ -563,6 +590,8 @@ describe('useStoryLeaveGuard', () => {
 
     act(() => void generationStore.abortRun('run_story_1', 'aborted'))
     expect(result.current.dialog?.props.open).toBe(true)
+    // Nothing held, or the leave that is about to go would meet it.
+    expect(nav.preventRemove).toBe(false)
 
     await act(async () => {
       cancel.resolve()

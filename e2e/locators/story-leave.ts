@@ -7,6 +7,11 @@ import { t } from '../harness/i18n'
 export const storyLeave = {
   dialog: (page: Page): Locator =>
     page.getByRole('alertdialog').filter({ hasText: t('storyLeave.title') }),
+  /** Looks at every frame: `toBeHidden` looks up to a second apart, longer than an idle close holds. */
+  closed: (page: Page): Promise<unknown> =>
+    page.waitForFunction(() => document.querySelector('[role="alertdialog"]') === null, null, {
+      polling: 'raf',
+    }),
   stay: (page: Page): Locator =>
     storyLeave.dialog(page).getByRole('button', { name: t('storyLeave.stay'), exact: true }),
   cancelAndLeave: (page: Page): Locator =>
