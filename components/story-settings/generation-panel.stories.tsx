@@ -902,10 +902,15 @@ export const ARunStartedUnderTheConfirmHoldsReplace: Story = {
     const asked = await screen.findByRole('alertdialog')
     const replace = screen.getByTestId('confirm-replace-preset')
     expect(replace).toBeEnabled()
+    replace.focus()
+    expect(replace).toHaveFocus()
 
     runStarted.set(true)
     await waitFor(() => expect(replace).toBeDisabled())
     expect(replace.closest('[title]')).toHaveAttribute('title', IN_FLIGHT)
+    // The focused button disabling drops focus to the page; the dialog takes it back.
+    await waitFor(() => expect(replace).not.toHaveFocus())
+    await waitFor(() => expect(asked.contains(document.activeElement)).toBe(true))
     await userEvent.click(within(asked).getByRole('button', { name: 'Cancel' }))
     await dialogGone()
     expect(label).toHaveValue('Noir of mine')
@@ -992,6 +997,9 @@ export const ThePresetButtonSitsBesideTheLabel: Story = {
       const button = boxOf(screen.getByRole('button', { name: COPY.browse.genre }))
       expect(label.left).toBeGreaterThanOrEqual(button.right)
       expect(label.top).toBeLessThan(button.bottom)
+      // Grown from its basis to the column's end, where the prose under it ends.
+      const prose = boxOf(screen.getByTestId('definition-genre-body'))
+      expect(label.right).toBeCloseTo(prose.right, 0)
     })
   },
 }

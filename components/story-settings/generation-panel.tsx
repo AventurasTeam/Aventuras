@@ -441,7 +441,7 @@ function ReplaceConfirm({
         if (!next) onCancel()
       }}
     >
-      <AlertDialogContent>
+      <AlertDialogContent busy={disabled}>
         <AlertDialogHeader>
           <AlertDialogTitle>{pick === null ? '' : replaceTitle(pick)}</AlertDialogTitle>
           <AlertDialogDescription>{t('wizard:world.replaceConfirm.body')}</AlertDialogDescription>
