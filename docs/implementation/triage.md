@@ -843,3 +843,15 @@ info`; edit the title before the "newer model" prompt comes up; press
   Actions menu, and nearer. Found at that slice's review (2027-01-02).
   **Settled by** the line naming the menu while the branch has a
   character, and World when it has none.
+
+- **The embedder landing's story failed once in a loaded run.**
+  `LinkWhileOpenLands`
+  (`components/app-settings/story-defaults-embedder-landing.stories.tsx`)
+  found the embedder's heading still in the pane right after it had
+  scrolled the pane to its top (`expectAtTop`, `:151`), in a sixth of the
+  stories run at a load of about 28 on 24 cores; the file passed three
+  times alone. `expectAtTop` waits for the top's heading and then checks
+  the other at once. Not looked into further: nothing in Slice 7c.2
+  touches it. Seen at that slice's review (2027-01-02). **Settled by**
+  waiting for both, unless a landing that scrolls again after the press
+  is the cause.
