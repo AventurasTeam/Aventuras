@@ -342,6 +342,18 @@ describe('http redaction', () => {
     )
   })
 
+  it('ends the authority at a backslash, as the parser does, and takes one for part of a key', () => {
+    registerKeys('12345', 'k\\1')
+    const ended = String.raw`GET https://user:12345@a.test\path@b.test/v1`
+    expect(redactSecretsInText(ended)).toBe(String.raw`GET https://user:***@a.test\path@b.test/v1`)
+    expect(redactEscapedSecretsInText(ended)).toBe(
+      String.raw`GET https://user:***@a.test\path@b.test/v1`,
+    )
+    expect(redactSecretsInText(String.raw`GET https://user:k\1@b.test/v1`)).toBe(
+      'GET https://user:***@b.test/v1',
+    )
+  })
+
   it('ends userinfo at the last @ of the authority and splits it at the first colon', () => {
     registerKeys('k@1', 'k:2')
     expect(redactUrlsInText('https://user:k@1@example.test:99999/v1')).toBe(
@@ -982,5 +994,58 @@ describe('registerProviderSecrets', () => {
 
     expect(redactHeaderValue('sk-before-reset-1')).toBe('sk-before-reset-1')
     expect(redactHeaders({ 'x-proxy-auth': 'abc' })).toEqual({ 'x-proxy-auth': 'abc' })
+  })
+})
+
+describe('a URL the parser reads', () => {
+  const KEYS = ['12345', 'k/1', 'k\\1', 'k@1', 'k:2', 'a+b', 'short1', 'short1&scope=private-key']
+  const PARTS = [
+    ...KEYS,
+    ...KEYS.map(encodeURIComponent),
+    'user',
+    'x',
+    '@',
+    ':',
+    '\\',
+    '%2',
+    'é',
+    '',
+  ]
+
+  function decoded(part: string): string {
+    try {
+      return decodeURIComponent(part)
+    } catch {
+      return part
+    }
+  }
+
+  /** The keys that are its user, its password or a query value. */
+  function keysHeld(url: string): string[] {
+    if (!URL.canParse(url)) return []
+    const { username, password, searchParams } = new URL(url)
+    const values = [decoded(username), decoded(password), ...searchParams.values()]
+    return values.filter((value) => KEYS.includes(value))
+  }
+
+  it('holds no key it held, in any of 3000 random ones', () => {
+    registerKeys(...KEYS)
+    let seed = 1
+    const part = () => {
+      seed = (seed * 48271) % 2147483647
+      return PARTS[seed % PARTS.length]
+    }
+    let held = 0
+    for (let n = 0; n < 3000; n++) {
+      const user = `${part()}${part()}:${part()}${part()}@`
+      const url = `https://${part()}${user}a.test${part()}/v1?a=${part()}${part()}&b=${part()}&c=x`
+      const keys = keysHeld(url)
+      if (keys.length > 0) held += 1
+      for (const redact of [redactSecretsInText, redactEscapedSecretsInText, redactStoredUrl]) {
+        const left = keysHeld(redact(url)).filter((key) => keys.includes(key))
+        expect(left, `${redact.name} of ${url}`).toEqual([])
+      }
+    }
+    expect(held).toBeGreaterThan(1000)
   })
 })
