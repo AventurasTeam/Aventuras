@@ -12,7 +12,7 @@ import { toast } from '@/lib/toast'
 
 const ctx = { db, runInTransaction }
 
-export type LeadWrite = {
+type LeadWrite = {
   pending: boolean
   /**
    * Resolves to whether the lead was set. A refusal or a failure has toasted by then; a press

@@ -8,7 +8,7 @@ import { startsNeedingLead } from '@/lib/world'
 import type { FlaggedChange } from './flagged-fields'
 
 /** In the tab's order, which the save bar lists them in. */
-export const DEFINITION_KEYS = ['mode', 'narration', 'genre', 'tone', 'setting'] as const
+const DEFINITION_KEYS = ['mode', 'narration', 'genre', 'tone', 'setting'] as const
 export type DefinitionKey = (typeof DEFINITION_KEYS)[number]
 export type DefinitionDraft = Pick<StoryDefinition, DefinitionKey>
 export type DefinitionEdits = Readonly<Partial<DefinitionDraft>>

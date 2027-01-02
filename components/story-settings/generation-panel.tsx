@@ -64,7 +64,7 @@ export type GenerationPanelProps = {
 }
 
 /** What the tab takes over a definition it can read, and over none. */
-type SectionsProps = Pick<GenerationPanelProps, 'branchId' | 'settings' | 'active'> & {
+type SectionsProps = Pick<GenerationPanelProps, 'settings' | 'active'> & {
   /** Read once, for the lead field and the save's reason alike. */
   read: BranchLeadRead
   /** Its definition and lead can't change here; its authoring aids can. */
@@ -90,7 +90,6 @@ export function GenerationPanel({
   useRefetchBranchLeadOnFocus(branchId)
   const isDraftStory = storyStatus === 'draft'
   const shared: SectionsProps = {
-    branchId,
     settings,
     active,
     read,
@@ -122,7 +121,6 @@ export function GenerationPanel({
 
 /** No definition section: a patch built here would be over a definition nobody could read. */
 function UnreadableSections({
-  branchId,
   settings,
   definition,
   active,
@@ -168,7 +166,6 @@ const NARRATIONS = [
 
 function DefinitionSections({
   storyId,
-  branchId,
   settings,
   definition,
   active,
@@ -182,7 +179,7 @@ function DefinitionSections({
   const dirtyKeys = definitionDirtyKeys(edits, stored)
   const leadless = useLeadlessBranchCount({
     storyId,
-    branchId,
+    branchId: read.branchId,
     enabled: startsNeedingLead(stored, draft),
   })
 
