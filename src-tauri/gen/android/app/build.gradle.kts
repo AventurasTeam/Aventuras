@@ -65,6 +65,8 @@ android {
             }
         }
         getByName("release") {
+            // build-android.yml replaces this line. ADR(separate-official-builds)
+            applicationIdSuffix = ".dev"
             if (keyProperties.containsKey("storeFile")) {
                 signingConfig = signingConfigs.getByName("release")
             }

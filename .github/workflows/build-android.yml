@@ -86,6 +86,21 @@ jobs:
         with:
           publish: ${{ inputs.publish }}
 
+      # The Android project has the dev name and ID, so a homemade build can't open real stories.
+      # Each grep fails the build if its sed had nothing to replace.
+      - name: Set the app's name and ID
+        working-directory: src-tauri/gen/android/app
+        env:
+          NAME: Aventuras
+          ID_SUFFIX: 'null'
+        run: |
+          sed -i "s/>Aventuras Dev</>$NAME</" src/main/res/values/strings.xml
+          grep -qF "\"app_name\">$NAME<" src/main/res/values/strings.xml
+          grep -qF "\"main_activity_title\">$NAME<" src/main/res/values/strings.xml
+          release='/getByName("release")/,/}/'
+          sed -i "$release s/applicationIdSuffix = .*/applicationIdSuffix = $ID_SUFFIX/" build.gradle.kts
+          sed -n "$release p" build.gradle.kts | grep -qF "applicationIdSuffix = $ID_SUFFIX"
+
       # --apk: the AAB is never used, and building it doubles most of the per-target work.
       # --target: 32-bit x86 serves only old emulators; arm64/armv7/x86_64 cover real devices,
       # ChromeOS and current emulators.

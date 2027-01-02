@@ -141,9 +141,10 @@ real-time monitoring is already off on the runner image
 
 - **The app's name and identifier**, because `tauri.conf.json` has the dev ones
   ([separate-official-builds](../decisions/2027-01-01-separate-official-builds.md)). Android gets
-  the real identifier from `tauri.android.conf.json` instead, and Gradle adds `.dev` to it in debug
-  builds. That's `debugApplicationIdSuffix`, which the CLI writes into `build.gradle.kts` on every
-  run, so change it in the config file and commit both.
+  the real identifier from `tauri.android.conf.json` instead, and Gradle adds `.dev` to it. For
+  debug builds that's `debugApplicationIdSuffix`, which the CLI writes into `build.gradle.kts` on
+  every run, so change it in the config file and commit both. For release builds `build.gradle.kts`
+  has it directly, and `build-android.yml` replaces it, along with the dev name in `strings.xml`.
 - **`build.features`**, which it sets to `[]`. `tauri.conf.json`'s own `features: ["devtools"]` is
   only meant for `tauri dev` (the plugin is registered under `debug_assertions` in
   `src-tauri/src/lib.rs`).
@@ -401,6 +402,10 @@ The unsigned release APK will be at:
 ```text
 src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release-unsigned.apk
 ```
+
+With `--release`, `tauri android dev` and `tauri android run` install Aventuras Dev but can't open
+it, so open it from its icon. The CLI only knows about the `.dev` suffix on debug builds, so it
+tries to launch the real app instead.
 
 **Injecting Kotlin into the generated WebView.** wry generates
 `src-tauri/gen/android/app/src/main/java/com/karelian/aventura/generated/RustWebView.kt` fresh on
