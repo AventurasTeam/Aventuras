@@ -1,12 +1,16 @@
 import { readFileSync } from 'node:fs'
-import { check } from '@tauri-apps/plugin-updater'
+import { check, type Update } from '@tauri-apps/plugin-updater'
 import { getName, getVersion } from '@tauri-apps/api/app'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { httpFetch } from '#lib/services/http/index.ts'
 import { updaterService } from './updater.ts'
 
 vi.mock('@tauri-apps/plugin-updater', () => ({ check: vi.fn(async () => null) }))
-vi.mock('@tauri-apps/api/app', () => ({ getName: vi.fn(), getVersion: vi.fn() }))
+vi.mock('@tauri-apps/api/app', () => ({
+  getName: vi.fn(),
+  getVersion: vi.fn(),
+  getBundleType: vi.fn(async () => 'nsis'),
+}))
 vi.mock('#lib/services/http/index.ts', () => ({ httpFetch: vi.fn() }))
 
 const ANDROID_UA =
@@ -57,6 +61,24 @@ describe('looking for updates', () => {
     })
     expect(httpFetch).toHaveBeenCalledOnce()
     expect(check).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['0.7.14-sha1a2b3c4', '0.7.14', false],
+    ['0.7.14-sha1a2b3c4', '0.7.15', true],
+    ['0.7.15-pre.1-sha1a2b3c4', '0.7.15', true],
+    ['0.7.15-pre.1', '0.7.15', true],
+  ])('in a %s build, with %s released, offers it: %s', async (current, released, available) => {
+    vi.mocked(getName).mockResolvedValue(nameWith('tauri.conf.json', 'tauri.release.conf.json'))
+    vi.mocked(getVersion).mockResolvedValue(current)
+    vi.mocked(check).mockResolvedValueOnce({ version: released, currentVersion: current } as Update)
+    vi.mocked(httpFetch).mockImplementation(async () => Response.json({ tag_name: `v${released}` }))
+
+    vi.stubGlobal('navigator', { userAgent: DESKTOP_UA })
+    expect(await updaterService.checkForUpdates()).toMatchObject({ available })
+
+    vi.stubGlobal('navigator', { userAgent: ANDROID_UA })
+    expect(await updaterService.checkForUpdates()).toMatchObject({ available })
   })
 
   it.each([

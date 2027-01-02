@@ -141,6 +141,14 @@ function classifyError(error: unknown): UpdateError {
   return new UpdateError('unknown', message || 'The update check failed.', error)
 }
 
+/**
+ * Whether `release` is newer than the release this build came after. A CI build is newer than the
+ * release its version starts with, but its `-sha` suffix makes semver rank it as older.
+ */
+function isNewRelease(release: string, currentVersion: string): boolean {
+  return isNewerVersion(release, currentVersion.replace(/-sha[0-9a-f]{7}$/, ''))
+}
+
 class UpdaterService {
   private updateAvailable: Update | null = null
   private downloading = false
@@ -211,7 +219,7 @@ class UpdaterService {
   private async checkViaTauri(): Promise<UpdateInfo> {
     const update = await check()
 
-    if (!update) {
+    if (!update || !isNewRelease(update.version, update.currentVersion)) {
       this.updateAvailable = null
       return { available: false, canInstallInApp: true }
     }
@@ -336,7 +344,7 @@ class UpdaterService {
     if (!tag) {
       throw new UpdateError('no-release', 'The latest release has no version tag.')
     }
-    if (!isNewerVersion(tag, currentVersion)) {
+    if (!isNewRelease(tag, currentVersion)) {
       return { available: false, currentVersion, canInstallInApp: false }
     }
 

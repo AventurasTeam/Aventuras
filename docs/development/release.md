@@ -175,9 +175,10 @@ and `tauri.release.conf.json` for everything else
 change, and sets the application ID itself.
 
 Keep both prefixes: the `X.Y.Z` base and the `sha` before the commit hash. Tauri and
-`isNewerVersion` both need valid semver ([why](release-evidence.md#build-version)). Since a CI
-build's version is then a semver pre-release of the last release, a `master` build's own update
-check reports the real release as newer. Builds of other branches don't check.
+`isNewerVersion` both need valid semver ([why](release-evidence.md#build-version)). A CI build's
+version is then a semver pre-release of the last release, so the update check in `updater.ts`
+ignores the `-sha<short-sha>` suffix. A `master` build is only offered a release that came after it,
+and builds of other branches don't check.
 
 A real release (`release.yml`/`pre-release.yml`, `publish: true`) never takes this path — its
 version is the one `scripts/release.js` bumped, and it must stay exactly what the pushed tag names.
