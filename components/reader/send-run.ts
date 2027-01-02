@@ -26,11 +26,11 @@ export function findSendRun(txState: TxState, branchId: string): RunState | unde
 }
 
 /**
- * The pill's run: Send's run, else the one the branch's other screens name. A lone refresh isn't
- * it: the reader shows one below Send's gap, by its own flag (`readerPillPhase`).
+ * The pill's run, as the branch's other screens name it: Send's ahead of any other. A lone refresh
+ * isn't it: the reader shows one below Send's gap, by its own flag (`readerPillPhase`).
  */
 export function pillRunOf(txState: TxState, branchId: string): RunState | undefined {
-  const run = findSendRun(txState, branchId) ?? pillRun(txState, { branchId })
+  const run = pillRun(txState, { branchId })
   return run?.kind === SUGGESTION_REFRESH_KIND ? undefined : run
 }
 
