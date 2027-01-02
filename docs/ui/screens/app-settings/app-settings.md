@@ -1194,7 +1194,8 @@ aids — composer modes enabled, wrap POV (first / third), suggestions enabled,
 `suggestionCount` (1-6, default 3). The wrap POV default applies to
 new adventure stories only; a new creative story always starts on
 third person, since composer modes never run in creative and the
-value only matters if the story later switches mode (see
+value only matters if the story switches to adventure before its
+[first turn](../story-settings/story-settings.md#orthogonal-axes) (see
 [`principles.md → Composer mode`](../../principles.md#composer-mode--send-time-transform-narration-aware)).
 With no saved default, the control shows first person, the adventure
 default.

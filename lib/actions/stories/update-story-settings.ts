@@ -3,6 +3,7 @@ import { eq } from 'drizzle-orm'
 import {
   assertKnownDefinitionKeys,
   assertKnownSettingsKeys,
+  branches,
   readableJson,
   readBranchLead,
   setDefinitionKeysOps,
@@ -25,6 +26,7 @@ import {
   generationStore,
   rehydrateStories,
   storiesStore,
+  undoRedoStore,
   type SavedStoryColumns,
 } from '@/lib/stores'
 import { messageOf } from '@/lib/thrown'
@@ -33,6 +35,7 @@ import { startsNeedingLead } from '@/lib/world'
 import { withBranchLeadLock } from './set-lead'
 import { trackUserWrite } from '../delta/apply-delta-action'
 import { withKeyLock } from '../delta/key-lock'
+import { storyHasTurns } from '../story-entries/has-turns'
 
 /**
  * The write landed, the re-read failed: not a failed save, so never report the changes as lost.
@@ -59,6 +62,8 @@ export class StorySettingsUnreadableError extends Error {
 export type StorySettingsRejection =
   | 'generation in flight'
   | 'draft story'
+  /** The save changes the mode, and a branch of the story has a turn. */
+  | 'mode locked'
   /** The definition would make the story need a lead, and its current branch has none. */
   | 'needs lead'
   /** The stored definition is missing or fails the schema, so no key can be written into it. */
@@ -127,17 +132,27 @@ type DefinitionWrite = {
   changed: Partial<StoryDefinition>
   /** The stored definition under the changes, as it will read back. */
   merged: StoryDefinition
+  /** Branches whose redo could bring back a turn sent in the mode this write replaces. */
+  redoOutdated: readonly string[]
 }
 
 function definitionWriteOf(
   stored: StoryDefinition,
   patch: Partial<StoryDefinition>,
-): DefinitionWrite {
+): Pick<DefinitionWrite, 'changed' | 'merged'> {
   const merged = storyDefinitionSchema.parse({ ...stored, ...patch })
   const changed = Object.fromEntries(
     Object.entries(merged).filter(([key]) => Object.hasOwn(patch, key)),
   ) as Partial<StoryDefinition>
   return { changed, merged }
+}
+
+async function branchIdsOf(storyId: string, ctx: DbCtx): Promise<string[]> {
+  const rows = await ctx.db
+    .select({ id: branches.id })
+    .from(branches)
+    .where(eq(branches.storyId, storyId))
+  return rows.map(({ id }) => id)
 }
 
 /** Null for a definition that is missing, isn't JSON or fails the schema. */
@@ -204,10 +219,10 @@ function publishUnread(
  * Commits settings keys, definition keys and the column patch as ONE transaction. Values replace
  * wholesale, `undefined` is untouched, unknown keys reject. Pass only what changed: an unchanged
  * value spread in is still written and can lose a concurrent edit. Refused before the write: a
- * column or definition patch on a draft; a definition patch when the stored one can't be read, or
- * when it makes the story need a lead its current branch lacks. Corrupt settings surface on the
- * read-back _after_ it: unless the save's own keys repair them, it commits, bumps `updated_at` and
- * throws.
+ * column or definition patch on a draft; a definition patch when the stored one can't be read, when
+ * it changes the mode of a story with a turn, or when it makes the story need a lead its current
+ * branch lacks. Corrupt settings surface on the read-back _after_ it: unless the save's own keys
+ * repair them, it commits, bumps `updated_at` and throws.
  */
 export async function saveStorySettingsSession(
   storyId: string,
@@ -240,13 +255,17 @@ export async function saveStorySettingsSession(
     const stored = await readStoredDefinition(storyId, ctx)
     if (stored === null) return { status: 'rejected', reason: 'definition unreadable' }
     const write = definitionWriteOf(stored, definition)
+    const changesMode = write.merged.mode !== stored.mode
+    if (changesMode && (await storyHasTurns(storyId, ctx.db))) {
+      return { status: 'rejected', reason: 'mode locked' }
+    }
     if (
       startsNeedingLead(stored, write.merged) &&
       (await readBranchLead(branchId, ctx.db)) === null
     ) {
       return { status: 'rejected', reason: 'needs lead' }
     }
-    return commit(write)
+    return commit({ ...write, redoOutdated: changesMode ? await branchIdsOf(storyId, ctx) : [] })
   })
 }
 
@@ -292,6 +311,7 @@ async function commitSession(
     ...(ops.length > 0 ? { updatedAt: nowMs } : {}),
   }
   await ctx.runInTransaction(ops)
+  for (const branchId of definition?.redoOutdated ?? []) undoRedoStore.clear(branchId)
 
   // Published in the tick the row is read: the embedder swap writes and publishes these settings
   // with no turn among the saves, and a wait between the two would put an older copy over its own.

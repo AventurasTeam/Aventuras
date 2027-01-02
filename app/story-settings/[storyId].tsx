@@ -5,7 +5,7 @@ import {
   type ParamListBase,
 } from '@react-navigation/native'
 import { useQueryClient } from '@tanstack/react-query'
-import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router'
+import { useLocalSearchParams, useRouter } from 'expo-router'
 import { useCallback, useEffect, useMemo, useState, type ReactElement } from 'react'
 import { View } from 'react-native'
 
@@ -46,6 +46,7 @@ import {
   type StorySettingsTabId,
 } from '@/components/story-settings/tabs'
 import { useBranchLine } from '@/components/story-settings/use-branch-line'
+import { useStoryHasTurns } from '@/components/story-settings/use-story-has-turns'
 import { useStorySettingsTabs } from '@/components/story-settings/use-story-settings-tabs'
 import { EmptyState } from '@/components/ui/empty-state'
 import { useChapterProgress } from '@/hooks/use-chapter-progress'
@@ -56,7 +57,6 @@ import { useSurfaceNavigate } from '@/hooks/use-surface-navigate'
 import { useTier } from '@/hooks/use-tier'
 import {
   saveStorySettingsSession,
-  storyHasTurns,
   StorySettingsStaleStoreError,
   StorySettingsUnreadableError,
   type StorySettingsSessionPatch,
@@ -77,6 +77,8 @@ export default function StorySettingsRoute() {
   const params = useLocalSearchParams<{ storyId?: string | string[] }>()
   const storyId = singleParam(params.storyId)
   const client = useQueryClient()
+  // Null fails closed: an unneeded confirm costs a click, a skipped one costs consent.
+  const hasTurns = useStoryHasTurns(storyId, db)
   // All three are in the provider's `save` dep chain; inline arrows would give
   // every consumer a new context identity on each render.
   const onCommit = useCallback(
@@ -106,37 +108,12 @@ export default function StorySettingsRoute() {
     },
     [storyId],
   )
-  // Re-read on every focus: a reader pushed over this screen can add turns.
-  // Fails closed while pending, blurred, or failed — an unneeded confirm costs
-  // a click, a skipped one costs consent.
-  const [hasTurns, setHasTurns] = useState(true)
-  useFocusEffect(
-    useCallback(() => {
-      if (storyId == null) return undefined
-      let cancelled = false
-      void storyHasTurns(storyId, db)
-        .then((value) => {
-          if (!cancelled) setHasTurns(value)
-        })
-        .catch((error: unknown) => {
-          if (!cancelled) setHasTurns(true)
-          logger.error('action_layer.story_has_turns_failed', {
-            storyId,
-            error: messageOf(error),
-          })
-        })
-      return () => {
-        cancelled = true
-        setHasTurns(true)
-      }
-    }, [storyId]),
-  )
   return (
     <StorySettingsSaveSessionProvider
       onCommit={onCommit}
       onSaved={onSaved}
       onSaveFailed={onSaveFailed}
-      confirmFlagged={hasTurns}
+      confirmFlagged={hasTurns !== false}
     >
       <StorySettingsSurface storyId={storyId} hasTurns={hasTurns} />
     </StorySettingsSaveSessionProvider>
@@ -148,7 +125,7 @@ function StorySettingsSurface({
   hasTurns,
 }: {
   storyId: string | undefined
-  hasTurns: boolean
+  hasTurns: boolean | null
 }) {
   const router = useRouter()
   const navigation = useNavigation<NavigationProp<ParamListBase>>()

@@ -1224,6 +1224,16 @@ then `Set lead character…` with its picker.
 - **The replace confirm passes `busy`,** or a run that starts under it
   disables Replace and drops the focus out of the dialog.
 
+### Changed after the slice
+
+- **The mode is set once the story has its first turn (developer,
+  2027-01-02).** This doc lets a save change it at any time, behind the
+  confirm; scope, criteria 28, 29, 38, 40, 42 and 43 and the tests that
+  switch the mode of a story with turns describe that.
+  [`story-settings.md → Orthogonal axes`](../../../../ui/screens/story-settings/story-settings.md#orthogonal-axes)
+  has the rule now: the segment is disabled from the first turn on, the
+  save refuses a changed mode, and the confirm has no line for it.
+
 ### For later slices
 
 - **The lead's lock comes before a story's save turn.** A definition save

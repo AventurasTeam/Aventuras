@@ -384,7 +384,9 @@ threads, branch operations (rollback, switch, branch creation and
 delete),
 chapter metadata edits (title, theme, summary, keywords), chapter
 summary regeneration, chapter delete and re-run, story
-settings, calendar swap, lead switch, mode switch,
+settings, calendar swap, lead switch, mode switch (possible only
+before the story's
+[first turn](./screens/story-settings/story-settings.md#orthogonal-axes)),
 narration switch, manual `worldTime` correction, story-level
 backup / export when reachable from inside the story (the Actions
 menu, Story Settings), and App Settings' Data actions — full backup,
@@ -770,6 +772,9 @@ instructions say so:
   continues from one that reads as prose, and writes any character, the
   lead included.
 
+Which of the two a turn is doesn't change afterwards: the mode is set
+once the story has its
+[first turn](./screens/story-settings/story-settings.md#orthogonal-axes).
 The classifiers read a user's turn the same way: an attempt's outcome
 and a direction's events come from the narration
 ([`classifier.md → What the classifier reads`](../memory/classifier.md#what-the-classifier-reads)).
@@ -898,9 +903,8 @@ wizard-authored per story (no global default, no copy-at-creation).
 Edits to genre / tone / setting prose — including post-wizard
 substantial rewrites — do **not** trigger the
 [Definitional-change confirmation modal](./screens/story-settings/story-settings.md#definitional-change-confirmations).
-Unlike `mode` / `narration` / `storyLanguage` / `composerWrapPov` (which reframe the
-user's relationship to the story or invalidate established
-patterns), prose content shifts AI output from the next turn forward
+Unlike `narration` / `storyLanguage` / `composerWrapPov` (which invalidate
+established patterns), prose content shifts AI output from the next turn forward
 without coherence breaks. A soft warn-box above the Generation tab's
 Story content ("edits propagate from the next turn") is sufficient
 guidance.
@@ -972,8 +976,9 @@ input is rendered. Field:
 `stories.settings.composerWrapPov: 'first' | 'third'`. The default
 follows the story's mode: `first` for adventure (most natural where
 the user types as the character), `third` for creative (the user
-writes as a director; the value only takes effect if the story later
-switches to adventure, since modes are adventure-only).
+writes as a director; the value only takes effect if the story
+switches to adventure before its first turn, since modes are
+adventure-only).
 Second-person isn't offered — "you reach for the blade" makes no
 sense as user-composed input (the user isn't the narrator addressing
 themselves). Adventure's next-turn suggestions are written in the same
@@ -1018,9 +1023,9 @@ textarea + regen + send.
 **A branch without the lead it needs can't take a turn.** When the
 story needs a lead and the branch has none
 (per [`data-model.md → The lead`](../data-model.md#the-lead)) — the
-lead deleted, or a mode or narration change that left this branch
-without one — every action that starts a turn refuses: Send,
-regenerate, a failed turn's Retry and Save & regenerate. The draft
+lead deleted, or a narration change, or a mode change before the
+first turn, that left this branch without one — every action that
+starts a turn refuses: Send, regenerate, a failed turn's Retry and Save & regenerate. The draft
 stays in the composer. `↻`, a failed turn's Retry and Save &
 regenerate are disabled with the lead-missing copy as their reason,
 as is the regenerate confirm's button; Save & regenerate saves before

@@ -27,8 +27,10 @@ decides it, and what the lead says stands unless the narration
 contradicts it; in a creative story, and for text in an adventure that
 plainly addresses the narrator, a turn that reads as a direction
 states nothing that happened, so facts come from the narration, and a
-turn that reads as prose is classified like the narration. Its user
-half carries the
+turn that reads as prose is classified like the narration. Every turn of
+a story was sent in the mode it has: the mode
+[can't change once any branch has a turn](../ui/screens/story-settings/story-settings.md#orthogonal-axes).
+Its user half carries the
 branch's world as lists the classifier addresses by placeholder id
 ([ID handling](#id-handling-in-classifier-output)), then the turns:
 

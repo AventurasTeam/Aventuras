@@ -16,9 +16,7 @@ import {
   toDefinitionDraft,
   type DefinitionDraft,
   type DefinitionEdits,
-  type DefinitionKey,
 } from './definition-draft'
-import type { FlaggedChange } from './flagged-fields'
 
 const STORED: DefinitionDraft = {
   mode: 'creative',
@@ -146,27 +144,12 @@ describe('definitionDirtyFields', () => {
 })
 
 describe('definitionFlaggedChanges', () => {
-  it.each<[string, DefinitionKey, FlaggedChange[]]>([
-    ['narration', 'narration', [{ key: 'narration' }]],
-    ['mode', 'mode', [{ key: 'mode', to: 'adventure' }]],
-  ])('flags %s on its own', (_name, key, changes) => {
-    expect(
-      definitionFlaggedChanges([key], { ...STORED, mode: 'adventure', narration: 'first' }),
-    ).toEqual(changes)
+  it('flags narration', () => {
+    expect(definitionFlaggedChanges(['mode', 'narration', 'genre'])).toEqual([{ key: 'narration' }])
   })
 
-  it('flags mode, by what the draft makes it, and narration', () => {
-    expect(
-      definitionFlaggedChanges(['mode', 'narration', 'genre'], {
-        ...STORED,
-        mode: 'adventure',
-        narration: 'first',
-      }),
-    ).toEqual([{ key: 'mode', to: 'adventure' }, { key: 'narration' }])
-  })
-
-  it('leaves the story content out', () => {
-    expect(definitionFlaggedChanges(['genre', 'tone', 'setting'], STORED)).toEqual([])
+  it('leaves the mode and the story content out', () => {
+    expect(definitionFlaggedChanges(['mode', 'genre', 'tone', 'setting'])).toEqual([])
   })
 })
 

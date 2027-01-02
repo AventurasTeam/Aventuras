@@ -3608,8 +3608,11 @@ branch's stack, whose snapshots can hold the re-run's values.
 **One redo stack per branch.** A delta-logged write clears its own
 branch's stack. A write on one branch can't touch another's rows or log
 positions, so another branch's stack stays exact. A story-level write
-clears no stack: the one undo or redo a definition save can contradict
-leaves a branch without the lead a new mode or narration needs, a state
+clears no stack, with one exception: a saved mode change, possible only
+[while the story has no turn](./ui/screens/story-settings/story-settings.md#orthogonal-axes),
+clears every branch's, since a redo could bring back turns sent in the
+old mode. The one undo or redo a definition save can contradict
+leaves a branch without the lead its new mode or narration needs, a state
 [The lead](#the-lead) already handles, since the branch's next turn
 refuses and says why. Undo on a branch, look at another branch
 or story, and Redo is still waiting on return; a fork leaves the

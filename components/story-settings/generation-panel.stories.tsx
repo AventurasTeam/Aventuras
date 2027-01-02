@@ -69,6 +69,9 @@ const tabShown = externalCell(true)
 /** A run that starts under an open overlay; a cell, for the same reason. */
 const runStarted = externalCell(false)
 
+/** The route's turns read, once a play has it answer again; undefined leaves it to the args. */
+const turnsReread = externalCell<boolean | null | undefined>(undefined)
+
 /** Stands in for the surface's back arrow, which asks the session before it leaves. */
 function LeaveButton({ onLeave }: { onLeave: () => void }) {
   const session = useStorySettingsSaveSession()
@@ -97,7 +100,7 @@ function Harness({
   definition,
   unreadable,
   storyStatus,
-  hasTurns,
+  hasTurns: firstRead,
   characters,
   leadlessBranches,
   blocked = false,
@@ -110,6 +113,8 @@ function Harness({
   const active = useSyncExternalStore(tabShown.subscribe, tabShown.get)
   const started = useSyncExternalStore(runStarted.subscribe, runStarted.get)
   const held = blocked || started
+  const reread = useSyncExternalStore(turnsReread.subscribe, turnsReread.get)
+  const hasTurns = reread === undefined ? firstRead : reread
   const commit = useCallback(
     async (patch: StorySettingsSessionPatch) => {
       await onCommit(patch)
@@ -134,7 +139,7 @@ function Harness({
     <BranchLeadReadProvider value={reads}>
       <View className="gap-4 rounded-md bg-bg-base p-4" style={FRAME_STYLE}>
         <TierMark />
-        <StorySettingsSaveSessionProvider onCommit={commit} confirmFlagged={hasTurns}>
+        <StorySettingsSaveSessionProvider onCommit={commit} confirmFlagged={hasTurns !== false}>
           <GenerationPanel
             storyId="s1"
             branchId="b1"
@@ -183,6 +188,9 @@ const COPY = {
 const LEAD_REQUIRED_ON_TAB =
   'Generation: This mode or narration needs a lead on this branch. Set one first.'
 
+const MODE_LOCKED = "The mode can't change once any branch has a turn."
+const MODE_OPEN = 'The mode can change until the story has its first turn.'
+
 const navigation = stubNavigation(true)
 
 const meta: Meta<typeof Harness> = {
@@ -204,6 +212,7 @@ const meta: Meta<typeof Harness> = {
     generationStore.__reset()
     tabShown.set(true)
     runStarted.set(false)
+    turnsReread.set(undefined)
   },
 }
 
@@ -282,7 +291,7 @@ export const ShowsBothNoticesOnAStoryWithTurns: Story = {
   play: async () => {
     const flagged = await screen.findByTestId('generation-flagged-notice')
     expect(flagged).toHaveTextContent(
-      'Saving a change to mode, narration or wrap point of view asks first, since the story is under way.',
+      'Saving a change to narration or wrap point of view asks first, since the story is under way.',
     )
     const content = screen.getByTestId('generation-content-notice')
     expect(content).toHaveTextContent(
@@ -328,8 +337,83 @@ export const ShowsTheContentNoticeAloneBeforeTheFirstTurn: Story = {
   },
 }
 
+export const TheModeIsSetOnceTheStoryHasATurn: Story = {
+  play: async ({ args }) => {
+    await leadRead()
+    expect(screen.getByText(MODE_LOCKED)).toBeVisible()
+    for (const option of [modeOption('adventure'), modeOption('creative')]) {
+      expect(option).toHaveAttribute('aria-disabled', 'true')
+      expect(option.closest('[title]')).toHaveAttribute('title', MODE_LOCKED)
+    }
+    expect(modeOption('creative')).toBeChecked()
+    expect(narrationOption('1st')).not.toHaveAttribute('aria-disabled', 'true')
+    expect(screen.getByTestId('definition-setting')).not.toHaveAttribute('readonly')
+
+    await userEvent.type(screen.getByTestId('definition-genre-label'), 'r')
+    await userEvent.click(saveButton(await saveBar()))
+    await waitFor(() =>
+      expect(args.onCommit).toHaveBeenCalledWith({
+        definition: { genre: { ...DEFINITION.genre, label: 'Noirr' } },
+      }),
+    )
+  },
+}
+
+export const TheModeIsSetOnAPhone: Story = {
+  globals: { viewport: { value: 'phone390' } },
+  play: async () => {
+    await waitForTier('phone')
+    expect(screen.getByText(MODE_LOCKED)).toBeVisible()
+  },
+}
+
+export const AnEmptyStoryChangesItsModeWithoutAsking: Story = {
+  args: { hasTurns: false },
+  play: async ({ args }) => {
+    await leadRead()
+    expect(screen.getByText(MODE_OPEN)).toBeVisible()
+    await userEvent.click(modeOption('adventure'))
+    await userEvent.click(saveButton(await saveBar()))
+    await waitFor(() =>
+      expect(args.onCommit).toHaveBeenCalledWith({ definition: { mode: 'adventure' } }),
+    )
+    await sessionClean()
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+    expect(modeOption('adventure')).toBeChecked()
+  },
+}
+
+export const ATurnUnderAnUnsavedModePutsItBackAndKeepsTheRest: Story = {
+  args: { hasTurns: false },
+  play: async () => {
+    await leadRead()
+    await userEvent.click(modeOption('adventure'))
+    await userEvent.type(screen.getByTestId('definition-genre-label'), 'r')
+    const bar = await saveBar()
+    await waitFor(() => expect(bar).toHaveTextContent('2 unsaved changes — mode, genre'))
+
+    // While the turns are read again nothing is known, so the edit stays under the lock.
+    turnsReread.set(null)
+    await waitFor(() => expect(modeOption('adventure')).toHaveAttribute('aria-disabled', 'true'))
+    expect(modeOption('adventure')).toBeChecked()
+    expect(bar).toHaveTextContent('2 unsaved changes — mode, genre')
+
+    turnsReread.set(true)
+    await waitFor(() => expect(modeOption('creative')).toBeChecked())
+    expect(screen.getByText(MODE_LOCKED)).toBeVisible()
+    await waitFor(() => expect(bar).toHaveTextContent('1 unsaved change — genre'))
+    expect(screen.getByTestId('definition-genre-label')).toHaveValue('Noirr')
+
+    // Dropped, not hidden: the story's turns undone later don't bring it back.
+    turnsReread.set(false)
+    await waitFor(() => expect(screen.getByText(MODE_OPEN)).toBeVisible())
+    expect(modeOption('creative')).toBeChecked()
+    expect(bar).toHaveTextContent('1 unsaved change — genre')
+  },
+}
+
 export const RefusesASwitchThatNeedsALead: Story = {
-  args: { characters: withNoLead },
+  args: { characters: withNoLead, hasTurns: false },
   play: async ({ args }) => {
     await leadRead()
     expect(screen.queryByText(ANY_LEAD_LINE)).not.toBeInTheDocument()
@@ -386,6 +470,7 @@ export const AStoryThatNeededALeadIsNeverRefusedForOne: Story = {
 }
 
 export const AuthoringAidsFollowTheDraftMode: Story = {
+  args: { hasTurns: false },
   play: async () => {
     const modes = await screen.findByRole('switch', { name: COPY.composerModes })
     expect(modes).toHaveAttribute('aria-disabled', 'true')
@@ -405,6 +490,7 @@ export const AuthoringAidsFollowTheDraftMode: Story = {
 }
 
 export const ListsItsFieldsBeforeAuthoringAids: Story = {
+  args: { hasTurns: false },
   play: async () => {
     await userEvent.click(await screen.findByRole('switch', { name: COPY.suggestions }))
     await userEvent.click(modeOption('adventure'))
@@ -413,14 +499,14 @@ export const ListsItsFieldsBeforeAuthoringAids: Story = {
   },
 }
 
-export const ConfirmNamesTheModeAndTheOtherBranches: Story = {
+export const ConfirmNamesTheNarrationAndTheOtherBranches: Story = {
   args: { leadlessBranches: fn(async () => 2) },
   play: async ({ args }) => {
     await leadRead()
     // Read only once the draft starts needing a lead.
     expect(args.leadlessBranches).not.toHaveBeenCalled()
 
-    await userEvent.click(modeOption('adventure'))
+    await userEvent.click(narrationOption('1st'))
     await userEvent.click(saveButton(await saveBar()))
     const dialog = await screen.findByRole('alertdialog')
     await waitFor(() =>
@@ -429,20 +515,20 @@ export const ConfirmNamesTheModeAndTheOtherBranches: Story = {
       ),
     )
     const text = dialog.textContent ?? ''
-    expect(text).toContain('treat you as a character.')
+    expect(text).toContain('from the next turn forward.')
     expect(text.indexOf('2 other branches')).toBeGreaterThan(
-      text.indexOf('treat you as a character.'),
+      text.indexOf('from the next turn forward.'),
     )
     expect(args.leadlessBranches).toHaveBeenCalledWith('s1', 'b1')
     expect(args.onCommit).not.toHaveBeenCalled()
 
     await userEvent.click(screen.getByTestId('confirm-save-anyway'))
     await waitFor(() =>
-      expect(args.onCommit).toHaveBeenCalledWith({ definition: { mode: 'adventure' } }),
+      expect(args.onCommit).toHaveBeenCalledWith({ definition: { narration: 'first' } }),
     )
     await dialogGone()
     await sessionClean()
-    expect(modeOption('adventure')).toBeChecked()
+    expect(narrationOption('1st')).toBeChecked()
     expect(args.onCommit).toHaveBeenCalledTimes(1)
   },
 }
@@ -451,7 +537,7 @@ export const ConfirmNamesASingleOtherBranch: Story = {
   args: { leadlessBranches: fn(async () => 1) },
   play: async () => {
     await leadRead()
-    await userEvent.click(modeOption('adventure'))
+    await userEvent.click(narrationOption('1st'))
     await userEvent.click(saveButton(await saveBar()))
     const dialog = await screen.findByRole('alertdialog')
     await waitFor(() =>
@@ -484,17 +570,17 @@ export const ConfirmNamesTheNarrationAndSavesIt: Story = {
 export const ConfirmHasNoLineWithALeadOnEveryBranch: Story = {
   play: async ({ args }) => {
     await leadRead()
-    await userEvent.click(modeOption('adventure'))
+    await userEvent.click(narrationOption('1st'))
     await waitFor(() => expect(args.leadlessBranches).toHaveBeenCalledTimes(1))
     await userEvent.click(saveButton(await saveBar()))
     const dialog = await screen.findByRole('alertdialog')
-    expect(dialog).toHaveTextContent('treat you as a character.')
+    expect(dialog).toHaveTextContent('from the next turn forward.')
     expect(dialog).not.toHaveTextContent('no lead')
   },
 }
 
 export const ARefusedModeStillLetsTheUserLeave: Story = {
-  args: { characters: withNoLead },
+  args: { characters: withNoLead, hasTurns: false },
   play: async ({ args }) => {
     await leadRead()
     await userEvent.click(modeOption('adventure'))
@@ -525,6 +611,7 @@ let leadReadFails = false
 
 export const AFailedLeadReadComesBackWithItsReason: Story = {
   args: {
+    hasTurns: false,
     characters: async () => {
       if (leadReadFails) throw new Error('the read failed')
       return [KAEL]
@@ -552,6 +639,7 @@ export const AFailedLeadReadComesBackWithItsReason: Story = {
 }
 
 export const OffersNoLeadWhileTheStoredStoryNeedsNone: Story = {
+  args: { hasTurns: false },
   play: async () => {
     await leadRead()
     // The draft needs a lead now; the unset reads the stored definition, which doesn't.
@@ -563,7 +651,10 @@ export const OffersNoLeadWhileTheStoredStoryNeedsNone: Story = {
 }
 
 export const HidesNoLeadOverAStoredStoryThatNeedsOne: Story = {
-  args: { definition: { ...DEFINITION, mode: 'adventure', narration: 'second' } },
+  args: {
+    definition: { ...DEFINITION, mode: 'adventure', narration: 'second' },
+    hasTurns: false,
+  },
   play: async () => {
     await leadRead()
     await userEvent.click(leadButton())
@@ -715,6 +806,7 @@ export const ADraftStoryLocksItsDefinitionAndLead: Story = {
       // The line at the top says why; a reason on the field is the run gate's alone.
       expect(option.closest('[title]')).toBeNull()
     }
+    expect(screen.queryByText(MODE_OPEN)).not.toBeInTheDocument()
     expect(screen.getByTestId('definition-setting')).toHaveAttribute('readonly')
     for (const id of CONTENT_FIELDS) expect(screen.getByTestId(id)).toHaveAttribute('readonly')
     for (const name of [COPY.browse.genre, COPY.browse.tone])
@@ -762,9 +854,13 @@ export const ARunHoldsEveryField: Story = {
     const lead = await leadNamed('Mira')
     expect(lead).toBeDisabled()
     expect(lead.closest('[title]')).toHaveAttribute('title', IN_FLIGHT)
-    for (const option of [modeOption('adventure'), narrationOption('1st')]) {
+    for (const [option, reason] of [
+      // The run's end wouldn't free it.
+      [modeOption('adventure'), MODE_LOCKED],
+      [narrationOption('1st'), IN_FLIGHT],
+    ] as const) {
       expect(option).toHaveAttribute('aria-disabled', 'true')
-      expect(option.closest('[title]')).toHaveAttribute('title', IN_FLIGHT)
+      expect(option.closest('[title]')).toHaveAttribute('title', reason)
     }
     expect(screen.getByTestId('definition-setting')).toHaveAttribute('readonly')
     for (const id of CONTENT_FIELDS) expect(screen.getByTestId(id)).toHaveAttribute('readonly')

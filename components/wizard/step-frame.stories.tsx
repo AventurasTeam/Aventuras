@@ -34,6 +34,9 @@ export const CreativeThird: Story = {
     expect(await screen.findByText('How is this story told?')).toBeInTheDocument()
     expect(screen.getByRole('radio', { name: /Creative/ })).toBeChecked()
     expect(screen.getByRole('radio', { name: /Third/ })).toBeChecked()
+    expect(
+      screen.getByText('You can change the mode until the story has its first turn.'),
+    ).toBeVisible()
 
     // Permissive default — no forward-pointer notice renders.
     expect(screen.queryByText(/require a lead character/)).not.toBeInTheDocument()

@@ -10,6 +10,7 @@ import {
   setSwapTargetOp,
   stories,
   storyDefinitionSchema,
+  storyEntries,
   storySettingsSchema,
   type DbCtx,
   type NewEntity,
@@ -1138,7 +1139,7 @@ describe('saveStorySettingsSession with a definition', () => {
   // otherwise run on the old one.
   it.each([
     ['lands', (db: Seeded['db']) => db],
-    ['fails', (db: Seeded['db']) => failingFromSelect(db, 3, 1)],
+    ['fails', (db: Seeded['db']) => failingFromSelect(db, 5, 1)],
   ] as [string, (db: Seeded['db']) => Seeded['db']][])(
     "hands the open story the definition over settings that don't parse, when the re-read %s",
     async (_reread, reading) => {
@@ -1314,7 +1315,15 @@ describe('saveStorySettingsSession and the lead', () => {
     lock.resolve()
     await holding
     expect((await saving).status).toBe('ok')
-    expect(reads).toEqual(['status+currentBranchId', 'definition', 'whole row', 'stories'])
+    // The two `id` reads are a changed mode's: whether the story has a turn, and its branches.
+    expect(reads).toEqual([
+      'status+currentBranchId',
+      'definition',
+      'id',
+      'whole row',
+      'id',
+      'stories',
+    ])
   })
 
   it('refuses behind an unset that clears the lead first', async () => {
@@ -1466,7 +1475,7 @@ describe('saveStorySettingsSession and the lead', () => {
 
     const result = await saveStorySettingsSession(
       'story_1',
-      { definition: { mode: 'adventure' } },
+      { definition: { narration: 'first', mode: 'creative' } },
       seeded,
       99,
     )
@@ -1474,6 +1483,116 @@ describe('saveStorySettingsSession and the lead', () => {
     expect(result.status).toBe('ok')
     expect(undoRedoStore.peekRedoGroup('branch_1')).toBe(current)
     expect(undoRedoStore.peekRedoGroup('branch_2')).toBe(sibling)
+  })
+})
+
+// story-settings.md → Orthogonal axes: the mode is set once the story has its first turn.
+describe('saveStorySettingsSession and the mode', () => {
+  /** The seeded story, in adventure, with a fork and one entry on it. */
+  async function seedEntry(kind: 'user_action' | 'ai_reply' | 'opening' | 'system') {
+    const seeded = await seed()
+    await seeded.db
+      .insert(branches)
+      .values({ id: 'branch_2', storyId: 'story_1', name: 'fork', createdAt: 1 })
+    await seeded.db.insert(storyEntries).values({
+      id: 'entry_1',
+      branchId: 'branch_2',
+      position: 1,
+      kind,
+      content: 'The tide goes out.',
+      metadata: { sceneEntities: [], currentLocationId: null, worldTime: 0 },
+      createdAt: 1,
+    })
+    return seeded
+  }
+
+  it.each(['user_action', 'ai_reply'] as const)(
+    'refuses a changed mode whole once any branch has a turn: %s',
+    async (kind) => {
+      const seeded = await seedEntry(kind)
+      const before = storedText(seeded)
+      const redo = __redoGroupForTest('branch_1')
+      undoRedoStore.pushRedoGroup(redo)
+
+      const result = await saveStorySettingsSession(
+        'story_1',
+        {
+          settings: { suggestionCount: 2 },
+          columns: { title: 'Renamed' },
+          definition: { mode: 'creative', narration: 'first' },
+        },
+        seeded,
+        99,
+      )
+
+      expect(result).toEqual({ status: 'rejected', reason: 'mode locked' })
+      expect(storedText(seeded)).toEqual(before)
+      expect(undoRedoStore.peekRedoGroup('branch_1')).toBe(redo)
+    },
+  )
+
+  it.each(['opening', 'system'] as const)('changes it over no more than: %s', async (kind) => {
+    const seeded = await seedEntry(kind)
+
+    const result = await saveStorySettingsSession(
+      'story_1',
+      { definition: { mode: 'creative' } },
+      seeded,
+      99,
+    )
+
+    expect(result.status).toBe('ok')
+    expect(JSON.parse(storedText(seeded).definition ?? '')).toEqual(CREATIVE_THIRD)
+  })
+
+  it('takes the stored mode beside another change, turns or not', async () => {
+    const seeded = await seedEntry('ai_reply')
+
+    const result = await saveStorySettingsSession(
+      'story_1',
+      { definition: { mode: 'adventure', setting: 'A drowned keep.' } },
+      seeded,
+      99,
+    )
+
+    expect(result.status).toBe('ok')
+    expect(JSON.parse(storedText(seeded).definition ?? '')).toEqual({
+      ...STORY_DEFINITION,
+      setting: 'A drowned keep.',
+    })
+  })
+
+  // An undone turn is no turn, so the mode can change; its redo would bring it back in the other.
+  it("drops every branch's redo with a changed mode, and another story's never", async () => {
+    const seeded = await seedEntry('opening')
+    for (const branchId of ['branch_1', 'branch_2', 'branch_elsewhere'])
+      undoRedoStore.pushRedoGroup(__redoGroupForTest(branchId))
+
+    const result = await saveStorySettingsSession(
+      'story_1',
+      { definition: { mode: 'creative' } },
+      seeded,
+      99,
+    )
+
+    expect(result.status).toBe('ok')
+    expect(undoRedoStore.__branches()).toEqual(['branch_elsewhere'])
+  })
+
+  it('keeps the redo when the write fails', async () => {
+    const { db } = await seedEntry('opening')
+    undoRedoStore.pushRedoGroup(__redoGroupForTest('branch_1'))
+
+    await expect(
+      saveStorySettingsSession(
+        'story_1',
+        { definition: { mode: 'creative' } },
+        { db, runInTransaction: () => Promise.reject(new Error('disk full')) },
+        99,
+      ),
+    ).rejects.toThrow('disk full')
+
+    expect(undoRedoStore.hasRedo('branch_1')).toBe(true)
   })
 })
 
@@ -1550,7 +1669,8 @@ describe("the embedder's own settings keys", () => {
 })
 
 // Select counts: with columns, the status read is 1st, the store's re-read 2nd, the row read 3rd.
-// A definition save also reads the stored one before writing, so the last two move one later.
+// A definition save also reads the stored one before writing, so the last two move one later, and
+// two more where it changes the mode: the turns and the branches.
 describe('saveStorySettingsSession when the store cannot be re-read', () => {
   type TestDb = Awaited<ReturnType<typeof seed>>['db']
 
@@ -1689,7 +1809,7 @@ describe('saveStorySettingsSession when the store cannot be re-read', () => {
         saveStorySettingsSession(
           'story_1',
           everyPart,
-          { db: failingFromSelect(db, 3, failing), runInTransaction },
+          { db: failingFromSelect(db, 5, failing), runInTransaction },
           99,
         ),
       ).rejects.toBeInstanceOf(StorySettingsStaleStoreError)
@@ -1706,7 +1826,7 @@ describe('saveStorySettingsSession when the store cannot be re-read', () => {
         saveStorySettingsSession(
           'story_1',
           { definition: { mode: 'creative', setting: 'A drowned city.' } },
-          { db: failingFromSelect(db, 3, failing), runInTransaction },
+          { db: failingFromSelect(db, 5, failing), runInTransaction },
           99,
         ),
       ).rejects.toBeInstanceOf(StorySettingsStaleStoreError)
@@ -1778,7 +1898,7 @@ describe('saveStorySettingsSession when the store cannot be re-read', () => {
       saveStorySettingsSession(
         'story_1',
         { definition: { mode: 'creative' } },
-        { db: failingFromSelect(db, 3, 1), runInTransaction },
+        { db: failingFromSelect(db, 5, 1), runInTransaction },
         99,
       ),
     ).rejects.toBeInstanceOf(StorySettingsStaleStoreError)

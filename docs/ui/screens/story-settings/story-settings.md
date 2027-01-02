@@ -97,7 +97,8 @@ card `⋯ → Edit info` routes to `About` directly.
 
 **Section split — what's in each tab:**
 
-**Story section** (definitional — set during wizard, editable after):
+**Story section** (definitional — set during wizard, editable after,
+but for the [mode](#orthogonal-axes), which the first turn sets):
 
 - **About** — title, description (freeform user-text — blurb /
   notes / log line, shown on library cards; not injected into any
@@ -318,12 +319,11 @@ Houses four groupings, each with its own sub-section:
    chips are directions in third person. In a story that isn't in
    English the modes toggle is disabled too and counts as off, but wrap
    POV stays live while suggestions are on.
-   - **Mode switches do not silently re-seed authoring aids.** The
-     story owns `composerWrapPov`, `composerModesEnabled`,
-     `suggestionsEnabled`, `suggestionCount`, and `suggestionCategories`
+   - **Mode switches do not silently re-seed authoring aids.** A story
+     without a turn can still switch. The story owns
+     `composerWrapPov`, `composerModesEnabled`, `suggestionsEnabled`, `suggestionCount`, and `suggestionCategories`
      after creation — switching `mode` leaves them untouched (avoiding
-     clobbered edits on a round-trip toggle and surprise dirty flagged
-     fields in the definitional-change confirmation modal). Both the
+     clobbered edits on a round-trip toggle). Both the
      composer gates and `Reset to mode defaults` read the **in-session
      draft `mode`**, so switching `creative → adventure` immediately
      unlocks the `Wrap POV` control further down this tab
@@ -349,7 +349,24 @@ and under it the words
 [Wizard Step 1](../wizard/wizard.md#step-1--frame) gives the same value.
 The two screens share that copy, so a change to it changes both.
 
-- **mode** — `Adventure | Creative` segment.
+- **mode** — `Adventure | Creative` segment. It can change until the
+  story has its first turn
+  ([When the story is empty](#when-the-story-is-empty)), and a line by
+  the segment says so: `The mode can change until the story has its
+first turn.` From then on the segment shows the mode, disabled, and the
+  line reads `The mode can't change once any branch has a turn.` The
+  segment is disabled too while that is being read, and when it can't
+  be. A story holds turns of one mode, so the narrator, the classifiers
+  and the chapter close read each as it was sent. Narration, genre, tone,
+  setting and the lead stay editable.
+  - **Taking back every turn frees it.** Undo or a rollback that leaves
+    no turn on any branch makes the story empty again. Saving another
+    mode then clears Redo on every branch, since it would bring back
+    turns sent in the old one.
+  - **The save checks again.** A turn can land while the tab is open.
+    The save is then refused whole with `Not saved: this story has had
+its first turn, so its mode can't change any more.`, the segment goes
+    back to the stored mode, and the other edits stay unsaved.
 - **lead** — character picker for the lead on this branch. It writes
   when picked, outside the save: setting or unsetting is the same
   logged change as `Set as lead`. The lead is per branch, a change
@@ -368,7 +385,7 @@ The two screens share that copy, so a change to it changes both.
     `Couldn't read this branch's characters.` and `Try again` take the
     field's place. While a pick is being written the field is dimmed and
     shows the lead it had; another pick meanwhile is ignored.
-  - **A save is refused only when it makes the story need a lead.**
+  - **A missing lead refuses a save only when it makes the story need one.**
     When a mode or narration change is what makes the story need one
     and the current branch has none, Save is refused with copy
     explaining why. A story that already needed a lead saves whatever
@@ -456,13 +473,15 @@ after it has been typed over.
 
 ### Modal-flagged fields
 
-Mode, narration, story language and wrap POV trigger the
+Narration, story language and wrap POV trigger the
 [Definitional-change confirmation modal](#definitional-change-confirmations)
 at save when changed mid-story. The tab additionally surfaces a
 warn-box at its top once the story has a turn, the confirm's own rule
 ([When the story is empty](#when-the-story-is-empty)): it says a save
-that changes mode, narration, story language or wrap POV asks first. The actual
-confirmation lives at the save-session commit step. Lead is **not**
+that changes narration, story language or wrap POV asks first. The actual
+confirmation lives at the save-session commit step. Mode isn't flagged:
+by the time a save would ask, it can't change any more
+([Orthogonal axes](#orthogonal-axes)). Lead is **not**
 flagged — lead-switching is a first-class action per
 [principles → Mode, lead, narration](../../principles.md#mode-lead-and-narration--three-orthogonal-concepts),
 and the field writes outside the save.
@@ -1255,7 +1274,6 @@ to inform, not to gatekeep.
 
 | Tab        | Field             | Why flagged                                                                                                                                                    |
 | ---------- | ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Generation | `mode`            | Switching adventure ↔ creative reframes the user's relationship to the story going forward.                                                                    |
 | Generation | `narration`       | Changing first/second/third-person mid-story reads as a voice break unless intentional.                                                                        |
 | Generation | `storyLanguage`   | New text switches language, and text already written stays in the old one.                                                                                     |
 | Generation | `composerWrapPov` | Changes how new user input in `Do` / `Say` / `Think` modes is rendered, and the person adventure's suggestions are written in. Existing entries stay as-saved. |
@@ -1263,6 +1281,8 @@ to inform, not to gatekeep.
 
 Not flagged, deliberately:
 
+- `mode` — it can change only while the story has no turn, and a save
+  asks only once it has one; see [Orthogonal axes](#orthogonal-axes).
 - `lead` — first-class action that writes when picked, outside the
   save, so no save carries it; see
   [principles → Mode, lead, narration](../../principles.md#mode-lead-and-narration--three-orthogonal-concepts).
@@ -1283,9 +1303,6 @@ the modal body. Wording stays informational (not "are you sure?") —
 the user is committing on purpose; the modal exists to surface what
 changes downstream:
 
-- **`mode`** — "Reframes the user's relationship to the story going
-  forward. Existing entries stay; new generation will treat you as
-  a `[character|director]`."
 - **`narration`** — "Changes the AI's prose voice from the next
   turn forward. Existing entries are unchanged."
 - **`storyLanguage`** — "The AI writes in `[language]` from the next
@@ -1301,7 +1318,7 @@ changes downstream:
 When multiple flagged fields are dirty in one session, the modal
 stacks one bullet per field.
 
-When a `mode` or `narration` change makes the story need a lead, and
+When a `narration` change makes the story need a lead, and
 other branches have none, the modal adds one line after the bullets:
 "2 other branches have no lead. Each needs one before its next turn."
 It counts the branches besides the current one, whose lead the save
@@ -1327,7 +1344,8 @@ Two layers, different audiences:
 _Empty_ here means no turn taken on any branch → no modal. A turn is a
 user action or an AI reply: every story carries the wizard's opening,
 and a system failure notice is transient, so neither counts. The flagged
-fields can be freely retuned; first turn locks them in operationally.
+fields can be freely retuned, and the [mode](#orthogonal-axes) can still
+change; the first turn sets it.
 
 ## Save session
 
