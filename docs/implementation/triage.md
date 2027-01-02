@@ -58,8 +58,12 @@ slice-planning gate forces its resolution before that slice is planned.
   reload of an open branch found is the one after a delete or a re-run
   whose store sync failed, so it takes that failure and a press inside one
   read. Ran at Slice 7c.7's review with a summary regeneration, by calling
-  the actions (2027-01-01). **Settled by** filling the stores from a read
-  that no write has landed since.
+  the actions (2027-01-01). The lead is a second way in: the Actions menu
+  sets one on a story whose branch is still loading, and a write landing
+  between the read and the fill leaves the old lead in the entities store
+  until the next load. Turns read the database, so only what the screens
+  show is wrong. Ran at Slice 7c.2's review (2027-01-02). **Settled by**
+  filling the stores from a read that no write has landed since.
 
 - **On another story's Story Settings the banner names the open story's
   chapter.** With story A open, regenerate its chapter 1's summary, then go
@@ -779,3 +783,14 @@ info`; edit the title before the "newer model" prompt comes up; press
   When to ask differs between the two and stays with each. Found at Slice
   7c.2's reviews (2027-01-02). **Settled by** one confirm beside
   `PresetBrowser` in `components/compounds/`, used by both.
+
+- **Canon says a tablet's list windows its rows, and it doesn't.**
+  [`searchable-overlay-list.md → Implementation notes`](../ui/patterns/searchable-overlay-list.md#implementation-notes)
+  has every list in an overlay virtualized on native, the tablet's
+  included. Off phone `InlineNativeList`
+  (`components/ui/searchable-overlay-list.tsx:411-413`) is a plain
+  `ScrollView` with no sticky headers, and its comment says so. Slice
+  7c.2's centered lead picker lands there too: 64 characters scrolled well
+  on a tablet-sized emulator, and more weren't tried. Found at its review
+  (2027-01-02). **Settled by** a windowed list for the lists that hang in
+  a portal, or by canon naming the exception.
