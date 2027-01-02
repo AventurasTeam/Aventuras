@@ -1,13 +1,39 @@
+import type { Liquid } from 'liquidjs'
+
+import { createEngine, halfKey, packSources, TEMPLATE_HALVES } from './engine'
+import { walkSource } from './template-walk'
 import type { ContextGroup, IncludeSource, IncludeViolation, Pack } from './types'
 
-// Matches `{% include 'id' %}` / `{% render "id" %}`, with optional whitespace
-// trims (`{%-` / `-%}`). The bundled pack only uses the include form.
-const INCLUDE_RE = /\{%-?\s*(?:include|render)\s+['"]([^'"]+)['"]/g
+/** The ids each source includes itself, by its engine key. */
+export type IncludeEdges = ReadonlyMap<string, readonly string[]>
 
-export function extractIncludes(source: string): string[] {
-  const ids = new Set<string>()
-  for (const match of source.matchAll(INCLUDE_RE)) ids.add(match[1])
-  return [...ids]
+// loadPack asks this of every source at the app's first render, so one without any of the tags that
+// name another source isn't parsed.
+const INCLUDING_TAG = /\b(?:include|render|layout)\b/
+
+// Leaves out a name that isn't a literal, and every id of a source that doesn't parse: its render
+// throws the real error.
+function ownIncludes(engine: Liquid, key: string): string[] {
+  try {
+    const nodes = walkSource(engine, key, { followIncludes: false })
+    return [...new Set(nodes.flatMap((node) => node.partialScope?.()?.name ?? []))]
+  } catch {
+    return []
+  }
+}
+
+export function includeEdges(pack: Pack, engine: Liquid): IncludeEdges {
+  return new Map(
+    packSources(pack).map(([key, source]) => [
+      key,
+      INCLUDING_TAG.test(source) ? ownIncludes(engine, key) : [],
+    ]),
+  )
+}
+
+/** What either half of a template includes, each id once. */
+export function templateIncludes(edges: IncludeEdges, templateId: string): ReadonlySet<string> {
+  return new Set(TEMPLATE_HALVES.flatMap((half) => edges.get(halfKey(templateId, half)) ?? []))
 }
 
 function edgeViolations(
@@ -28,8 +54,6 @@ function edgeViolations(
   }
   return violations
 }
-
-type IncludeEdges = ReadonlyMap<string, readonly string[]>
 
 /** The edges turned round: each included id to the macros that include it. */
 function includersOf(edges: IncludeEdges): IncludeEdges {
@@ -65,9 +89,9 @@ function macrosLeadingTo(
 }
 
 /** Each elementary cycle once: it is found from its smallest id, never from another. */
-function includeCycles(pack: Pack): string[][] {
+function includeCycles(pack: Pack, sourceEdges: IncludeEdges): string[][] {
   const edges: IncludeEdges = new Map(
-    Object.entries(pack.macros).map(([id, { source }]) => [id, extractIncludes(source)]),
+    Object.keys(pack.macros).map((id) => [id, sourceEdges.get(id) ?? []]),
   )
   const includers = includersOf(edges)
   const cycles: string[][] = []
@@ -87,13 +111,16 @@ function includeCycles(pack: Pack): string[][] {
 
 // Every include edge, a macro's as a template's, then the cycles. A macro both halves of a template
 // include is one violation, and a bad macro edge is reported at the macro, not at its includers.
-export function validatePackIncludes(pack: Pack): IncludeViolation[] {
+export function validatePackIncludes(
+  pack: Pack,
+  edges: IncludeEdges = includeEdges(pack, createEngine(pack)),
+): IncludeViolation[] {
   const fromTemplates = Object.entries(pack.templates).flatMap(([templateId, template]) =>
     edgeViolations(
       pack,
       { templateId, templateGroup: template.group },
       template.group,
-      new Set([...extractIncludes(template.system), ...extractIncludes(template.user)]),
+      templateIncludes(edges, templateId),
     ),
   )
   const fromMacros = Object.entries(pack.macros).flatMap(([sourceMacroId, macro]) =>
@@ -101,10 +128,10 @@ export function validatePackIncludes(pack: Pack): IncludeViolation[] {
       pack,
       { sourceMacroId, sourceMacroGroup: macro.group },
       macro.group,
-      extractIncludes(macro.source),
+      edges.get(sourceMacroId) ?? [],
     ),
   )
-  const cycles = includeCycles(pack).map(
+  const cycles = includeCycles(pack, edges).map(
     (cycle): IncludeViolation => ({ reason: 'include-cycle', cycle }),
   )
   return [...fromTemplates, ...fromMacros, ...cycles]

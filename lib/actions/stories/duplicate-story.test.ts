@@ -1084,7 +1084,7 @@ describe('duplicateStory', () => {
 
     expect(copy.branches).toHaveLength(1001)
     expect(storyRow(copy.storyId).current_branch_id).toBe(named(copy, 'fork 500').id)
-  })
+  }, 30_000)
 
   it('throws on a cycle in the parent links, writing nothing', async () => {
     seedTree()

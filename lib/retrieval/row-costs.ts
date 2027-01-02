@@ -2,7 +2,7 @@ import { SOURCE_TABLES, type StoryDefinition } from '@/lib/db'
 import { countTokens } from '@/lib/tokens'
 import { resolveLead } from '@/lib/world'
 
-import { awarenessScope, loadAwarenessForScene, type AwarenessRow } from './awareness'
+import { awarenessByHappening, awarenessScope, loadAwarenessForScene } from './awareness'
 import { RANKER_DEFAULTS } from './constants'
 import { readStructuralFloor, type FloorReadInput } from './floor-read'
 import { filterEntityPool, filterLorePool, filterThreadPool } from './pools'
@@ -73,12 +73,7 @@ export async function readRowCosts(queryAll: QueryAll, input: RowCostsInput): Pr
       .map((r) => r.id),
   )
   const nameOf = new Map(sourceRows.entities.map((e) => [e.id, e.name]))
-  const knowersOf = new Map<string, AwarenessRow[]>()
-  for (const a of awareness) {
-    const knowers = knowersOf.get(a.happeningId)
-    if (knowers) knowers.push(a)
-    else knowersOf.set(a.happeningId, [a])
-  }
+  const knowersOf = awarenessByHappening(awareness)
 
   return {
     entities: filterEntityPool(sourceRows.entities, {

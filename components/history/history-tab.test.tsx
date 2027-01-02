@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } fr
 
 import type { EntryIndexSnapshot } from '@/hooks/use-entry-index'
 import { createQueryClient } from '@/lib/cache'
+import { flushReads } from '@/lib/cache/__tests__/flush-reads'
 import type { CharacterRelationship, Delta, Happening, HappeningAwareness } from '@/lib/db'
 import { logger } from '@/lib/diagnostics'
 import {
@@ -222,8 +223,7 @@ function renderTab(
 }
 
 // A refetch waits for its triggers to hold still, so "no refetch" holds only once that has passed.
-const pastCoalescing = () =>
-  act(() => new Promise<void>((resolve) => setTimeout(resolve, REFRESH_COALESCE_MS * 2)))
+const pastCoalescing = () => flushReads(REFRESH_COALESCE_MS)
 
 async function firstRow() {
   await waitFor(() => expect(view.props?.rows).toHaveLength(1))
@@ -648,9 +648,6 @@ const entry = (
   names: Record<string, string> = {},
 ): DiffCacheEntry => ({ old, new: next, names })
 
-// TanStack notifies observers on a timer, so a "nothing changed" check waits past it.
-const settle = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 20)))
-
 const update = (
   id: string,
   targetTable: string,
@@ -725,7 +722,7 @@ async function renderOccurred() {
       entry: OCCURRED_ENTRY,
     }),
   )
-  await settle()
+  await flushReads()
   return tab
 }
 
@@ -765,7 +762,8 @@ describe('HistoryTab change prose', () => {
       { diffs },
     )
     // Not `waitFor`, which polls on the interval faked here.
-    for (let i = 0; i < 50 && view.props?.rows[1]?.summary !== HOARSE_PROSE; i += 1) await settle()
+    for (let i = 0; i < 50 && view.props?.rows[1]?.summary !== HOARSE_PROSE; i += 1)
+      await flushReads()
     expect(view.props?.rows[1]?.summary).toBe(HOARSE_PROSE)
     const [before, kept] = view.props?.rows ?? []
     expect([before.createdAtRelative, kept.createdAtRelative]).toEqual(['2m ago', '3h ago'])
@@ -822,7 +820,7 @@ describe('HistoryTab change prose', () => {
     await waitFor(() =>
       expect(failedClient.getQueryState(['diff', BRANCH, VOICE.id])?.status).toBe('error'),
     )
-    await settle()
+    await flushReads()
     expect(view.props?.rows[0]?.summary).toBe('Modified Voice')
     cleanup()
 
@@ -837,7 +835,7 @@ describe('HistoryTab change prose', () => {
     await waitFor(() =>
       expect(goneClient.getQueryData(['diff', BRANCH, VOICE.id])).toEqual({ kind: 'gone' }),
     )
-    await settle()
+    await flushReads()
     expect(view.props?.rows[0]?.summary).toBe('Modified Voice')
   })
 
@@ -894,7 +892,7 @@ describe('HistoryTab change prose', () => {
       { diffs: createDiffCache({ walk }) },
     )
     await waitFor(() => expect(walk).toHaveBeenCalledTimes(2))
-    await settle()
+    await flushReads()
     expect(walk).toHaveBeenCalledTimes(2)
     expect(
       walk.mock.calls.map(([requested]) => requested.map((delta) => delta.id).sort()).sort(),
@@ -921,15 +919,14 @@ describe('HistoryTab change prose', () => {
 
     const populate = vi.spyOn(diffs, 'populate')
     act(() => diffs.evictBranch('br_other'))
-    await settle()
+    await flushReads()
     expect(populate).not.toHaveBeenCalled()
     expect(walk).toHaveBeenCalledTimes(1)
     expect(view.props?.rows[0]?.summary).toBe(VOICE_PROSE)
 
     act(() => diffs.evictBranch(BRANCH))
-    await waitFor(() => expect(walk).toHaveBeenCalledTimes(2))
-    await settle()
-    expect(view.props?.rows[0]?.summary).toBe('Modified Voice')
+    await waitFor(() => expect(view.props?.rows[0]?.summary).toBe('Modified Voice'))
+    expect(walk).toHaveBeenCalledTimes(2)
 
     await act(async () => rewalk.resolve(walked({ [VOICE.id]: HOARSE_ENTRY })))
     await waitFor(() => expect(view.props?.rows[0]?.summary).toBe(HOARSE_PROSE))
@@ -955,8 +952,7 @@ describe('HistoryTab change prose', () => {
     await waitFor(() =>
       expect(client.getQueryState(['diff', BRANCH, VOICE.id])?.status).toBe('error'),
     )
-    await settle()
-    expect(view.props?.rows[0]?.summary).toBe('Modified Voice')
+    await waitFor(() => expect(view.props?.rows[0]?.summary).toBe('Modified Voice'))
   })
 
   it('ends on the walk after an eviction that lands while the first walk is pending', async () => {
@@ -995,7 +991,7 @@ describe('HistoryTab change prose', () => {
     cleanup()
     act(() => diffs.evictBranch(BRANCH))
     // Past the unmounted query's gc, well inside the client's 30 s default.
-    await settle()
+    await flushReads()
     renderTab(load, 'char_aria', 'entities', { diffs, client })
     await waitFor(() => expect(view.props?.rows[0]?.summary).toBe(HOARSE_PROSE))
     expect(walk).toHaveBeenCalledTimes(2)
@@ -1054,7 +1050,7 @@ describe('HistoryTab change prose', () => {
 
     showIndex(REREAD_FAILED, 11)
     tab.rerenderTab()
-    await settle()
+    await flushReads()
     expect(view.props?.rows[0]?.summary).toBe('Modified Occurred at')
 
     showIndex(CURRENT, 12, 11)
@@ -1114,7 +1110,7 @@ describe('HistoryTab change prose', () => {
         entry: learnedEntry,
       }),
     )
-    await settle()
+    await flushReads()
     expect(view.props?.rows[0]?.summary).toBe('Modified Learned at')
 
     showIndex(CURRENT, 12)
@@ -1142,7 +1138,7 @@ describe('HistoryTab change prose', () => {
           entry: walkedEntry,
         }),
       )
-      await settle()
+      await flushReads()
       return tab
     }
 
@@ -1170,7 +1166,7 @@ describe('HistoryTab change prose', () => {
       showIndex(CURRENT, 3)
       const renders = view.renders
       tab.rerenderTab()
-      await settle()
+      await flushReads()
       expect(view.renders).toBeGreaterThan(renders)
       expect(mistypedWarns()).toHaveLength(1)
       cleanup()

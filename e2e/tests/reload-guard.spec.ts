@@ -1,11 +1,11 @@
 import { expect, test } from '@playwright/test'
 
-import type { StorySettings, SuggestionCategory } from '@/lib/db'
+import type { SuggestionCategory } from '@/lib/db'
 
-import { queryApp } from '../harness/db'
 import { launchApp, type LaunchedApp } from '../harness/launch'
 import { reloadFromMain, suppressNativeUnloadDialogRace } from '../harness/reload'
 import { createSeededUserDataDir, removeUserDataDir } from '../harness/seed'
+import { readStorySettings } from '../harness/stored-settings'
 import { home } from '../locators/home'
 import { reader } from '../locators/reader'
 import { storySettings } from '../locators/story-settings'
@@ -17,13 +17,6 @@ const HERO_STORY = 'story_hero'
 const HERO_TITLE = 'The Veilstone Courier'
 
 type MarkedWindow = Window & { e2eReloadMarker?: true }
-
-async function readStorySettings(app: LaunchedApp): Promise<StorySettings> {
-  const [[json]] = await queryApp(app.window, `SELECT settings FROM stories WHERE id = ?`, [
-    HERO_STORY,
-  ])
-  return JSON.parse(json as string) as StorySettings
-}
 
 function firstByOrder(categories: readonly SuggestionCategory[]): SuggestionCategory {
   const first = [...categories].sort((a, b) => a.order - b.order)[0]
@@ -41,7 +34,9 @@ async function openDirtyGenerationTab(
   await storySettings.openFromReader(page).click()
   await storySettings.generationTab(page).click()
   await expect(storySettings.authoringAidsPanel(page)).toBeVisible()
-  const original = firstByOrder((await readStorySettings(app)).suggestionCategories)
+  const original = firstByOrder(
+    (await readStorySettings(app.window, HERO_STORY)).suggestionCategories,
+  )
   await storySettings.categoryLabel(page, original.id).fill(label)
   await expect(storySettings.save(page)).toBeVisible()
   return original
@@ -53,7 +48,9 @@ async function redirtyGenerationTab(app: LaunchedApp, label: string): Promise<Su
   const page = app.window
   await storySettings.generationTab(page).click()
   await expect(storySettings.authoringAidsPanel(page)).toBeVisible()
-  const original = firstByOrder((await readStorySettings(app)).suggestionCategories)
+  const original = firstByOrder(
+    (await readStorySettings(app.window, HERO_STORY)).suggestionCategories,
+  )
   await storySettings.categoryLabel(page, original.id).fill(label)
   await expect(storySettings.save(page)).toBeVisible()
   return original
@@ -104,7 +101,7 @@ test.describe.serial('reload guard', () => {
     expect(await page.evaluate(() => (window as MarkedWindow).e2eReloadMarker)).toBeUndefined()
     await expect(storySettings.generationTab(page)).toBeVisible({ timeout: 20_000 })
     await expect(storySettings.save(page)).toHaveCount(0)
-    const after = await readStorySettings(app)
+    const after = await readStorySettings(app.window, HERO_STORY)
     expect(after.suggestionCategories.find((c) => c.id === original.id)?.label).toBe(original.label)
   })
 
@@ -129,7 +126,7 @@ test.describe.serial('reload guard', () => {
     expect(await page.evaluate(() => (window as MarkedWindow).e2eReloadMarker)).toBeUndefined()
     await expect(storySettings.generationTab(page)).toBeVisible({ timeout: 20_000 })
     await expect(storySettings.save(page)).toHaveCount(0)
-    const afterSave = await readStorySettings(app)
+    const afterSave = await readStorySettings(app.window, HERO_STORY)
     expect(afterSave.suggestionCategories.find((c) => c.id === original.id)?.label).toBe(
       'E2E Reload Save',
     )
@@ -148,7 +145,7 @@ test.describe.serial('reload guard', () => {
 
     await expect(storySettings.generationTab(page)).toBeVisible({ timeout: 20_000 })
     await expect(storySettings.save(page)).toHaveCount(0)
-    const afterDiscard = await readStorySettings(app)
+    const afterDiscard = await readStorySettings(app.window, HERO_STORY)
     // Discarded, not "Again" — the second dialog was real; the first save's write survives.
     expect(afterDiscard.suggestionCategories.find((c) => c.id === original.id)?.label).toBe(
       'E2E Reload Save',
@@ -181,7 +178,7 @@ test.describe.serial('reload guard', () => {
 
     await expect(storySettings.generationTab(page)).toBeVisible({ timeout: 20_000 })
     await expect(storySettings.save(page)).toHaveCount(0)
-    const after = await readStorySettings(app)
+    const after = await readStorySettings(app.window, HERO_STORY)
     expect(after.suggestionCategories.find((c) => c.id === original.id)?.label).not.toBe(
       'E2E Reload SameDoc',
     )

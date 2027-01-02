@@ -171,7 +171,7 @@ describe('embedLocal', () => {
     const cancelEmbed = vi.fn(async () => undefined)
     stubBridge({ embed, cancelEmbed })
     const bounded = boundedSignal(undefined, 0)
-    await new Promise((resolve) => setTimeout(resolve, 5))
+    await vi.waitFor(() => expect(bounded.signal.aborted).toBe(true))
 
     const error = await rejectionOf(embedLocal('model-a', ['a text'], bounded.signal))
 

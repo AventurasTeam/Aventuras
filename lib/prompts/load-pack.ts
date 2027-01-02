@@ -2,7 +2,7 @@ import type { Liquid } from 'liquidjs'
 
 import { createEngine } from './engine'
 import type { IncludeViolation, Pack } from './types'
-import { validatePackIncludes } from './validate-includes'
+import { includeEdges, validatePackIncludes } from './validate-includes'
 
 function described(violation: IncludeViolation): string {
   if (violation.reason === 'include-cycle') {
@@ -32,7 +32,8 @@ export type LoadedPack = {
 }
 
 export function loadPack(pack: Pack): LoadedPack {
-  const violations = validatePackIncludes(pack)
+  const engine = createEngine(pack)
+  const violations = validatePackIncludes(pack, includeEdges(pack, engine))
   if (violations.length > 0) throw new PackLoadError(violations)
-  return { pack, engine: createEngine(pack) }
+  return { pack, engine }
 }

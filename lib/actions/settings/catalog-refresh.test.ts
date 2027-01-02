@@ -331,8 +331,8 @@ describe('refreshCatalogsAtLaunch', () => {
     endpoint: 'http://two.test/v1',
   }
 
-  // A macrotask: a loop that didn't wait would have sent its next request by then.
-  const settle = () => new Promise<void>((resolve) => setTimeout(resolve, 10))
+  // The loop reaches fetch in microtasks: one that didn't wait has sent its next request by then.
+  const flush = () => new Promise<void>((resolve) => setTimeout(resolve, 0))
   const modelIds = (id: string) => stored(id)?.cachedModels?.map((model) => model.id)
 
   it('refreshes one provider at a time in stored order, each after the last has stored its list', async () => {
@@ -341,7 +341,7 @@ describe('refreshCatalogsAtLaunch', () => {
     const run = refreshCatalogsAtLaunch(ctx())
 
     await vi.waitFor(() => expect(pending).toHaveLength(1))
-    await settle()
+    await flush()
     expect(pending.map(({ request }) => request.url)).toEqual(['http://one.test/v1/models'])
 
     pending[0].answer(jsonResponse({ data: [{ id: 'one-model' }] }))
@@ -501,7 +501,7 @@ describe('refreshCatalogsAtLaunch', () => {
     await storeProviders(db, [ONE, { ...ANTHROPIC, apiKey: '' }])
     pending[0].answer(jsonResponse({ data: [{ id: 'one-model' }] }))
     await vi.waitFor(() => expect(modelIds('prov_one')).toEqual(['one-model']))
-    await settle()
+    await flush()
 
     expect(pending.map(({ request }) => request.url)).toEqual(['http://one.test/v1/models'])
     await expect(run).resolves.toBeUndefined()

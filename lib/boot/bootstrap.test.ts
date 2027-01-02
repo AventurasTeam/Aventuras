@@ -621,6 +621,9 @@ describe('runBootstrap', () => {
   })
 })
 
+// Boot, a refresh up to its fetch and the branch lock run in microtasks: a timer turn is past them.
+const flush = () => new Promise<void>((resolve) => setTimeout(resolve, 0))
+
 describe('the launch catalog refresh', () => {
   const PROVIDER = {
     id: 'prov_boot',
@@ -631,8 +634,6 @@ describe('the launch catalog refresh', () => {
     favoriteModelIds: [],
   }
 
-  // A macrotask: every microtask a started refresh needs to reach fetch has run by then.
-  const settle = () => new Promise<void>((resolve) => setTimeout(resolve, 10))
   const storedModels = () =>
     appSettingsStore.getAppSettings().providers.find((p) => p.id === PROVIDER.id)?.cachedModels
 
@@ -646,7 +647,7 @@ describe('the launch catalog refresh', () => {
 
     const boot = runBootstrap(ctx, BOOT)
     await vi.waitFor(() => expect(pending).toHaveLength(1))
-    expect(await Promise.race([boot, settle().then(() => 'still booting')])).toEqual({
+    expect(await Promise.race([boot, flush().then(() => 'still booting')])).toEqual({
       status: 'ok',
     })
     expect(pending[0].request.url).toBe('http://llm.test/v1/models')
@@ -665,7 +666,7 @@ describe('the launch catalog refresh', () => {
     const requests = stubFetch(async () => jsonResponse({ data: [] }))
 
     expect((await runBootstrap(ctx, BOOT)).status).toBe('config-corrupt')
-    await settle()
+    await flush()
 
     expect(appSettingsStore.getAppSettings().providers.map((p) => p.id)).toEqual([PROVIDER.id])
     expect(requests).toHaveLength(0)
@@ -678,7 +679,7 @@ describe('the launch catalog refresh', () => {
     await runBootstrap(ctx, BOOT)
     await vi.waitFor(() => expect(storedModels()).toEqual([{ id: 'm-1', listed: true }]))
     await runBootstrap(ctx, BOOT)
-    await settle()
+    await flush()
 
     expect(requests).toHaveLength(1)
   })
@@ -706,9 +707,6 @@ describe('the launch catalog refresh', () => {
 
 // Every pipeline test configures its own port, so only this pins the production wiring.
 describe('ensureDeltaActionPort', () => {
-  // The lock advances over microtasks; a macrotask hop runs every queued continuation.
-  const flush = () => new Promise<void>((resolve) => setTimeout(resolve, 0))
-
   beforeEach(() => {
     __resetDeltaActionPort()
     __resetBranchWriteLocks()

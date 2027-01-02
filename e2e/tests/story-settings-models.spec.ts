@@ -16,6 +16,7 @@ import {
   setProviderEndpoint,
   setStoryModels,
 } from '../harness/seed'
+import { readStorySettings } from '../harness/stored-settings'
 import { chrome } from '../locators/chrome'
 import { home } from '../locators/home'
 import { reader } from '../locators/reader'
@@ -39,10 +40,7 @@ const REPLY_OVERRIDE = 'E2E-MODELS-REPLY the courier answers.'
 const REPLY_CLEARED = 'E2E-MODELS-REPLY-2 the bell answers.'
 
 async function readModels(app: LaunchedApp): Promise<StorySettings['models']> {
-  const [[settingsJson]] = await queryApp(app.window, `SELECT settings FROM stories WHERE id = ?`, [
-    HERO_STORY,
-  ])
-  return (JSON.parse(settingsJson as string) as StorySettings).models
+  return (await readStorySettings(app.window, HERO_STORY)).models
 }
 
 // `streamed` is what separates the narrative call from a turn's structured ones:

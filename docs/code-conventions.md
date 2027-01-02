@@ -330,6 +330,16 @@ fail a test in which it caught a fault, and let the fault through after
 ten, so an endless update loop ends. A test that throws on purpose calls
 `allowSubscriberFaults()`.
 
+**Wait on a state or on timer order, never on a time.** A test that
+expects a change waits for it with `waitFor`. One that checks that a
+read changed nothing calls `flushReads()`
+([`lib/cache/__tests__/flush-reads.ts`](../lib/cache/__tests__/flush-reads.ts))
+first, which runs past every read whose stand-in answers at once,
+whatever the machine's load. Without React, a zero timer does the same
+for code that runs in microtasks. A slower read is held by a promise the
+test resolves itself. A pause of some milliseconds can end before the read
+does, and the check then passes without having looked.
+
 **Give `beforeEach` a block body.** Vitest treats a **callable**
 return value from `beforeEach` as a teardown callback and invokes it
 after each test. A concise arrow hides one: `mockReset` / `mockClear`
@@ -355,10 +365,11 @@ named keys work.** `setViewport` honours a key present in
 that appears in Storybook's own type declarations silently falls back
 to the default rather than failing — measured: `'320-480'` yields
 1200x900, `'mobile1'` yields 320x568. Beside the built-ins,
-`.storybook/preview.tsx` adds `phone390` (390x844) for every story; a
-width one file needs alone stays in that file's meta, as the close
-modal's do. Preview spreads `MINIMAL_VIEWPORTS` back into its options,
-since options set there replace the toolbar's built-ins.
+`.storybook/preview.tsx` adds `phone360` (360x800), `phone390`
+(390x844), `tablet640` (640x900) and `keyboardUp320` (320x284) for
+every story; a width one file needs alone stays in that file's meta, as
+the close modal's do. Preview spreads `MINIMAL_VIEWPORTS` back into its
+options, since options set there replace the toolbar's built-ins.
 
 An inline-width wrapper is **not** a substitute for a component that
 reads `useTier()`, which measures the window rather than the

@@ -9,6 +9,7 @@ import { stubNavigation } from '@/hooks/stub-navigation'
 import type { PipelineAction } from '@/lib/actions'
 import { logRewritten } from '@/lib/actions/delta/post-commit-hook'
 import { createQueryClient } from '@/lib/cache'
+import { flushReads } from '@/lib/cache/__tests__/flush-reads'
 import { db } from '@/lib/db'
 import { logger } from '@/lib/diagnostics'
 import type { TurnBoundary } from '@/lib/history'
@@ -16,6 +17,7 @@ import { __resetBus, pipelineEventBus } from '@/lib/pipeline'
 
 import { useBoundariesFailed, useBoundariesRefresh, useTurnBoundaries } from './use-turn-boundaries'
 import { __setDeltaLogReads, deltaLogReads, type DeltaLogReads } from '../delta-log/reads'
+import { DELTA_LOG_REFRESH_MS } from '../delta-log/use-delta-log-refresh'
 import { createDeltaLogStoryReads } from '../stories/delta-log-story-reads'
 
 // The real package reaches react-native's Flow source, which the unit bundler can't parse.
@@ -95,8 +97,6 @@ function renderBody({
   )
 }
 
-const settle = (ms = 50) => act(() => new Promise<void>((resolve) => setTimeout(resolve, ms)))
-
 describe('deltaLogReads.turnBoundaries', () => {
   it('reads the app database, and rejects where a swapped-in set lacks it', async () => {
     database.readTurnBoundaries.mockResolvedValue([OPENING])
@@ -142,7 +142,7 @@ describe('useTurnBoundaries', () => {
       new Promise<TurnBoundary[]>((resolve) => (land = resolve)),
     )
     const { result } = renderBody()
-    await settle()
+    await flushReads()
     expect(result.current).toBeNull()
 
     await act(async () => land([OPENING, REPLY]))
@@ -164,7 +164,7 @@ describe('useTurnBoundaries', () => {
     const { result } = renderBody()
     await waitFor(() => expect(read).toHaveBeenCalled())
     const issuedBy = Date.now()
-    await settle()
+    await flushReads()
 
     await act(async () => land([OPENING]))
 
@@ -178,7 +178,7 @@ describe('useTurnBoundaries', () => {
     const client = createQueryClient()
     const { result, rerender } = renderBody({ branchId: null, client })
     act(() => logRewritten('br_main'))
-    await settle(250)
+    await flushReads(DELTA_LOG_REFRESH_MS)
     expect(result.current).toBeNull()
     expect(read).not.toHaveBeenCalled()
 
@@ -200,7 +200,7 @@ describe('useTurnBoundaries', () => {
 
     rerender({ branchId: 'br_fork', named: NONE_NAMED })
     expect(result.current).toBeNull()
-    await settle()
+    await flushReads()
     expect(result.current).toBeNull()
 
     await act(async () => land([REPLY]))
@@ -228,7 +228,7 @@ describe('useTurnBoundaries', () => {
       .mockResolvedValue([OPENING])
     const { result } = renderBody()
     await waitFor(() => expect(error).toHaveBeenCalled())
-    await settle()
+    await flushReads()
     expect(result.current).toBeNull()
     expect(read).toHaveBeenCalledTimes(1)
     expect(error).toHaveBeenCalledExactlyOnceWith('app.turn_boundaries_failed', {
@@ -249,7 +249,7 @@ describe('useTurnBoundaries', () => {
     )
     const read = swapBoundaries().mockRejectedValueOnce(new Error('busy'))
     const failed = renderHook(() => useBoundariesFailed('br_main'), { wrapper })
-    await settle()
+    await flushReads()
     expect(read).not.toHaveBeenCalled()
     expect(failed.result.current).toBe(false)
 
@@ -265,7 +265,7 @@ describe('useTurnBoundaries', () => {
     read.mockRejectedValueOnce(new Error('busy'))
     act(() => logRewritten('br_main'))
     await waitFor(() => expect(read).toHaveBeenCalledTimes(3))
-    await settle()
+    await flushReads()
     expect(failed.result.current).toBe(false)
   })
 
@@ -303,11 +303,11 @@ describe('useTurnBoundaries', () => {
     act(() => logRewritten('br_main'))
     await waitFor(() => expect(read).toHaveBeenCalledTimes(2))
     act(() => logRewritten('br_main'))
-    await settle(250)
+    await flushReads(DELTA_LOG_REFRESH_MS)
     expect(read).toHaveBeenCalledTimes(2)
     await act(async () => failRetry(new Error('busy')))
     await waitFor(() => expect(read).toHaveBeenCalledTimes(3))
-    await settle()
+    await flushReads()
     expect(failed.result.current).toBe(true)
     expect(seen.slice(since)).not.toContain(false)
 
@@ -324,7 +324,7 @@ describe('useTurnBoundaries', () => {
 
     act(() => logRewritten('br_main'))
     await waitFor(() => expect(error).toHaveBeenCalledTimes(1))
-    await settle()
+    await flushReads()
 
     expect(result.current).toBe(held)
   })
@@ -352,7 +352,7 @@ describe('useBoundariesRefresh', () => {
       emitWrite('bumpAwarenessRetrieval')
       emitWrite('updateStoryEntryMetadata')
     })
-    await settle(250)
+    await flushReads(DELTA_LOG_REFRESH_MS)
     expect(read).toHaveBeenCalledTimes(1)
 
     act(() => emitWrite('createStoryEntry'))
@@ -367,7 +367,7 @@ describe('useBoundariesRefresh', () => {
       .mockResolvedValue([OPENING])
     const { result } = renderBody()
     await waitFor(() => expect(logger.error).toHaveBeenCalled())
-    await settle(250)
+    await flushReads(DELTA_LOG_REFRESH_MS)
     expect(read).toHaveBeenCalledTimes(1)
 
     act(() => emitWrite('bumpAwarenessRetrieval'))
@@ -383,7 +383,7 @@ describe('useBoundariesRefresh', () => {
     const { result } = renderBody()
     await waitFor(() => expect(read).toHaveBeenCalledTimes(1))
     act(() => logRewritten('br_main'))
-    await settle(250)
+    await flushReads(DELTA_LOG_REFRESH_MS)
     expect(read).toHaveBeenCalledTimes(1)
 
     await act(async () => landOlder([OPENING]))
@@ -394,16 +394,24 @@ describe('useBoundariesRefresh', () => {
   })
 
   it('reads once on a burst that two hubs hear', async () => {
+    const lands: ((rows: TurnBoundary[]) => void)[] = []
     const read = swapBoundaries().mockImplementation(
-      () => new Promise((resolve) => setTimeout(() => resolve([OPENING]), 20)),
+      () => new Promise<TurnBoundary[]>((resolve) => lands.push(resolve)),
     )
     const client = createQueryClient()
     const hubs = [renderBody({ client }), renderBody({ client })]
+    await act(async () => lands[0]([OPENING]))
     for (const { result } of hubs) await waitFor(() => expect(result.current).not.toBeNull())
     expect(read).toHaveBeenCalledTimes(1)
 
     act(() => logRewritten('br_main'))
-    await settle(300)
+    // Still in flight when the second hub refreshes, as a database read is.
+    await flushReads(DELTA_LOG_REFRESH_MS)
+    expect(read).toHaveBeenCalledTimes(2)
+    await act(async () => lands[1]([OPENING, REPLY]))
+    for (const { result } of hubs)
+      await waitFor(() => expect(result.current?.rows).toEqual([OPENING, REPLY]))
+    await flushReads()
     expect(read).toHaveBeenCalledTimes(2)
   })
 
@@ -422,8 +430,8 @@ describe('useBoundariesRefresh', () => {
     const { read, issuedAt, name } = await renderHeld()
 
     name('entry_9', issuedAt)
-    await settle()
-
+    await waitFor(() => expect(read).toHaveBeenCalledTimes(2))
+    await flushReads()
     expect(read).toHaveBeenCalledTimes(2)
   })
 
@@ -432,14 +440,13 @@ describe('useBoundariesRefresh', () => {
     const { read, issuedAt, name } = await renderHeld()
 
     name('entry_9', issuedAt + 60_000)
-    await settle()
+    await flushReads()
     name('entry_9', issuedAt + 60_000)
-    await settle()
+    await flushReads()
     expect(read).toHaveBeenCalledTimes(2)
 
     name('entry_10', issuedAt + 60_000)
-    await settle()
-    expect(read).toHaveBeenCalledTimes(3)
+    await waitFor(() => expect(read).toHaveBeenCalledTimes(3))
   })
 
   it.each<[string, string, (issuedAt: number) => number | null]>([
@@ -450,7 +457,7 @@ describe('useBoundariesRefresh', () => {
     const { read, issuedAt, name } = await renderHeld()
 
     name(entryId, knownAt(issuedAt))
-    await settle()
+    await flushReads()
 
     expect(read).toHaveBeenCalledTimes(1)
   })
@@ -459,12 +466,10 @@ describe('useBoundariesRefresh', () => {
     const navigation = stubNavigation(false)
     const { read, issuedAt, name } = await renderHeld({ navigation })
     name('entry_9', issuedAt)
-    await settle()
+    await flushReads()
     expect(read).toHaveBeenCalledTimes(1)
 
     act(() => navigation.emit('focus'))
-    await settle()
-
-    expect(read).toHaveBeenCalledTimes(2)
+    await waitFor(() => expect(read).toHaveBeenCalledTimes(2))
   })
 })

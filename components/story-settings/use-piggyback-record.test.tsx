@@ -15,6 +15,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { stubNavigation } from '@/hooks/stub-navigation'
 import { createQueryClient } from '@/lib/cache'
+import { flushReads } from '@/lib/cache/__tests__/flush-reads'
 import { logger } from '@/lib/diagnostics'
 import type { PiggybackRecordData, PiggybackRecordRow } from '@/lib/piggyback'
 import { generationStore, type RunState } from '@/lib/stores'
@@ -81,16 +82,9 @@ const ONE_PARSED_ONE_FELL_BACK: PiggybackRecordData = {
   fellBack: [{ entryId: 'entry_8', position: 8, fields: ['transfers'], cut: null }],
 }
 
-// By timer order, never elapsed time: a read settles in microtasks, then TanStack notifies on a
-// zero timer. Two hops are past both, so a "no read" check can fail; the third is slack.
-const flush = () =>
-  act(async () => {
-    for (let hop = 0; hop < 3; hop++) await new Promise((resolve) => setTimeout(resolve, 0))
-  })
-
 async function doing(change: () => void): Promise<void> {
   act(change)
-  await flush()
+  await flushReads()
 }
 
 const TURN: RunState = {
@@ -148,7 +142,7 @@ const shows = (record: Mounted, read: BranchRead<PiggybackRecordData>) =>
 async function mountRead() {
   reads.rows.mockResolvedValueOnce([parsedTurn(6)])
   const record = mountRecord()
-  await flush()
+  await flushReads()
   await shows(record, { data: ONE_PARSED, failed: false, current: true })
   return record
 }
@@ -178,7 +172,7 @@ describe('usePiggybackRecord', () => {
     expect(record.latest()).toEqual({ data: ONE_PARSED, failed: false, current: false })
 
     next.resolve([fellBackTurn(8), parsedTurn(6)])
-    await flush()
+    await flushReads()
     await shows(record, { data: ONE_PARSED_ONE_FELL_BACK, failed: false, current: true })
   })
 
@@ -191,7 +185,7 @@ describe('usePiggybackRecord', () => {
     expect(record.latest()).toEqual({ data: null, failed: false, current: false })
 
     theirs.resolve([])
-    await flush()
+    await flushReads()
     await shows(record, {
       data: { lines: [], fellBack: [] },
       failed: false,
@@ -213,7 +207,7 @@ describe('usePiggybackRecord', () => {
 
   it('reads nothing while its tab is hidden', async () => {
     const record = mountRecord({ active: false })
-    await flush()
+    await flushReads()
     expect(reads.rows).not.toHaveBeenCalled()
     expect(record.latest()).toEqual({ data: null, failed: false, current: false })
   })
@@ -222,7 +216,7 @@ describe('usePiggybackRecord', () => {
     const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {})
     reads.rows.mockRejectedValueOnce(new Error('bridge down'))
     const record = mountRecord()
-    await flush()
+    await flushReads()
 
     await shows(record, { data: null, failed: true, current: true })
     expect(warn.mock.calls).toEqual([
@@ -239,7 +233,7 @@ describe('PiggybackRecord', () => {
         <PiggybackRecord branchId="br_1" mode="on" active onOpenEntry={onOpenEntry} {...over} />
       </QueryClientProvider>,
     )
-    await flush()
+    await flushReads()
     return { onOpenEntry }
   }
   const shownText = () => document.body.textContent

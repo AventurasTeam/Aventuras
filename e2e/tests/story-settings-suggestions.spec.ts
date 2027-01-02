@@ -1,10 +1,10 @@
 import { expect, test } from '@playwright/test'
 
-import type { StorySettings, SuggestionCategory } from '@/lib/db'
+import type { SuggestionCategory } from '@/lib/db'
 
-import { queryApp } from '../harness/db'
 import { launchApp, type LaunchedApp } from '../harness/launch'
 import { createSeededUserDataDir, enableDiagnostics, removeUserDataDir } from '../harness/seed'
+import { readStorySettings } from '../harness/stored-settings'
 import { chrome } from '../locators/chrome'
 import { home } from '../locators/home'
 import { reader } from '../locators/reader'
@@ -24,13 +24,6 @@ import { storySettings } from '../locators/story-settings'
 
 const HERO_STORY = 'story_hero'
 const HERO_TITLE = 'The Veilstone Courier'
-
-async function readStorySettings(app: LaunchedApp): Promise<StorySettings> {
-  const [[settingsJson]] = await queryApp(app.window, `SELECT settings FROM stories WHERE id = ?`, [
-    HERO_STORY,
-  ])
-  return JSON.parse(settingsJson as string) as StorySettings
-}
 
 function firstByOrder(categories: readonly SuggestionCategory[]): SuggestionCategory {
   const sorted = [...categories].sort((a, b) => a.order - b.order)
@@ -65,7 +58,7 @@ test.describe('story settings — authoring aids save round-trip', () => {
     // Read before touching anything: the seeded suggestionCount is the +1
     // baseline below, and the first category's id/colour are what the
     // colour-round-trip assertion pins against.
-    const seeded = await readStorySettings(app)
+    const seeded = await readStorySettings(app.window, HERO_STORY)
     const seededCount = seeded.suggestionCount
     const firstCategory = firstByOrder(seeded.suggestionCategories)
 
@@ -85,12 +78,13 @@ test.describe('story settings — authoring aids save round-trip', () => {
     await expect
       .poll(
         async () =>
-          (await readStorySettings(app)).suggestionCategories.find((c) => c.id === firstCategory.id)
-            ?.label,
+          (await readStorySettings(app.window, HERO_STORY)).suggestionCategories.find(
+            (c) => c.id === firstCategory.id,
+          )?.label,
       )
       .toBe(RENAMED_LABEL)
 
-    const afterFirstSave = await readStorySettings(app)
+    const afterFirstSave = await readStorySettings(app.window, HERO_STORY)
     expect({
       suggestionsEnabled: afterFirstSave.suggestionsEnabled,
       suggestionCount: afterFirstSave.suggestionCount,
@@ -121,9 +115,11 @@ test.describe('story settings — authoring aids save round-trip', () => {
     await storySettings.save(app.window).click()
     await expect(storySettings.save(app.window)).toBeHidden()
 
-    await expect.poll(async () => (await readStorySettings(app)).suggestionsEnabled).toBe(true)
+    await expect
+      .poll(async () => (await readStorySettings(app.window, HERO_STORY)).suggestionsEnabled)
+      .toBe(true)
 
-    const afterSecondSave = await readStorySettings(app)
+    const afterSecondSave = await readStorySettings(app.window, HERO_STORY)
     expect(afterSecondSave.suggestionsEnabled).toBe(true)
     expect(afterSecondSave.suggestionCategories).toEqual(afterFirstSave.suggestionCategories)
   })
@@ -152,7 +148,7 @@ test.describe('story settings — dirty navigate-away guard', () => {
     await storySettings.generationTab(app.window).click()
     await expect(storySettings.authoringAidsPanel(app.window)).toBeVisible()
 
-    const seeded = await readStorySettings(app)
+    const seeded = await readStorySettings(app.window, HERO_STORY)
     const original = firstByOrder(seeded.suggestionCategories)
 
     await storySettings.categoryLabel(app.window, original.id).fill('E2E Dirty Edit')
@@ -163,7 +159,7 @@ test.describe('story settings — dirty navigate-away guard', () => {
 
     await storySettings.unsavedDiscard(app.window).click()
 
-    const afterDiscard = await readStorySettings(app)
+    const afterDiscard = await readStorySettings(app.window, HERO_STORY)
     expect(afterDiscard.suggestionCategories.find((c) => c.id === original.id)?.label).toBe(
       original.label,
     )
@@ -205,7 +201,7 @@ test.describe('story settings — dirty Actions-menu guard', () => {
     await storySettings.generationTab(app.window).click()
     await expect(storySettings.authoringAidsPanel(app.window)).toBeVisible()
 
-    const seeded = await readStorySettings(app)
+    const seeded = await readStorySettings(app.window, HERO_STORY)
     const original = firstByOrder(seeded.suggestionCategories)
 
     await storySettings.categoryLabel(app.window, original.id).fill('E2E Menu Edit')
@@ -222,7 +218,7 @@ test.describe('story settings — dirty Actions-menu guard', () => {
     await expect(storySettings.authoringAidsPanel(app.window)).toBeVisible()
     await expect(storySettings.categoryLabel(app.window, original.id)).toHaveValue('E2E Menu Edit')
 
-    const afterCancel = await readStorySettings(app)
+    const afterCancel = await readStorySettings(app.window, HERO_STORY)
     expect(afterCancel.suggestionCategories.find((c) => c.id === original.id)?.label).toBe(
       original.label,
     )

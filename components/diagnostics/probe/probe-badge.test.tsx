@@ -5,6 +5,7 @@ import type { ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { createQueryClient } from '@/lib/cache'
+import { flushReads } from '@/lib/cache/__tests__/flush-reads'
 import { logger } from '@/lib/diagnostics'
 import { __resetCaptureChanges, type StoryCaptureTotals } from '@/lib/probe'
 import { diagnosticsHubStore } from '@/lib/stores'
@@ -57,7 +58,6 @@ const ROWS = [
 ]
 
 const pickStory = () => act(() => diagnosticsHubStore.pickStory('s1', HUB_STORY_DB))
-const settle = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 20)))
 
 function renderBadge(): HTMLElement {
   const client = createQueryClient()
@@ -87,7 +87,7 @@ describe('ProbeBadge', () => {
     const totals = vi.fn(reads.totals)
     __setProbeReads({ ...reads, totals })
     const container = renderBadge()
-    await settle()
+    await flushReads()
     expect(container.innerHTML).toBe('')
     expect(totals).not.toHaveBeenCalled()
 
@@ -120,7 +120,7 @@ describe('ProbeBadge', () => {
     __setProbeReads({ totals: () => new Promise((resolve) => (land = resolve)) })
     await pickStory()
     const container = renderBadge()
-    await settle()
+    await flushReads()
     expect(container.innerHTML).toBe('')
 
     await act(async () =>
@@ -143,7 +143,7 @@ describe('ProbeBadge', () => {
     await pickStory()
     const container = renderBadge()
     await waitFor(() => expect(error).toHaveBeenCalled())
-    await settle()
+    await flushReads()
     expect(container.innerHTML).toBe('')
   })
 })

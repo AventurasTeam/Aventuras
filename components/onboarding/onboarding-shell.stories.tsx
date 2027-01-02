@@ -42,16 +42,6 @@ const meta: Meta<typeof OnboardingShell> = {
   component: OnboardingShell,
   parameters: {
     layout: 'fullscreen',
-    // No built-in key is 360 px wide, and an unknown key silently falls back to desktop.
-    viewport: {
-      options: {
-        phone360: {
-          name: 'Phone 360',
-          styles: { width: '360px', height: '800px' },
-          type: 'mobile',
-        },
-      },
-    },
   },
   // `onBack` is set per story: a story's `undefined` can't unset a meta arg.
   args: { step: 2, onPrimary: fn(), onSkip: fn(), children: <StepBody /> },

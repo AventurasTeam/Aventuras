@@ -5,6 +5,7 @@ import { useLayoutEffect } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { createQueryClient } from '@/lib/cache'
+import { flushReads } from '@/lib/cache/__tests__/flush-reads'
 import type { Delta } from '@/lib/db'
 import {
   createDiffCache,
@@ -48,9 +49,6 @@ const walked = (entries: Record<string, DiffCacheEntry>): Awaited<ReturnType<Dif
   entries: new Map(Object.entries(entries)),
   gone: new Set(),
 })
-
-// TanStack notifies observers on a timer, so a "nothing changed" check waits past it.
-const settle = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 20)))
 
 type Outcomes = ReadonlyMap<string, DiffOutcome>
 
@@ -125,7 +123,7 @@ describe('useDiffOutcomes', () => {
     const populate = vi.spyOn(cache, 'populate')
     const { seen } = renderOutcomes(cache, [d1])
     expect(seen.current?.get('br_1:d1')).toEqual({ kind: 'entry', entry: GRAVELLY })
-    await settle()
+    await flushReads()
     expect(populate).not.toHaveBeenCalled()
     expect(seen.current?.get('br_1:d1')).toEqual({ kind: 'entry', entry: GRAVELLY })
   })
@@ -142,7 +140,7 @@ describe('useDiffOutcomes', () => {
     await cache.populate(d1)
     await cache.populate(d2)
     const { seen } = renderOutcomes(cache, [d1, d2])
-    await settle()
+    await flushReads()
     expect(seen.current?.get('br_2:d2')).toEqual({ kind: 'entry', entry: GRAVELLY })
 
     const populate = vi.spyOn(cache, 'populate')
@@ -150,7 +148,7 @@ describe('useDiffOutcomes', () => {
     await waitFor(() =>
       expect(seen.current?.get('br_2:d2')).toEqual({ kind: 'entry', entry: HOARSE }),
     )
-    await settle()
+    await flushReads()
     expect(walk).toHaveBeenCalledTimes(3)
     expect(populate.mock.calls.map(([delta]) => delta.id)).toEqual(['d2'])
     expect(seen.current?.get('br_1:d1')).toEqual({ kind: 'entry', entry: GRAVELLY })
@@ -170,7 +168,7 @@ describe('useDiffOutcomes', () => {
     await waitFor(() =>
       expect(seen.current?.get('br_1:d1')).toEqual({ kind: 'entry', entry: GRAVELLY }),
     )
-    await settle()
+    await flushReads()
 
     // Slow, so a needless re-read would render the summary before it lands.
     const read = cache.populate
@@ -180,7 +178,7 @@ describe('useDiffOutcomes', () => {
     })
     const before = seen.returned.length
     setDeltas([d1])
-    await settle()
+    await flushReads()
     expect(populate).not.toHaveBeenCalled()
     expect(walk).toHaveBeenCalledTimes(2)
     expect(seen.returned.length).toBeGreaterThan(before)
@@ -200,7 +198,7 @@ describe('useDiffOutcomes', () => {
     expect(cache.peek(B1, 'd1')).toBeUndefined()
 
     setDeltas([d1])
-    await settle()
+    await flushReads()
     expect(walk).toHaveBeenCalledTimes(1)
   })
 
@@ -255,7 +253,7 @@ describe('useDiffOutcomes', () => {
       unknown,
     ])
     await waitFor(() => expect(seen.current?.size).toBe(1))
-    await settle()
+    await flushReads()
 
     expect(walk).toHaveBeenCalledTimes(1)
   })
@@ -275,9 +273,8 @@ describe('useDiffOutcomes', () => {
       expect(seen.current?.get('br_1:d1')).toEqual({ kind: 'entry', entry: GRAVELLY }),
     )
     act(() => cache.evictBranch(B1))
-    await settle()
+    await waitFor(() => expect(seen.current?.has('br_1:d1')).toBe(false))
     expect(walk).toHaveBeenCalledTimes(2)
-    expect(seen.current?.has('br_1:d1')).toBe(false)
 
     land(walked({ d1: HOARSE }))
     await waitFor(() =>
@@ -298,8 +295,9 @@ describe('useDiffOutcomes', () => {
       expect(seen.current?.get('br_1:d1')).toEqual({ kind: 'entry', entry: GRAVELLY }),
     )
     await act(() => client.refetchQueries({ queryKey: ['diff', B1] }))
-    await settle()
-    expect(seen.current?.get('br_1:d1')).toEqual({ kind: 'entry', entry: HOARSE })
+    await waitFor(() =>
+      expect(seen.current?.get('br_1:d1')).toEqual({ kind: 'entry', entry: HOARSE }),
+    )
   })
 
   // TanStack marks a failed re-read stale too, so only a bare status change shows this alone.
@@ -315,8 +313,7 @@ describe('useDiffOutcomes', () => {
         .find({ queryKey: ['diff', B1, 'd1'] })
         ?.setState({ status: 'error', error: new Error('disk I/O error') }),
     )
-    await settle()
-    expect(seen.current?.has('br_1:d1')).toBe(false)
+    await waitFor(() => expect(seen.current?.has('br_1:d1')).toBe(false))
   })
 
   it('tracks no read of a row on every other row as the diffs land', async () => {
@@ -332,13 +329,12 @@ describe('useDiffOutcomes', () => {
     }))
     const trackProp = vi.spyOn(QueryObserver.prototype, 'trackProp')
     const { seen } = renderOutcomes(createDiffCache({ walk }), deltas)
-    await settle()
-    expect(lands).toHaveLength(20)
+    await waitFor(() => expect(lands).toHaveLength(20))
     for (const land of lands) {
       land()
-      await settle()
+      await flushReads()
     }
-    expect(seen.current?.size).toBe(20)
+    await waitFor(() => expect(seen.current?.size).toBe(20))
     // Three reads a row, in a recombine and a render per landing: 20 × 20 × 3 × 2.
     expect(trackProp.mock.calls.length).toBeLessThanOrEqual(2400)
   })

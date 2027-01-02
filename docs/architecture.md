@@ -169,9 +169,17 @@ override it — that violates the north star. Two categories:
 - `has_keyword: source_text` — truthy when any of the filter's
   keywords appear in source_text
 
+Registered so far (`registerFilters`, `lib/prompts/filters.ts`):
+`by_kind`, `active`, `staged`, `recent`, `prose_join`, `one_line` and
+`json`. The other seven are planned, and each is registered once a
+template needs it. A template that names one before then renders as if
+the filter weren't there, without an error; `validatePackVariables`
+reports it as `unknown-filter`.
+
 Real list grows as templates demand. Implementation: each filter
-registers with LiquidJS at app init via `engine.registerFilter(name,
-fn)`. Filter function is TypeScript, typed end-to-end.
+registers with LiquidJS when a pack's engine is built, via
+`engine.registerFilter(name, fn)`. Filter function is TypeScript, typed
+end-to-end.
 
 ### Macros — reusable Liquid snippets, not code-side formatters
 
@@ -660,11 +668,11 @@ What the registry contains:
      structural include validation across template→macro and
      macro→macro edges (`missing-macro`, `group-mismatch`,
      `include-cycle`); `loadPack` fails fast with `PackLoadError` on
-     violations. It finds the tags with a regex, which misses some, an
-     include inside a `{% liquid %}` tag among them, so a missing
-     macro, a group mismatch or a cycle there passes `loadPack`. The
-     bundled pack's own test holds the regex and LiquidJS's parser to
-     the same includes in every source it ships.
+     violations. It reads the tags as LiquidJS parses them: an include
+     inside a `{% liquid %}` tag counts, and one in a comment or a
+     `{% raw %}` block doesn't. It can't check an include whose name
+     isn't a literal, nor a source that doesn't parse, whose render
+     throws.
   3. `validatePackVariables` (`lib/prompts/validate-pack.ts`) — pure,
      non-throwing Liquid static analysis built on `templateGlobals`
      (LiquidJS's `engine.globalVariablesSync`, which tracks
@@ -711,9 +719,11 @@ What the registry contains:
      includes it. And it reports the text LiquidJS leaves unread in a
      tag, which it drops without an error: a filter on a `for`'s
      collection or an include's argument, with all that follows it, or
-     `x = 1` where an include takes `x: 1`. A filter on a `when` or a
-     `cycle` value is dropped too, as is a second word after a value
-     (`{{ name upcase }}`), and nothing reports those.
+     `x = 1` where an include takes `x: 1`. It reports what LiquidJS
+     drops from a tag it reads to the end too: a filter on a `when` or a
+     `cycle` value or inside a bracket, a second word after a value
+     (`{{ name upcase }}`), a condition on an `else`, and a loose word
+     a `for` or an include takes for a flag (`limit 3`).
 
      Each of these checks is of names alone: a field after a dot, the
      `name` in `lead.name`, is held only by a test that renders the

@@ -26,6 +26,16 @@ export function packIdCollisions(pack: Pack): string[] {
   return Object.keys(pack.macros).filter((id) => taken.has(id))
 }
 
+/** Every source of a pack by its engine key: the templates' halves, then the macros. */
+export function packSources(pack: Pack): [key: string, source: string][] {
+  return [
+    ...Object.entries(pack.templates).flatMap(([id, entry]) =>
+      TEMPLATE_HALVES.map((half): [string, string] => [halfKey(id, half), entry[half]]),
+    ),
+    ...Object.entries(pack.macros).map(([id, entry]): [string, string] => [id, entry.source]),
+  ]
+}
+
 // In-memory `templates` (halves and macros) so `{% include 'id' %}` resolves from the pack.
 export function createEngine(pack: Pack): Liquid {
   const collision = packIdCollisions(pack).at(0)
@@ -34,10 +44,7 @@ export function createEngine(pack: Pack): Liquid {
   }
   // No prototype: LiquidJS would find Object's members for `{% include 'constructor' %}`.
   const templates: Record<string, string> = Object.create(null)
-  for (const [id, entry] of Object.entries(pack.templates)) {
-    for (const half of TEMPLATE_HALVES) templates[halfKey(id, half)] = entry[half]
-  }
-  for (const [id, entry] of Object.entries(pack.macros)) templates[id] = entry.source
+  for (const [key, source] of packSources(pack)) templates[key] = source
 
   // Safe to cache: `templates` is this engine's own copy, fixed once built.
   const engine = new Liquid({ templates, cache: true })

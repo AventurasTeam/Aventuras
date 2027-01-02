@@ -257,31 +257,21 @@ describe('validatePackVariables: a half that cannot be read', () => {
     ])
   })
 
-  // The include validator's regex doesn't look inside a liquid tag; the parser does.
-  it('reports a missing macro named inside a liquid tag', () => {
-    expect(check({ t: template("{% liquid\n  include 'ghost'\n%}") })).toEqual([
+  it.each(['ghost', 'constructor'])('reports %s, missing, inside a liquid tag', (macroId) => {
+    expect(check({ t: template(`{% liquid\n  include '${macroId}'\n%}`) })).toEqual([
       {
-        kind: 'parse-error',
-        templateId: 't',
-        half: 'user',
-        message: 'ENOENT: Failed to lookup "ghost" in "."',
+        kind: 'include-violation',
+        violation: {
+          templateId: 't',
+          templateGroup: 'generationContext',
+          macroId,
+          reason: 'missing-macro',
+        },
       },
     ])
   })
 
-  it('reports an inherited name included inside a liquid tag as missing too', () => {
-    expect(check({ t: template("{% liquid\n  include 'constructor'\n%}") })).toEqual([
-      {
-        kind: 'parse-error',
-        templateId: 't',
-        half: 'user',
-        message: 'ENOENT: Failed to lookup "constructor" in "."',
-      },
-    ])
-  })
-
-  // `t`'s filter walk ends, and only its analysis overflows: what the walk found goes unreported.
-  it('reports a cycle inside liquid tags instead of overflowing, and nothing else for the half', () => {
+  it('reports a cycle inside liquid tags, and nothing else for a template that reaches it', () => {
     expect(
       check(
         {
@@ -294,12 +284,7 @@ describe('validatePackVariables: a half that cannot be read', () => {
         },
       ),
     ).toEqual([
-      {
-        kind: 'parse-error',
-        templateId: 't',
-        half: 'user',
-        message: 'Maximum call stack size exceeded',
-      },
+      { kind: 'include-violation', violation: { reason: 'include-cycle', cycle: ['a', 'b'] } },
       { kind: 'undeclared-variable', templateId: 'u', half: 'user', name: 'stray' },
     ])
   })

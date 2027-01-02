@@ -1,12 +1,6 @@
 import { expect, test } from '@playwright/test'
 
-import {
-  captureForTurn,
-  currentBranchId,
-  latestCapture,
-  queryApp,
-  tailMetadata,
-} from '../harness/db'
+import { captureForTurn, currentBranchId, latestCapture, tailMetadata } from '../harness/db'
 import { installEmbedderModel } from '../harness/embedder'
 import { launchApp, type LaunchedApp } from '../harness/launch'
 import { startMockLlm, type MockLlm } from '../harness/mock-llm'
@@ -18,6 +12,7 @@ import {
   setPiggybackMode,
   setProviderEndpoint,
 } from '../harness/seed'
+import { readStorySettings } from '../harness/stored-settings'
 import { home } from '../locators/home'
 import { reader } from '../locators/reader'
 
@@ -72,10 +67,7 @@ test.describe('retrieval Q4 — fallback classifier across a turn boundary', () 
     app = await launchApp({ userDataDir, cleanupUserData: true })
     // Tripwire: proves the seed landed, not that the app read it. Without it, deleting the
     // call above still reads layer === 'per_turn_classifier' — a failed fold ends there too.
-    const [[raw]] = await queryApp(app.window, `SELECT settings FROM stories WHERE id = ?`, [
-      HERO_STORY_ID,
-    ])
-    expect((JSON.parse(raw as string) as { piggybackMode: string }).piggybackMode).toBe('off')
+    expect((await readStorySettings(app.window, HERO_STORY_ID)).piggybackMode).toBe('off')
   })
 
   test.afterAll(async () => {

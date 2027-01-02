@@ -618,6 +618,85 @@ describe('createScrollArbiter', () => {
     })
   })
 
+  describe('where the reader stands as a stream starts', () => {
+    const stream = (a: ReturnType<typeof createScrollArbiter>, streaming = true) =>
+      a.onStreamUpdate({
+        streaming,
+        hasNewer: false,
+        reachedTail: false,
+        leftTail: false,
+        now: 10_000,
+        scrollTop: 0,
+      })
+
+    it("leaves the turn's own row out when a write's event comes after it", () => {
+      const a = createScrollArbiter()
+      a.recordProgrammaticWrite(1_008, 'bottomPin')
+      a.onBeforeCommit({ scrollTop: 1_008, distanceFromBottomPx: 0 })
+      a.onScroll({ scrollTop: 1_008, distanceFromBottomPx: 142 })
+      expect(stream(a)).toBe('autoscrollWrite')
+    })
+
+    it("keeps following when a clamp's event comes after the streaming card", () => {
+      const a = createScrollArbiter()
+      a.onScroll({ scrollTop: 1_000, distanceFromBottomPx: 0 })
+      // The composer gave its lines back, and the browser took 62 px off scrollTop.
+      a.onBeforeCommit({ scrollTop: 938, distanceFromBottomPx: 0 })
+      a.onBeforeCommit({ scrollTop: 938, distanceFromBottomPx: 142 })
+      stream(a)
+      a.onScroll({ scrollTop: 938, distanceFromBottomPx: 222 })
+      expect(a.autoscrollState).toBe('engaged')
+    })
+
+    it('keeps a bottom reader at the bottom through an anchor write', () => {
+      const a = createScrollArbiter()
+      a.onBeforeCommit({ scrollTop: 1_000, distanceFromBottomPx: 0 })
+      a.recordProgrammaticWrite(1_700, 'anchor')
+      a.onBeforeCommit({ scrollTop: 1_700, distanceFromBottomPx: 142 })
+      expect(stream(a)).toBe('autoscrollWrite')
+    })
+
+    it('counts a reply that grew below a reader who stopped following it', () => {
+      const a = createScrollArbiter()
+      a.onBeforeCommit({ scrollTop: 1_000, distanceFromBottomPx: 0 })
+      stream(a)
+      a.onWheel({ timeStamp: 0, deltaY: -40 })
+      a.onScroll({ scrollTop: 950, distanceFromBottomPx: 50 })
+      a.onBeforeCommit({ scrollTop: 950, distanceFromBottomPx: 1_050 })
+      stream(a, false)
+      a.onBeforeCommit({ scrollTop: 950, distanceFromBottomPx: 1_050 })
+      stream(a)
+      expect(a.autoscrollState).toBe('disengaged')
+    })
+
+    it('counts the rows a slice brought when it reached the tail', () => {
+      const a = createScrollArbiter()
+      a.onScroll({ scrollTop: 1_000, distanceFromBottomPx: 40 })
+      a.onHasNewerChange(false)
+      a.onBeforeCommit({ scrollTop: 1_000, distanceFromBottomPx: 3_040 })
+      stream(a)
+      expect(a.autoscrollState).toBe('disengaged')
+    })
+
+    it("doesn't carry a reading into another branch", () => {
+      const a = createScrollArbiter()
+      a.onScroll({ scrollTop: 300, distanceFromBottomPx: 0 })
+      a.onBranchChange()
+      a.onBeforeCommit({ scrollTop: 300, distanceFromBottomPx: 2_000 })
+      stream(a)
+      expect(a.autoscrollState).toBe('disengaged')
+    })
+
+    it('counts a bottom that came nearer', () => {
+      const a = createScrollArbiter()
+      a.onScroll({ scrollTop: 1_000, distanceFromBottomPx: 930 })
+      // A regenerated reply left.
+      a.onBeforeCommit({ scrollTop: 1_000, distanceFromBottomPx: 30 })
+      stream(a)
+      expect(a.autoscrollState).toBe('engaged')
+    })
+  })
+
   describe('wheel-chain liveness and post-commit grace', () => {
     it('stays live across slow commits and requests a grace re-arm on landing start', () => {
       const a = createScrollArbiter()

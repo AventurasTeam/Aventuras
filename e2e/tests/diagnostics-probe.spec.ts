@@ -1,7 +1,5 @@
 import { expect, test } from '@playwright/test'
 
-import type { StorySettings } from '@/lib/db'
-
 import { passProbe } from '../flows/classifier-pass'
 import { openStory } from '../flows/navigation'
 import { waitForTurnTerminal } from '../flows/turn'
@@ -24,6 +22,7 @@ import {
   setClassifierCadence,
   setProviderEndpoint,
 } from '../harness/seed'
+import { readStorySettings } from '../harness/stored-settings'
 import { chrome } from '../locators/chrome'
 import { diagnostics } from '../locators/diagnostics'
 import { reader } from '../locators/reader'
@@ -88,10 +87,7 @@ test.describe('the memory probe, from its switch to a deleted capture', () => {
   const captureCount = () => queryScalar(app.window, `SELECT count(*) FROM probe_captures`)
 
   async function probeModeActive(): Promise<boolean> {
-    const [[json]] = await queryApp(app.window, `SELECT settings FROM stories WHERE id = ?`, [
-      HERO_STORY,
-    ])
-    return Boolean((JSON.parse(json as string) as StorySettings).probe_mode_active)
+    return Boolean((await readStorySettings(app.window, HERO_STORY)).probe_mode_active)
   }
 
   const NAME_SQL = {

@@ -8,6 +8,7 @@ import {
   markEntitiesEmbeddingStale,
   removeUserDataDir,
 } from '../harness/seed'
+import { readStorySettings } from '../harness/stored-settings'
 import { home } from '../locators/home'
 import { reader } from '../locators/reader'
 import { storySettings } from '../locators/story-settings'
@@ -74,13 +75,6 @@ async function vecRowsFor(app: LaunchedApp, modelId: string, branchId?: string):
   const params = Array.from({ length: 5 }, () => slots).flat()
   const [[n]] = await queryApp(app.window, vecRowsForModelSql(branchId !== undefined), params)
   return Number(n)
-}
-
-async function readStorySettings(app: LaunchedApp): Promise<Record<string, unknown>> {
-  const [[settingsJson]] = await queryApp(app.window, `SELECT settings FROM stories WHERE id = ?`, [
-    HERO_STORY,
-  ])
-  return JSON.parse(settingsJson as string) as Record<string, unknown>
 }
 
 // Drives the embedder swap machinery through the Story Settings → Memory UI and
@@ -154,7 +148,7 @@ test.describe('embedder — story settings swap flow', () => {
     await expect
       .poll(
         async () => {
-          const settings = await readStorySettings(app)
+          const settings = await readStorySettings(app.window, HERO_STORY)
           const rows = await vecRowsFor(app, originalModelId, HERO_BRANCH)
           return {
             swapPending: 'embedding_swap_target' in settings,
@@ -181,7 +175,7 @@ test.describe('embedder — story settings swap flow', () => {
         driftedRow: 'rewritten',
       })
 
-    const reindexed = await readStorySettings(app)
+    const reindexed = await readStorySettings(app.window, HERO_STORY)
     expect(reindexed.embedding_model_id).toBe(originalModelId)
     expect(await vecRowsFor(app, COPY_MODEL_ID)).toBe(0)
 
@@ -202,7 +196,7 @@ test.describe('embedder — story settings swap flow', () => {
     await expect
       .poll(
         async () => {
-          const settings = await readStorySettings(app)
+          const settings = await readStorySettings(app.window, HERO_STORY)
           return {
             modelId: settings.embedding_model_id,
             swapPending: 'embedding_swap_target' in settings,
@@ -235,7 +229,7 @@ test.describe('embedder — story settings swap flow', () => {
     await expect
       .poll(
         async () => {
-          const settings = await readStorySettings(app)
+          const settings = await readStorySettings(app.window, HERO_STORY)
           return {
             modelId: settings.embedding_model_id,
             swapPending: 'embedding_swap_target' in settings,

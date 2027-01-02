@@ -1,8 +1,8 @@
 import { expect, test } from '@playwright/test'
 
-import { queryApp } from '../harness/db'
 import { launchApp, type LaunchedApp } from '../harness/launch'
 import { createSeededUserDataDir, markSwapPending, removeUserDataDir } from '../harness/seed'
+import { readStorySettings } from '../harness/stored-settings'
 import { home } from '../locators/home'
 import { reader } from '../locators/reader'
 import { storySettings } from '../locators/story-settings'
@@ -11,13 +11,6 @@ const HERO_STORY = 'story_hero'
 const HERO_TITLE = 'The Veilstone Courier'
 // Outside the catalog and never installed, so neither half can lean on the catalog to resolve it.
 const MISSING_TARGET = 'e2e/removed-embedder'
-
-async function storedSettings(app: LaunchedApp): Promise<Record<string, unknown>> {
-  const [[settingsJson]] = await queryApp(app.window, `SELECT settings FROM stories WHERE id = ?`, [
-    HERO_STORY,
-  ])
-  return JSON.parse(settingsJson as string) as Record<string, unknown>
-}
 
 // A swap whose target is gone (retrieval.md → Model swap UX, crash recovery): the open-time
 // pre-flight disables Resume and names why, and Cancel switch unwinds from the marker alone.
@@ -54,10 +47,13 @@ test.describe('embedder — a swap whose target is gone', () => {
     await storySettings.resumeCancelSwap(page).click()
 
     await expect
-      .poll(async () => 'embedding_swap_target' in (await storedSettings(app)), {
-        message: 'Cancel switch should clear the marker without resolving its target',
-        timeout: 20_000,
-      })
+      .poll(
+        async () => 'embedding_swap_target' in (await readStorySettings(app.window, HERO_STORY)),
+        {
+          message: 'Cancel switch should clear the marker without resolving its target',
+          timeout: 20_000,
+        },
+      )
       .toBe(false)
     await expect(storySettings.resumePrompt(page)).toBeHidden()
   })

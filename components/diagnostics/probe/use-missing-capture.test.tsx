@@ -5,6 +5,7 @@ import type { ComponentProps, ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { stubNavigation } from '@/hooks/stub-navigation'
+import { flushReads } from '@/lib/cache/__tests__/flush-reads'
 import { logger } from '@/lib/diagnostics'
 import type { TurnBoundary } from '@/lib/history'
 import {
@@ -93,7 +94,6 @@ const change = (update: (current: ProbeSlot) => ProbeSlot) =>
 const stand = (over: { unanswered?: boolean; entryNumber?: number } = {}) =>
   change((current) => withNoCapture(current, { ...PRESSED, ...over }))
 const signal = () => act(() => capturesChanged())
-const settle = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 20)))
 const expectOpened = () => waitFor(() => expect(slot().open).toMatchObject(OPENED))
 /** Every look begins with one read of the pressed entry's turn. */
 const looks = () => turnAt.mock.calls.length
@@ -137,7 +137,7 @@ describe('the second look', () => {
   it('opens a capture written while the state stands, with no press', async () => {
     renderBody()
     stand()
-    await settle()
+    await flushReads()
     expect(slot().open).toMatchObject({ kind: 'missing' })
 
     latestForEntry.mockResolvedValue(WRITTEN)
@@ -149,7 +149,7 @@ describe('the second look', () => {
   it('says so while the capture it opened stands, and not of one a press opens', async () => {
     const { turned } = renderBody()
     stand()
-    await settle()
+    await flushReads()
     expect(turned()).toBe(false)
     latestForEntry.mockResolvedValue(WRITTEN)
     signal()
@@ -170,7 +170,7 @@ describe('the second look', () => {
   it("opens a failed turn's capture, though its user action is gone by then", async () => {
     renderBody()
     stand()
-    await settle()
+    await flushReads()
     boundaries.br_main = ROWS.slice(0, 2)
     latestForEntry.mockResolvedValue(WRITTEN)
     signal()
@@ -196,7 +196,7 @@ describe('the second look', () => {
   it('looks again as a second state for the same entry comes up', async () => {
     renderBody()
     stand()
-    await settle()
+    await flushReads()
     latestForEntry.mockResolvedValue(WRITTEN)
     stand()
     await expectOpened()
@@ -210,8 +210,8 @@ describe('the second look', () => {
     stand()
     const before = slot()
     signal()
-    await settle()
-    expect(looks()).toBe(2)
+    await waitFor(() => expect(looks()).toBe(2))
+    await flushReads()
     expect(slot()).toBe(before)
   })
 
@@ -222,8 +222,8 @@ describe('the second look', () => {
     stand()
     const before = slot()
     act(() => __setFailedCaptureWrites('story_tower', 1))
-    await settle()
-    expect(looks()).toBe(2)
+    await waitFor(() => expect(looks()).toBe(2))
+    await flushReads()
     expect(slot()).toBe(before)
     for (const method of logged) expect(method).not.toHaveBeenCalled()
 
@@ -236,17 +236,19 @@ describe('the second look', () => {
     const error = vi.spyOn(logger, 'error').mockImplementation(() => {})
     renderBody()
     stand()
-    await settle()
+    await flushReads()
     const before = slot()
     turnAt.mockRejectedValueOnce(new Error('the database is busy'))
     signal()
-    await settle()
-    expect(error.mock.calls).toEqual([
-      [
-        'app.probe_arrival_failed',
-        { branchId: 'br_main', entryId: 'entry_48', error: 'the database is busy' },
-      ],
-    ])
+    await waitFor(() =>
+      expect(error.mock.calls).toEqual([
+        [
+          'app.probe_arrival_failed',
+          { branchId: 'br_main', entryId: 'entry_48', error: 'the database is busy' },
+        ],
+      ]),
+    )
+    await flushReads()
     expect(slot()).toBe(before)
 
     latestForEntry.mockResolvedValue(WRITTEN)
@@ -270,11 +272,11 @@ describe('the second look', () => {
     latestForEntry.mockReturnValueOnce(answer.promise)
     renderBody()
     stand()
-    await settle()
+    await flushReads()
     change(replace)
     const after = slot()
     await act(async () => answer.resolve(WRITTEN))
-    await settle()
+    await flushReads()
     expect(slot()).toBe(after)
   })
 
@@ -284,10 +286,10 @@ describe('the second look', () => {
     latestForEntry.mockReturnValueOnce(answer.promise)
     renderBody()
     stand()
-    await settle()
+    await flushReads()
     change(replace)
     await act(async () => answer.reject(new Error('the database is busy')))
-    await settle()
+    await flushReads()
     expect(error).not.toHaveBeenCalled()
   })
 
@@ -298,20 +300,20 @@ describe('the second look', () => {
     renderBody()
     stand()
     const before = slot()
-    await settle()
-    expect(byAction.mock.calls).toEqual([['story_tower', 'act_run48']])
+    await waitFor(() => expect(byAction.mock.calls).toEqual([['story_tower', 'act_run48']]))
+    await flushReads()
     expect(slot()).toBe(before)
   })
 
   it('looks once as a covered hub shows again, and never under the cover', async () => {
     const { cover, show } = renderBody()
     stand()
-    await settle()
+    await flushReads()
     cover()
     latestForEntry.mockResolvedValue(WRITTEN)
     const before = looks()
     signal()
-    await settle()
+    await flushReads()
     expect(looks()).toBe(before)
     expect(slot().open).toMatchObject({ kind: 'missing' })
 
@@ -326,7 +328,7 @@ describe('the second look', () => {
     latestForEntry.mockReturnValueOnce(answer.promise)
     const { cover } = renderBody()
     stand()
-    await settle()
+    await flushReads()
     cover()
     await act(async () => answer.resolve(WRITTEN))
     await expectOpened()
@@ -339,7 +341,7 @@ describe('the second look', () => {
     stand()
     act(() => diagnosticsHubStore.bumpFocusTick())
     signal()
-    await settle()
+    await flushReads()
     expect(looks()).toBe(0)
     expect(slot().open).toMatchObject({ kind: 'missing' })
   })
@@ -350,7 +352,7 @@ describe('the second look', () => {
     signal()
     cover()
     show()
-    await settle()
+    await flushReads()
     expect(looks()).toBe(0)
   })
 })

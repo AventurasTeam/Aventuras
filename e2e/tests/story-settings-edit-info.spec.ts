@@ -14,6 +14,7 @@ import {
   removeUserDataDir,
   setProviderEndpoint,
 } from '../harness/seed'
+import { readStorySettings } from '../harness/stored-settings'
 import { chrome } from '../locators/chrome'
 import { home } from '../locators/home'
 import { reader } from '../locators/reader'
@@ -48,17 +49,14 @@ async function storyTitle(app: LaunchedApp, storyId: string): Promise<string> {
 // Deliberately untyped: the corrupt-settings case reads a blob that by construction
 // fails `storySettingsSchema`, so a StorySettings return type would be a lie.
 async function readSettings(app: LaunchedApp, storyId: string): Promise<unknown> {
-  const [[json]] = await queryApp(app.window, `SELECT settings FROM stories WHERE id = ?`, [
-    storyId,
-  ])
-  return JSON.parse(json as string)
+  return readStorySettings(app.window, storyId)
 }
 
 async function wrapPov(
   app: LaunchedApp,
   storyId: string,
 ): Promise<StorySettings['composerWrapPov']> {
-  return ((await readSettings(app, storyId)) as StorySettings).composerWrapPov
+  return (await readStorySettings(app.window, storyId)).composerWrapPov
 }
 
 // Reads the stored value instead of assuming one: the seeded hero is 3rd person, a

@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { logRewritten } from '@/lib/actions/delta/post-commit-hook'
 import { createQueryClient } from '@/lib/cache'
+import { flushReads } from '@/lib/cache/__tests__/flush-reads'
 import { db } from '@/lib/db'
 import { logger } from '@/lib/diagnostics'
 import type { DeltaLogFilters, DeltaLogScope } from '@/lib/history'
@@ -14,6 +15,7 @@ import { diagnosticsHubStore } from '@/lib/stores'
 import { DeltaLogBadge } from './delta-log-badge'
 import { __setDeltaLogReads, deltaLogReads, type DeltaLogReads } from './reads'
 import { useDeltaLogCount } from './use-delta-log-count'
+import { DELTA_LOG_REFRESH_MS } from './use-delta-log-refresh'
 import { createHubStoryReads, HUB_STORY_DB, type HubStoryFixture } from '../stories/hub-story-reads'
 
 // The real package reaches react-native's Flow source.
@@ -92,8 +94,6 @@ function renderCount(initial: DeltaLogScope | null) {
     initialProps: { scope: initial },
   })
 }
-
-const settle = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 20)))
 
 describe('deltaLogReads', () => {
   it('rejects a read that has no stand-in, naming it', async () => {
@@ -180,7 +180,7 @@ describe('useDeltaLogCount', () => {
     let land: (count: number) => void = () => {}
     const count = swapCount().mockReturnValue(new Promise<number>((resolve) => (land = resolve)))
     const { result } = renderCount(MAIN)
-    await settle()
+    await flushReads()
     expect(result.current).toBeNull()
 
     await act(async () => land(7))
@@ -208,7 +208,7 @@ describe('useDeltaLogCount', () => {
     const { result } = renderCount(null)
 
     act(() => logRewritten('br_main'))
-    await act(() => new Promise<void>((resolve) => setTimeout(resolve, 250)))
+    await flushReads(DELTA_LOG_REFRESH_MS)
 
     expect(result.current).toBeNull()
     expect(count).not.toHaveBeenCalled()
@@ -225,7 +225,7 @@ describe('useDeltaLogCount', () => {
 
     act(() => logRewritten('br_main'))
     await waitFor(() => expect(error).toHaveBeenCalled())
-    await settle()
+    await flushReads()
     expect(error).toHaveBeenCalledExactlyOnceWith('app.delta_log_count_failed', {
       branchIds: ['br_main', 'br_fork'],
       error: 'busy',
@@ -246,7 +246,7 @@ describe('useDeltaLogCount', () => {
       { wrapper: withClient() },
     )
     await waitFor(() => expect(error).toHaveBeenCalled())
-    await settle()
+    await flushReads()
     expect(error).toHaveBeenCalledTimes(1)
     expect(count).toHaveBeenCalledTimes(1)
     expect(result.current).toStrictEqual({ badge: null, tab: null })
@@ -263,29 +263,36 @@ describe('useDeltaLogCount', () => {
     const { result } = renderCount(MAIN)
     await waitFor(() => expect(count).toHaveBeenCalledTimes(1))
     act(() => logRewritten('br_main'))
-    await act(() => new Promise<void>((resolve) => setTimeout(resolve, 200)))
+    await flushReads(DELTA_LOG_REFRESH_MS)
     expect(count).toHaveBeenCalledTimes(1)
 
     await act(async () => landOlder(7))
-    await settle()
-    expect(result.current).toBe(7)
+    await waitFor(() => expect(result.current).toBe(7))
+    await flushReads()
     expect(count).toHaveBeenCalledTimes(2)
   })
 
   // On real timers: each reader has its own, and what runs between the two is what counts.
   it('counts once on a burst that two readers hear', async () => {
+    const lands: ((count: number) => void)[] = []
     const count = swapCount().mockImplementation(
-      () => new Promise((resolve) => setTimeout(() => resolve(7), 20)),
+      () => new Promise<number>((resolve) => lands.push(resolve)),
     )
     const { result } = renderHook(
       () => ({ badge: useDeltaLogCount(MAIN).count, tab: useDeltaLogCount(MAIN).count }),
       { wrapper: withClient() },
     )
+    await act(async () => lands[0](7))
     await waitFor(() => expect(result.current).toStrictEqual({ badge: 7, tab: 7 }))
     expect(count).toHaveBeenCalledTimes(1)
 
     act(() => logRewritten('br_main'))
-    await act(() => new Promise<void>((resolve) => setTimeout(resolve, 300)))
+    // Still in flight when the second reader refreshes, as a database read is.
+    await flushReads(DELTA_LOG_REFRESH_MS)
+    expect(count).toHaveBeenCalledTimes(2)
+    await act(async () => lands[1](8))
+    await waitFor(() => expect(result.current).toStrictEqual({ badge: 8, tab: 8 }))
+    await flushReads()
     expect(count).toHaveBeenCalledTimes(2)
   })
 
@@ -298,7 +305,7 @@ describe('useDeltaLogCount', () => {
 
     unmount()
     await act(async () => fail(new Error('busy')))
-    await settle()
+    await flushReads()
     expect(error).not.toHaveBeenCalled()
   })
 
@@ -311,14 +318,14 @@ describe('useDeltaLogCount', () => {
       { wrapper: withClient() },
     )
     await waitFor(() => expect(result.current).toStrictEqual({ badge: 7, tab: 7 }))
-    // Still in flight when the second reader refreshes, as a database read is.
-    count.mockImplementation(
-      () => new Promise((_, reject) => setTimeout(() => reject(new Error('busy')), 20)),
-    )
+    let fail: (reason: Error) => void = () => {}
+    count.mockReturnValue(new Promise<number>((_, reject) => (fail = reject)))
 
     act(() => logRewritten('br_main'))
-    await waitFor(() => expect(error).toHaveBeenCalled())
-    await act(() => new Promise<void>((resolve) => setTimeout(resolve, 60)))
+    // Still in flight when the second reader refreshes, as a database read is.
+    await flushReads(DELTA_LOG_REFRESH_MS)
+    await act(async () => fail(new Error('busy')))
+    await flushReads()
 
     expect(error).toHaveBeenCalledTimes(1)
     expect(result.current).toStrictEqual({ badge: 7, tab: 7 })
@@ -347,7 +354,7 @@ describe('DeltaLogBadge', () => {
     const count = swapCount().mockImplementation(async (scope) => (scope.kind === 'story' ? 19 : 0))
     diagnosticsHubStore.__setReads(createHubStoryReads(FIXTURE))
     const { container } = render(<DeltaLogBadge />, { wrapper: withClient() })
-    await settle()
+    await flushReads()
     expect(container.innerHTML).toBe('')
     expect(count).not.toHaveBeenCalled()
 

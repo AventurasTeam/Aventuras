@@ -1,23 +1,24 @@
-import { Tag, TypeGuards, Value, type Filter, type Liquid, type Template } from 'liquidjs'
+import {
+  ForTag,
+  TablerowTag,
+  Tag,
+  Tokenizer,
+  TypeGuards,
+  Value,
+  type Filter,
+  type Hash,
+  type Liquid,
+  type TagToken,
+  type Template,
+  type TopLevelToken,
+} from 'liquidjs'
 
 import { messageOf } from '@/lib/thrown'
 
-import { createEngine, halfKey, macroGlobals, TEMPLATE_HALVES } from '../../engine'
+import { createEngine, halfKey, macroGlobals, packSources, TEMPLATE_HALVES } from '../../engine'
 import { filtersOf, walkSource } from '../../template-walk'
 import { PROMPT_REGISTRY, type PromptRegistry } from '../../templateContextMap'
 import type { Pack } from '../../types'
-import { extractIncludes } from '../../validate-includes'
-
-type Source = { key: string; text: string }
-
-function sourcesOf(pack: Pack): Source[] {
-  return [
-    ...Object.entries(pack.templates).flatMap(([id, template]) =>
-      TEMPLATE_HALVES.map((half) => ({ key: halfKey(id, half), text: template[half] })),
-    ),
-    ...Object.entries(pack.macros).map(([id, macro]) => ({ key: id, text: macro.source })),
-  ]
-}
 
 type IncludeSite = { macroId: string; keys: ReadonlySet<string>; isolated: boolean }
 
@@ -40,7 +41,7 @@ function ownIncludeSites(engine: Liquid, key: string): IncludeSite[] {
 /** Runs `check` over every node each source holds itself, not those of the macros it includes. */
 function linesPerSource(pack: Pack, check: (node: Template, engine: Liquid) => string[]): string[] {
   const engine = createEngine(pack)
-  return sourcesOf(pack).flatMap(({ key }) =>
+  return packSources(pack).flatMap(([key]) =>
     walkSource(engine, key, { followIncludes: false })
       .flatMap((node) => check(node, engine))
       .map((offence) => `${key}: ${offence}`),
@@ -89,7 +90,7 @@ export function unboundMacroReads(
 /** Sites that leave out an argument another site of the same macro passes. */
 export function unevenIncludeArguments(pack: Pack): string[] {
   const engine = createEngine(pack)
-  const sites = sourcesOf(pack).flatMap(({ key }) =>
+  const sites = packSources(pack).flatMap(([key]) =>
     ownIncludeSites(engine, key).map((site) => ({ ...site, key })),
   )
   return sites.flatMap(({ key, macroId, keys }) => {
@@ -133,21 +134,128 @@ export function unreadTagText(pack: Pack): string[] {
   })
 }
 
-/** Where extractIncludes, which validatePackIncludes trusts, and the parser disagree on a source. */
-export function includesTheRegexMisses(pack: Pack): string[] {
+/** LiquidJS returns the first of several values in a row, as in `{{ name upcase }}`. */
+function isOneValue({ initial }: Value): boolean {
+  let values = 0
+  for (const token of initial.postfix) {
+    if (!TypeGuards.isOperatorToken(token)) values += 1
+    else if (token.operator !== 'not') values -= 1
+  }
+  return values === 1
+}
+
+const FOR_WORDS: ReadonlySet<string> = new Set(['limit', 'offset', 'reversed'])
+const TABLEROW_WORDS: ReadonlySet<string> = new Set(['cols', 'limit', 'offset'])
+
+/** Whether a loop holds a word it doesn't read, or one without the value it needs. */
+function holdsStrayLoopWord({ hash }: Hash, read: ReadonlySet<string>): boolean {
+  return Object.entries(hash).some(
+    ([word, value]) => !read.has(word) || (word !== 'reversed' && value === undefined),
+  )
+}
+
+/** The value as its source writes it. */
+function valueText({ initial }: Value): string {
+  const [first] = initial.postfix
+  const begin = Math.min(...initial.postfix.map((token) => token.begin))
+  const end = Math.max(...initial.postfix.map((token) => token.end))
+  return first.input.slice(begin, end)
+}
+
+// LiquidJS yields undefined for a value that isn't there.
+const givenArguments = (node: Template) =>
+  [...(node.arguments?.() ?? [])].filter((value) => value !== undefined)
+
+/** A second word after a value, by the value: an `elsif`'s has only its opening tag for a node. */
+function strayWords(node: Template): string[] {
+  return givenArguments(node)
+    .filter((value): value is Value => value instanceof Value && !isOneValue(value))
+    .map((value) => `LiquidJS drops a word of '${valueText(value)}'`)
+}
+
+/** Whether a loop or an include takes a stray word for a flag of its own. */
+function takesWordForFlag(node: Template): boolean {
+  if (node instanceof ForTag) return holdsStrayLoopWord(node.hash, FOR_WORDS)
+  if (node instanceof TablerowTag) return holdsStrayLoopWord(node.args, TABLEROW_WORDS)
+  const partial = node.partialScope?.()
+  return partial !== undefined && Array.from(partial.scope).length !== givenArguments(node).length
+}
+
+/**
+ * A source's tags and outputs, a liquid tag's lines among them, less what a comment holds. By token,
+ * since no parsed node holds an `elsif`, a `when` or an `else`.
+ */
+function markupTokens(engine: Liquid, source: string): TopLevelToken[] {
+  const markup: TopLevelToken[] = []
+  let inComment = false
+  const take = (tokens: readonly TopLevelToken[]): void => {
+    for (const token of tokens) {
+      const tag = TypeGuards.isTagToken(token) ? token : undefined
+      if (tag?.name === 'comment') inComment = true
+      else if (tag?.name === 'endcomment') inComment = false
+      else if (inComment || tag?.name === '#') continue
+      else if (tag?.name === 'liquid') take(tag.tokenizer.readLiquidTagTokens(engine.options))
+      else if (tag !== undefined || TypeGuards.isOutputToken(token)) markup.push(token)
+    }
+  }
+  take(new Tokenizer(source, engine.options.operators).readTopLevelTokens(engine.options))
+  return markup
+}
+
+/** What an `else` ignores, and what a `when` or a `cycle` skips from a value to the next separator. */
+function skippedText({ name, tokenizer }: TagToken): string {
+  if (name === 'else') return tokenizer.remaining().trim()
+  if (name !== 'when' && name !== 'cycle') return ''
+  // A cycle's first value may be its group's name, before a colon.
+  let separator = name === 'when' ? /^(?:,|or\b)/ : /^[,:]/
+  for (;;) {
+    tokenizer.readValue()
+    tokenizer.skipBlank()
+    const found = separator.exec(tokenizer.remaining())
+    if (found === null) return tokenizer.remaining().trim()
+    tokenizer.advance(found[0].length)
+    if (name === 'cycle') separator = /^,/
+  }
+}
+
+const QUOTED = /'(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*"/gs
+// A name may hold any character from U+0080 up.
+const NAME = String.raw`[\w.?\u0080-\uffff-]+`
+/** Stands for a bracket found to hold one value, so what follows one can't join what precedes it. */
+const READ = '\u007f'
+const ONE_VALUE_BRACKET = new RegExp(
+  String.raw`\[\s*(?:''|${NAME})(?:${READ}(?:\.${NAME})?)*\s*\]`,
+  'g',
+)
+
+/** Whether a bracket holds more than one value: LiquidJS reads the first and skips to its end. */
+function holdsBracketRest(text: string): boolean {
+  let rest = text.replace(QUOTED, "''")
+  for (let inner = ''; inner !== rest; rest = rest.replace(ONE_VALUE_BRACKET, READ)) inner = rest
+  return rest.includes('[')
+}
+
+/** Filters and words LiquidJS drops or misreads in a tag or an output it reads to the end. */
+export function droppedMarkup(pack: Pack): string[] {
   const engine = createEngine(pack)
-  return sourcesOf(pack).flatMap(({ key, text }) => {
-    const found = new Set(extractIncludes(text))
-    const parsed = new Set(ownIncludeSites(engine, key).map(({ macroId }) => macroId))
-    return [
-      ...[...parsed]
-        .filter((id) => !found.has(id))
-        .map((id) => `${key}: the parser alone finds ${id}`),
-      ...[...found]
-        .filter((id) => !parsed.has(id))
-        .map((id) => `${key}: the regex alone finds ${id}`),
-    ]
+  const stray = linesPerSource(pack, (node) => {
+    const words = strayWords(node)
+    if (words.length > 0 || !takesWordForFlag(node)) return words
+    return [`LiquidJS takes a word of ${node.token.getText().trim()} for a flag`]
   })
+  const skipped = packSources(pack).flatMap(([key, source]) =>
+    markupTokens(engine, source).flatMap((token) => {
+      const text = token.getText().trim()
+      const rest = TypeGuards.isTagToken(token) ? skippedText(token) : ''
+      return [
+        ...(rest === '' ? [] : [`${key}: LiquidJS skips '${rest}' in ${text}`]),
+        ...(holdsBracketRest(text)
+          ? [`${key}: LiquidJS reads only the first value in a bracket of ${text}`]
+          : []),
+      ]
+    }),
+  )
+  return [...stray, ...skipped]
 }
 
 /** Include, render and layout tags whose name isn't a literal, which no other check can follow. */

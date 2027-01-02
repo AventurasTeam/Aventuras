@@ -30,28 +30,33 @@ function scrimDarkness(hit: HTMLElement): number | null {
 /** `scrim` is the topmost element there, which a press targets: the scrim or its refusal layer. */
 export type SheetScrimHit = { scrim: HTMLElement; coords: { clientX: number; clientY: number } }
 
+function hitSheetScrim(landmark: HTMLElement): SheetScrimHit {
+  const box = landmark.getBoundingClientRect()
+  const coords = { clientX: box.left + box.width / 2, clientY: box.top + box.height / 2 }
+  const hit = document.elementFromPoint(coords.clientX, coords.clientY)
+  expect(hit).toBeInstanceOf(HTMLElement)
+  // A press before the sheet finishes opening reaches a sheet that can't close yet.
+  expect(scrimDarkness(hit as HTMLElement)).toBeGreaterThanOrEqual(SCRIM_SETTLED)
+  return { scrim: hit as HTMLElement, coords }
+}
+
 /**
  * Hit-tests the centre of `landmark` (canvas above an open bottom Sheet) as a real tap lands;
  * resolves once the scrim is topmost there and has faded in. Not merely "not the canvas": a
  * sheet springing past its detent can put its drag handle over the landmark.
  */
 export async function findSheetScrim(landmark: HTMLElement): Promise<SheetScrimHit> {
-  const box = landmark.getBoundingClientRect()
-  const coords = { clientX: box.left + box.width / 2, clientY: box.top + box.height / 2 }
-  const scrim = await waitFor(() => {
-    const hit = document.elementFromPoint(coords.clientX, coords.clientY)
-    expect(hit).toBeInstanceOf(HTMLElement)
-    // A press before the sheet finishes opening reaches a sheet that can't close yet.
-    expect(scrimDarkness(hit as HTMLElement)).toBeGreaterThanOrEqual(SCRIM_SETTLED)
-    return hit as HTMLElement
-  }, SCRIM_WAIT)
-  return { scrim, coords }
+  return waitFor(() => hitSheetScrim(landmark), SCRIM_WAIT)
 }
 
 /** A tap outside the sheet: presses the scrim where it covers `landmark`. */
 export async function pressSheetScrim(landmark: HTMLElement): Promise<void> {
-  const { scrim, coords } = await findSheetScrim(landmark)
-  await userEvent.pointer([{ keys: '[MouseLeft]', target: scrim, coords }])
+  // gorhom turns the scrim's pointer events off and on as a sheet opens, maybe late under load.
+  // user-event refuses a press in between before it sends any event, so a retry can't press twice.
+  await waitFor(async () => {
+    const { scrim, coords } = hitSheetScrim(landmark)
+    await userEvent.pointer([{ keys: '[MouseLeft]', target: scrim, coords }])
+  }, SCRIM_WAIT)
 }
 
 /** Asserts a real tap at the centre of `el` lands on it: stacked over a Sheet, not mounted under. */

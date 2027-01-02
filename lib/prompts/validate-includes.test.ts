@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
 
-import { renderWith } from './engine'
+import { createEngine, renderWith } from './engine'
 import { loadPack, PackLoadError } from './load-pack'
 import type { ContextGroup, Pack } from './types'
-import { extractIncludes, validatePackIncludes } from './validate-includes'
+import { includeEdges, validatePackIncludes } from './validate-includes'
 
 const include = (...ids: string[]): string => ids.map((id) => `{% include '${id}' %}`).join('')
 
@@ -22,10 +22,105 @@ const packWith = (
   macros,
 })
 
-describe('extractIncludes', () => {
-  it('finds include and render ids in single or double quotes', () => {
-    const src = `a {% include 'x' %} b {%- render "y" -%} c {% include 'x' %}`
-    expect(extractIncludes(src).sort()).toEqual(['x', 'y'])
+// architecture.md → Variable registry: what LiquidJS would include, and nothing else.
+describe('the includes a source holds', () => {
+  const ghost = include('ghost')
+
+  it.each([
+    ['in double quotes, trimmed', '{%- include "ghost" -%}'],
+    ['with a value', "{% include 'ghost' with a %}"],
+    ['by a render tag', "{% render 'ghost' %}"],
+    ['by a render tag over a list', "{% render 'ghost' for rows as r %}"],
+    ['by a layout tag', "{% layout 'ghost' %}x"],
+    ['after a layout tag that names none', `{% layout none %}${ghost}`],
+    ['in an if', `{% if a %}${ghost}{% endif %}`],
+    ['in an else', `{% if a %}{% else %}${ghost}{% endif %}`],
+    ['in an elsif', `{% if a %}{% elsif b %}${ghost}{% endif %}`],
+    ['in an unless', `{% unless a %}${ghost}{% endunless %}`],
+    ["in an unless's else", `{% unless a %}{% else %}${ghost}{% endunless %}`],
+    ['in a for', `{% for r in rows %}${ghost}{% endfor %}`],
+    ["in a for's else", `{% for r in rows %}{% else %}${ghost}{% endfor %}`],
+    ['in a when', `{% case a %}{% when 1 %}${ghost}{% endcase %}`],
+    ["in a case's else", `{% case a %}{% else %}${ghost}{% endcase %}`],
+    ['in a capture', `{% capture c %}${ghost}{% endcapture %}`],
+    ['in a section', `{% section 'lore' %}${ghost}{% endsection %}`],
+    ['in a block', `{% block b %}${ghost}{% endblock %}`],
+    ['in a tablerow', `{% tablerow r in rows %}${ghost}{% endtablerow %}`],
+    ['in a liquid tag', "{% liquid\nif a\ninclude 'ghost'\nendif\n%}"],
+    [
+      'four blocks deep',
+      `{% for r in rows %}{% if a %}{% section 'lore' %}{% capture c %}${ghost}{% endcapture %}{% endsection %}{% endif %}{% endfor %}`,
+    ],
+  ])('count one %s', (_place, user) => {
+    expect(validatePackIncludes(packWith({}, { t: user }))).toEqual([
+      {
+        templateId: 't',
+        templateGroup: 'generationContext',
+        macroId: 'ghost',
+        reason: 'missing-macro',
+      },
+    ])
+  })
+
+  it.each([
+    ['in a comment', `{% comment %}${ghost}{% endcomment %}`],
+    ['in a raw block', `{% raw %}${ghost}{% endraw %}`],
+    ['in an inline comment', "{% # include 'ghost' %}"],
+    ["in a liquid tag's comment", "{% liquid\ncomment\ninclude 'ghost'\nendcomment\n%}"],
+    ['that a variable names', '{% include ghost %}'],
+    ['that a quoted variable names', '{% include "{{ ghost }}" %}'],
+  ])('count none %s', (_place, user) => {
+    expect(validatePackIncludes(packWith({}, { t: user }))).toEqual([])
+  })
+
+  it('loads and renders a macro whose header comment shows its own include', () => {
+    const shown = "{% comment %}{% include 'card', name: lead.name %}{% endcomment %}[{{ name }}]"
+    const pack = packWith({ card: macro(shown) }, { t: "{% include 'card', name: 'Kael' %}" })
+    expect(renderWith(loadPack(pack).engine, 't', {}).user).toBe('[Kael]')
+  })
+
+  it("leaves a source that doesn't parse to its render, which says what is wrong", () => {
+    const { engine } = loadPack(packWith({}, { t: `{% if a %}${ghost}` }))
+    expect(() => renderWith(engine, 't', {})).toThrow('tag {% if a %} not closed')
+  })
+
+  it("takes another template's half for a missing macro, and no part of a cycle", () => {
+    const pack = packWith({ m: macro(include('t#user')) }, { t: include('m') })
+    expect(validatePackIncludes(pack)).toEqual([
+      {
+        sourceMacroId: 'm',
+        sourceMacroGroup: 'staticContent',
+        macroId: 't#user',
+        reason: 'missing-macro',
+      },
+    ])
+  })
+})
+
+// loadPack runs at the app's first render, so it parses only what can hold an include.
+describe('the sources the include check parses', () => {
+  it('leave out one without an including tag', () => {
+    const pack = packWith({ m: macro('{% probe m %}') }, { t: `{% probe t %}${include('m')}` })
+    const engine = createEngine(pack)
+    const parsed: string[] = []
+    engine.registerTag('probe', {
+      parse(token) {
+        parsed.push(token.args)
+      },
+      render: () => '',
+    })
+    expect([...includeEdges(pack, engine)]).toEqual([
+      ['t#system', []],
+      ['t#user', ['m']],
+      ['m', []],
+    ])
+    expect(parsed).toEqual(['t'])
+  })
+
+  it('cover every tag the engine has that names another source', () => {
+    const { tags } = createEngine(packWith({}))
+    const including = Object.keys(tags).filter((name) => 'partialScope' in tags[name].prototype)
+    expect(including.toSorted()).toEqual(['include', 'layout', 'render'])
   })
 })
 
@@ -180,9 +275,9 @@ describe('validatePackIncludes over macro edges', () => {
     ])
   })
 
-  it('reports a bad macro edge once, at the macro, however many templates include it', () => {
+  it('reports a bad macro edge once, at the macro, however often it is included', () => {
     const pack = packWith(
-      { block: macro(include('row')), row: macro('ROW', 'generationContext') },
+      { block: macro(include('row', 'row')), row: macro('ROW', 'generationContext') },
       { t: include('block'), u: include('block') },
     )
     expect(validatePackIncludes(pack)).toEqual([

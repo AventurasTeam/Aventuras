@@ -70,16 +70,6 @@ const meta: Meta<typeof Step1Harness> = {
   component: Step1Harness,
   parameters: {
     layout: 'fullscreen',
-    // No built-in key is 360 px wide, and an unknown key silently falls back to desktop.
-    viewport: {
-      options: {
-        phone360: {
-          name: 'Phone 360',
-          styles: { width: '360px', height: '800px' },
-          type: 'mobile',
-        },
-      },
-    },
   },
   args: { onCommit: fn(), onLanguageChange: fn() },
   // A second language through the test seam: only `en` ships.

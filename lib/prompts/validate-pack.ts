@@ -12,8 +12,13 @@ import {
 } from './engine'
 import { filtersOf, walkSource } from './template-walk'
 import { PROMPT_REGISTRY, type PromptRegistry } from './templateContextMap'
-import type { ContextGroup, IncludeViolation, Pack, TemplateEntry } from './types'
-import { extractIncludes, validatePackIncludes } from './validate-includes'
+import type { ContextGroup, IncludeViolation, Pack } from './types'
+import {
+  includeEdges,
+  templateIncludes,
+  validatePackIncludes,
+  type IncludeEdges,
+} from './validate-includes'
 
 export type PackVariableIssue =
   | { kind: 'id-collision'; id: string }
@@ -40,12 +45,12 @@ function blockedMacros(violations: readonly IncludeViolation[]): ReadonlySet<str
 }
 
 /** Whether a template's includes reach a blocked macro. Every id the pack lacks is in `blocked`. */
-function reaches(pack: Pack, template: TemplateEntry, blocked: ReadonlySet<string>): boolean {
-  const reached = new Set([...extractIncludes(template.system), ...extractIncludes(template.user)])
+function reaches(edges: IncludeEdges, templateId: string, blocked: ReadonlySet<string>): boolean {
+  const reached = new Set(templateIncludes(edges, templateId))
   // The loop also visits the ids added during it.
   for (const id of reached) {
     if (blocked.has(id)) return true
-    for (const next of extractIncludes(pack.macros[id].source)) reached.add(next)
+    for (const next of edges.get(id) ?? []) reached.add(next)
   }
   return false
 }
@@ -91,15 +96,16 @@ export function validatePackVariables(
   const collisions = packIdCollisions(pack)
   if (collisions.length > 0) return collisions.map((id) => ({ kind: 'id-collision', id }))
 
-  const violations = validatePackIncludes(pack)
+  const engine = createEngine(pack)
+  const edges = includeEdges(pack, engine)
+  const violations = validatePackIncludes(pack, edges)
   const issues: PackVariableIssue[] = violations.map((violation) => ({
     kind: 'include-violation',
     violation,
   }))
   const blocked = blockedMacros(violations)
-  const engine = createEngine(pack)
   for (const [templateId, template] of Object.entries(pack.templates)) {
-    if (reaches(pack, template, blocked)) continue
+    if (reaches(edges, templateId, blocked)) continue
     // A plain lookup of an id like `constructor` would find Object.prototype's.
     const mapped =
       Object.hasOwn(registry.templateGroups, templateId) &&

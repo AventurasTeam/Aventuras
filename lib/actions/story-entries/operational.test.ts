@@ -1294,7 +1294,8 @@ describe('rollback over the closed set', () => {
     const preview = getRollbackCounts('b1', 't2', ctx).finally(() => {
       settled = true
     })
-    await new Promise((resolve) => setTimeout(resolve, 20))
+    // The lock and the test db run in microtasks, so a timer turn is past a read that didn't wait.
+    await new Promise((resolve) => setTimeout(resolve, 0))
     expect(settled).toBe(false)
 
     // The run's abort reverses its link inside the hold; the preview must not count it.

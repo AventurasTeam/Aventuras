@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { stubNavigation } from '@/hooks/stub-navigation'
 import type { PipelineAction } from '@/lib/actions'
 import { createQueryClient } from '@/lib/cache'
+import { flushReads } from '@/lib/cache/__tests__/flush-reads'
 import {
   __resetDiagnosticsGate,
   clearBuffers,
@@ -22,6 +23,7 @@ import { diagnosticsHubStore, generationStore, type RunState } from '@/lib/store
 import { notInStoryNow, type StandingFacts } from './standing'
 import { useStandingFacts, useStandingRefresh } from './use-standing-replies'
 import { __setDeltaLogReads, type DeltaLogReads } from '../delta-log/reads'
+import { DELTA_LOG_REFRESH_MS } from '../delta-log/use-delta-log-refresh'
 import { atTime, T0 } from '../stories/at-time'
 import { createHubStoryReads, HUB_STORY_DB, type HubStoryFixture } from '../stories/hub-story-reads'
 
@@ -144,8 +146,6 @@ const renderRefreshed = (navigation = stubNavigation(true)) =>
     { wrapper: hubOver(navigation) },
   )
 
-const settle = (ms = 50) => act(() => new Promise<void>((resolve) => setTimeout(resolve, ms)))
-
 /** What `render` mounts over a story with a fork, once both branches' first reads have landed. */
 async function landed(render: () => ReturnType<typeof renderFacts>) {
   await pickStory(storyOf('br_main', 'br_fork'))
@@ -155,7 +155,7 @@ async function landed(render: () => ReturnType<typeof renderFacts>) {
     expect([...reads.keys()]).toEqual(['br_main', 'br_fork'])
     expect([...reads.values()]).not.toContain(null)
   })
-  await settle()
+  await flushReads()
   return view
 }
 
@@ -163,7 +163,7 @@ describe('useStandingFacts', () => {
   it('is empty with no story picked, and reads nothing', async () => {
     const read = swapBoundaries().mockResolvedValue([])
     const { result } = renderFacts()
-    await settle()
+    await flushReads()
 
     expect(result.current.reads.size).toBe(0)
     expect(read).not.toHaveBeenCalled()
@@ -195,7 +195,7 @@ describe('useStandingFacts', () => {
     const { result } = renderFacts()
     await waitFor(() => expect(result.current.reads.get('br_main')).not.toBeNull())
     await waitFor(() => expect(error).toHaveBeenCalledTimes(1))
-    await settle()
+    await flushReads()
 
     expect(result.current.reads.get('br_fork')).toBeNull()
     expect(notInStoryNow(TAKE, result.current)).toBe(false)
@@ -293,7 +293,7 @@ describe('useStandingFacts', () => {
       )
       const { rerender, unmount } = render(tab(!opensLater), { wrapper })
       await waitFor(() => expect(seen.list?.reads.get('br_fork')?.rows).toEqual([REPLY]))
-      await settle()
+      await flushReads()
       const reenter = () => {
         unmount()
         render(tab(true), { wrapper })
@@ -306,7 +306,7 @@ describe('useStandingFacts', () => {
       const held = seen.list
       open()
       expect(seen.opened?.reads.get('br_main')?.rows).toEqual([REPLY])
-      await settle()
+      await flushReads()
       expect(read.mock.calls).toEqual([['br_main'], ['br_fork']])
       expect(seen.list).toBe(held)
     })
@@ -325,7 +325,7 @@ describe('useStandingFacts', () => {
       reenter()
       expect(seen.opened?.reads.get('br_main')?.rows).toEqual([REPLY])
       await waitFor(() => expect(seen.opened?.reads.get('br_main')?.rows).toEqual([]))
-      await settle()
+      await flushReads()
       expect(read.mock.calls).toEqual([['br_main'], ['br_fork']])
     })
   })
@@ -338,7 +338,7 @@ describe('useStandingFacts', () => {
     expect(read).toHaveBeenCalledTimes(2)
 
     act(emitRunComplete)
-    await settle(300)
+    await flushReads(DELTA_LOG_REFRESH_MS)
 
     expect(read).toHaveBeenCalledTimes(2)
     expect(result.current).toBe(held)
@@ -369,7 +369,7 @@ describe('useStandingRefresh', () => {
       emitWrite('bumpAwarenessRetrieval')
       emitWrite('updateStoryEntryMetadata')
     })
-    await settle(300)
+    await flushReads(DELTA_LOG_REFRESH_MS)
     expect(read).not.toHaveBeenCalled()
 
     act(() => emitWrite('createStoryEntry'))
@@ -385,7 +385,7 @@ describe('useStandingRefresh', () => {
     const { result } = renderRefreshed()
     await waitFor(() => expect(read).toHaveBeenCalledTimes(1))
     act(emitRunComplete)
-    await settle(300)
+    await flushReads(DELTA_LOG_REFRESH_MS)
     expect(read).toHaveBeenCalledTimes(1)
 
     await act(async () => landOlder([]))
@@ -407,13 +407,13 @@ describe('useStandingRefresh', () => {
     act(emitRunComplete)
     await waitFor(() => expect(read).toHaveBeenCalledTimes(2))
     rerender()
-    await settle()
+    await flushReads()
     expect(result.current).toBe(held)
 
     act(() => fails.forEach((fail) => fail()))
     await waitFor(() => expect(error).toHaveBeenCalledTimes(2))
     rerender()
-    await settle()
+    await flushReads()
     expect(result.current).toBe(held)
   })
 
@@ -425,7 +425,7 @@ describe('useStandingRefresh', () => {
 
     act(() => navigation.emit('blur'))
     act(emitRunComplete)
-    await settle(300)
+    await flushReads(DELTA_LOG_REFRESH_MS)
     expect(read).not.toHaveBeenCalled()
 
     act(() => {

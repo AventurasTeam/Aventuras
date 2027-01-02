@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 
-import type { StorySettings, SuggestionCategory } from '@/lib/db'
+import type { SuggestionCategory } from '@/lib/db'
 
 import { goToReader, goToWorld as goToWorldFlow, openWorld } from '../flows/navigation'
 import { currentBranchId, flaggedLeads, queryApp } from '../harness/db'
@@ -15,6 +15,7 @@ import {
   watchCloseGuard,
 } from '../harness/reload'
 import { createSeededUserDataDir, removeUserDataDir, setProviderEndpoint } from '../harness/seed'
+import { readStorySettings } from '../harness/stored-settings'
 import { chrome } from '../locators/chrome'
 import { home } from '../locators/home'
 import { reader, undoText } from '../locators/reader'
@@ -78,13 +79,6 @@ test.describe.serial('World panel', () => {
     removeUserDataDir(userDataDir)
   })
 
-  async function readStorySettings(): Promise<StorySettings> {
-    const [[json]] = await queryApp(app.window, `SELECT settings FROM stories WHERE id = ?`, [
-      HERO_STORY,
-    ])
-    return JSON.parse(json as string) as StorySettings
-  }
-
   function firstByOrder(categories: readonly SuggestionCategory[]): SuggestionCategory {
     const first = [...categories].sort((a, b) => a.order - b.order)[0]
     if (first == null) throw new Error('seed has no suggestion categories')
@@ -97,7 +91,9 @@ test.describe.serial('World panel', () => {
     await storySettings.openFromReader(page).click()
     await storySettings.generationTab(page).click()
     await expect(storySettings.authoringAidsPanel(page)).toBeVisible()
-    const original = firstByOrder((await readStorySettings()).suggestionCategories)
+    const original = firstByOrder(
+      (await readStorySettings(app.window, HERO_STORY)).suggestionCategories,
+    )
     await storySettings.categoryLabel(page, original.id).fill(label)
     await expect(storySettings.save(page)).toBeVisible()
     return original
@@ -223,7 +219,7 @@ test.describe.serial('World panel', () => {
 
     await expect(storySettings.unsavedDialog(page)).toHaveCount(0)
     await expect(reader.composer(page)).toBeVisible({ timeout: 20_000 })
-    const after = await readStorySettings()
+    const after = await readStorySettings(app.window, HERO_STORY)
     expect(after.suggestionCategories.find((c) => c.id === original.id)?.label).toBe(original.label)
   })
 
@@ -246,7 +242,7 @@ test.describe.serial('World panel', () => {
 
     await expect(storySettings.unsavedDialog(page)).toHaveCount(0)
     await expect(reader.composer(page)).toBeVisible({ timeout: 20_000 })
-    const after = await readStorySettings()
+    const after = await readStorySettings(app.window, HERO_STORY)
     expect(after.suggestionCategories.find((c) => c.id === original.id)?.label).toBe(
       'E2E World GoTo Save',
     )

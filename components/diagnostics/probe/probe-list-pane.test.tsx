@@ -5,6 +5,7 @@ import { useLayoutEffect, type ReactElement, type ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { createQueryClient } from '@/lib/cache'
+import { flushReads } from '@/lib/cache/__tests__/flush-reads'
 import { STORY_SETTINGS_DEFAULTS } from '@/lib/db'
 import { logger } from '@/lib/diagnostics'
 import type { TurnBoundary } from '@/lib/history'
@@ -191,7 +192,6 @@ async function outsideAct(run: () => Promise<void>): Promise<void> {
 }
 
 const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
-const settle = () => act(() => pause(20))
 const press = (name: string) => fireEvent.click(screen.getByRole('button', { name }))
 const loadStory = (probe: boolean) =>
   act(async () => {
@@ -273,7 +273,7 @@ describe('what stands in for the cards', () => {
     const land = hold('totals')
     show()
     await waitFor(() => expect(story.calls.list).toBe(1))
-    await settle()
+    await flushReads()
     expect(screen.getByText(LOADING)).not.toBeNull()
 
     await land()
@@ -290,7 +290,7 @@ describe('what stands in for the cards', () => {
       const { story, show } = renderPane([])
       show()
       await waitFor(() => expect(story.calls.totals).toBe(1))
-      await settle()
+      await flushReads()
       expect(screen.getByText(LOADING)).not.toBeNull()
       expect(screen.queryByText(PROBE_OFF)).toBeNull()
 
@@ -345,7 +345,7 @@ describe('what stands in for the cards', () => {
     story.addRow(ON_MAIN)
     act(() => capturesChanged())
     expect(await screen.findByText(FAILED)).not.toBeNull()
-    await settle()
+    await flushReads()
     expect(screen.queryByText(PROBE_ON)).toBeNull()
     expect(screen.getByText('Clear all captures')).not.toBeNull()
 
@@ -362,13 +362,13 @@ describe('what stands in for the cards', () => {
     show()
     expect(await screen.findByText('open pc_1')).not.toBeNull()
     await waitFor(() => expect(story.calls.totals).toBe(1))
-    await settle()
+    await flushReads()
 
     story.setRows([])
     story.setFailing('totals', true)
     act(() => capturesChanged())
     expect(await screen.findByText(FAILED)).not.toBeNull()
-    await settle()
+    await flushReads()
     expect(screen.queryByText(ON_BRANCH)).toBeNull()
 
     story.setFailing('totals', false)
@@ -388,7 +388,7 @@ describe('what stands in for the cards', () => {
     story.setFailing('totals', true)
     act(() => capturesChanged())
     expect(await screen.findByText(FAILED)).not.toBeNull()
-    await settle()
+    await flushReads()
     expect(screen.queryByText(PROBE_ON)).toBeNull()
     expect(screen.getByText('Clear all captures')).not.toBeNull()
 
@@ -403,12 +403,12 @@ describe('what stands in for the cards', () => {
     show()
     expect(await screen.findByText('open pc_1')).not.toBeNull()
     await waitFor(() => expect(story.calls.totals).toBe(1))
-    await settle()
+    await flushReads()
 
     story.setFailing('totals', true)
     act(() => capturesChanged())
     await waitFor(() => expect(logger.error).toHaveBeenCalled())
-    await settle()
+    await flushReads()
     expect(screen.getByText('open pc_1')).not.toBeNull()
     expect(screen.queryByText(FAILED)).toBeNull()
   })
@@ -418,7 +418,7 @@ describe('what stands in for the cards', () => {
     story.setFailing('totals', true)
     show()
     expect(await screen.findByText('open pc_1')).not.toBeNull()
-    await settle()
+    await flushReads()
     expect(screen.queryByText(FAILED)).toBeNull()
     expect(screen.queryByText(LOADING)).toBeNull()
   })
@@ -431,7 +431,7 @@ describe("the story's only capture, on this branch", () => {
     pane.show()
     expect(await screen.findByText('open pc_1')).not.toBeNull()
     await waitFor(() => expect(pane.story.calls.totals).toBe(1))
-    await settle()
+    await flushReads()
     return pane
   }
 
@@ -447,7 +447,7 @@ describe("the story's only capture, on this branch", () => {
     expect(screen.getByText(PROBE_ON)).not.toBeNull()
 
     await land()
-    await settle()
+    await flushReads()
     expect(screen.getByText(PROBE_ON)).not.toBeNull()
   })
 
@@ -459,7 +459,7 @@ describe("the story's only capture, on this branch", () => {
     story.setFailing('totals', true)
     act(() => capturesChanged())
     expect(await screen.findByText(FAILED)).not.toBeNull()
-    await settle()
+    await flushReads()
     expect(screen.queryByText('open pc_1')).toBeNull()
     expect(screen.queryByText(ON_BRANCH)).toBeNull()
     expect(screen.queryByText(PROBE_ON)).toBeNull()
@@ -480,7 +480,7 @@ describe("the story's only capture, on this branch", () => {
     story.addRow(ON_MAIN)
     act(() => capturesChanged())
     await waitFor(() => expect(story.calls.totals).toBe(2))
-    await settle()
+    await flushReads()
     expect(screen.queryByText(ON_BRANCH)).toBeNull()
     expect(screen.getByText(PROBE_ON)).not.toBeNull()
 
@@ -600,7 +600,7 @@ describe('the cards after the first ten', () => {
     )
     show()
     await waitFor(() => expect(cardsNow()).toHaveLength(100))
-    await settle()
+    await flushReads()
     forget()
     const pick = async (filter: ProbeSlot['filter']) => {
       diagnosticsHubStore.setSlot('probe', (slot) => ({ ...slot, filter }))
@@ -625,7 +625,7 @@ describe('which cards are drawn', () => {
     await waitFor(() =>
       expect(cardsNow()).toEqual(idsOf(rows.filter((row) => row.branchId === 'br_main'))),
     )
-    await settle()
+    await flushReads()
     return { story, ...view }
   }
 
@@ -645,7 +645,7 @@ describe('which cards are drawn', () => {
 
     // What the filter before had drawn stands past rows that wait.
     setControls({ filter: 'failed' })
-    await settle()
+    await flushReads()
     expect(placesNow()).toEqual(FAILED_IDS.map((_, index) => `${index + 1} of 12`))
     forget()
     setControls({ filter: 'all' })
@@ -682,7 +682,7 @@ describe('which cards are drawn', () => {
       story.setRows(rows)
       act(() => capturesChanged())
       await waitFor(() => expect(cardsNow()).toEqual(ids))
-      await settle()
+      await flushReads()
       // Every commit drew the list before the change or the one after it, whole.
       const lengths = commits.map(({ cards }) => cards.length)
       expect(lengths.length).toBeGreaterThan(0)
@@ -695,7 +695,7 @@ describe('which cards are drawn', () => {
     forget()
     setControls({ filter: 'failed' })
     expect(commits.find(({ filter }) => filter === 'failed')?.cards).toEqual(FAILED_IDS)
-    await settle()
+    await flushReads()
 
     forget()
     setControls({ filter: 'all' })
@@ -800,7 +800,7 @@ describe('a card renders again', () => {
       </QueryClientProvider>,
     )
     await waitFor(() => expect(cardsNow()).toEqual(ALL_IDS))
-    await settle()
+    await flushReads()
     forget()
     return story
   }
@@ -810,13 +810,13 @@ describe('a card renders again', () => {
     read.mockClear()
     act(endARun)
     await waitFor(() => expect(read).toHaveBeenCalledTimes(2))
-    await settle()
+    await flushReads()
     expect(cardRenders).toEqual([])
 
     read.mockImplementation(async (id) => (id === 'br_main' ? repliesOf(MANY.slice(1)) : []))
     act(endARun)
     await waitFor(() => expect(taggedNow()).toEqual(['pc_00']))
-    await settle()
+    await flushReads()
     expect(cardRenders).toEqual(['pc_00'])
   })
 
@@ -832,7 +832,7 @@ describe('a card renders again', () => {
     const story = await showTab()
     act(() => capturesChanged())
     await waitFor(() => expect(story.calls.list).toBe(2))
-    await settle()
+    await flushReads()
     expect(cardRenders).toEqual([])
 
     const written = captureRow({
@@ -843,7 +843,7 @@ describe('a card renders again', () => {
     story.setRows([written, ...MANY.slice(0, -1)])
     act(() => capturesChanged())
     await waitFor(() => expect(cardsNow()).toEqual(['pc_new', ...ALL_IDS.slice(0, -1)]))
-    await settle()
+    await flushReads()
     expect(new Set(cardRenders)).toEqual(new Set(['pc_new']))
   })
 
@@ -867,12 +867,12 @@ describe('the reads behind the tag', () => {
     const land = hold('list')
     show()
     await waitFor(() => expect(read.mock.calls).toEqual([['br_main'], ['br_fork']]))
-    await settle()
+    await flushReads()
     expect(cardsNow()).toEqual([])
 
     await land()
     await waitFor(() => expect(cardsNow()).toEqual(ALL_IDS))
-    await settle()
+    await flushReads()
     expect(taggedNow()).toEqual([])
 
     await act(async () => fork.resolve([]))
@@ -908,7 +908,7 @@ describe('an open question', () => {
 
     act(() => capturesChanged())
     await waitFor(() => expect(story.calls.list).toBe(2))
-    await settle()
+    await flushReads()
     expect(timesShown()).toEqual(['22 Dec 14:22:07', '22 Dec 14:22:07'])
   })
 
@@ -919,7 +919,7 @@ describe('an open question', () => {
     press('Cancel')
     expect(screen.queryByRole('dialog')).toBeNull()
 
-    await settle()
+    await flushReads()
     press('Clear all captures')
     expect(screen.getByText('clear all of s1?')).not.toBeNull()
     press('Cancel')
@@ -944,7 +944,7 @@ describe('an open question', () => {
     const { show } = renderPane([ON_MAIN, ON_FORK])
     const { rerender } = show()
     expect(await screen.findByText('open pc_1')).not.toBeNull()
-    await settle()
+    await flushReads()
     press('Clear all captures')
     expect(screen.getByText('clear all of s1?')).not.toBeNull()
 
@@ -972,7 +972,7 @@ describe('an open question', () => {
     const { story, show } = renderPane([ON_MAIN])
     show()
     await screen.findByText('open pc_1')
-    await settle()
+    await flushReads()
     press('Clear all captures')
     expect(screen.getByText('clear all of s1?')).not.toBeNull()
 
@@ -983,7 +983,7 @@ describe('an open question', () => {
     story.addRow(ON_MAIN)
     act(() => capturesChanged())
     expect(await screen.findByText('open pc_1')).not.toBeNull()
-    await settle()
+    await flushReads()
     expect(screen.queryByRole('dialog')).toBeNull()
   })
 })

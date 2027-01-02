@@ -1,6 +1,6 @@
-import type { Page } from '@playwright/test'
+import { expect, type Page } from '@playwright/test'
 
-import type { ModelProfile, ProviderInstance } from '@/lib/db'
+import type { ModelProfile, ProviderInstance, StorySettings } from '@/lib/db'
 
 import { queryApp } from './db'
 
@@ -58,6 +58,13 @@ export async function storedProvider(page: Page, id: string): Promise<ProviderIn
   const provider = (await readStoredProviders(page)).find((p) => p.id === id)
   if (provider === undefined) throw new Error(`app_settings.providers holds no ${id}`)
   return provider
+}
+
+/** A story's stored settings, parsed and not validated. */
+export async function readStorySettings(page: Page, storyId: string): Promise<StorySettings> {
+  const rows = await queryApp(page, `SELECT settings FROM stories WHERE id = ?`, [storyId])
+  expect(rows.length, `story ${storyId}`).toBe(1)
+  return JSON.parse(rows[0]![0] as string) as StorySettings
 }
 
 export function narrativeOf(stored: StoredSettings): ModelProfile | undefined {

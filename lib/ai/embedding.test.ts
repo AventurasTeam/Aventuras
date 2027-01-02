@@ -79,8 +79,9 @@ function byFirstIndex(a: Wire, b: Wire): number {
   return indexOf(a.texts[0]) - indexOf(b.texts[0])
 }
 
+/** A chunk reaches fetch in microtasks, so a timer turn is past any that was let through. */
 function settle(): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, 20))
+  return new Promise((resolve) => setTimeout(resolve, 0))
 }
 
 /** The network under the capture fetch: answers each request, counting them and the most in flight. */

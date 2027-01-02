@@ -6,6 +6,7 @@ import type { ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { createQueryClient } from '@/lib/cache'
+import { flushReads } from '@/lib/cache/__tests__/flush-reads'
 import {
   branches,
   chapters,
@@ -92,7 +93,6 @@ afterEach(() => {
 })
 
 const quietErrors = () => vi.spyOn(logger, 'error').mockImplementation(() => {})
-const settle = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 30)))
 
 // A falling reversal flag is one of the points settleCount bumps at; it needs no run fixture.
 function settleARun() {
@@ -164,7 +164,7 @@ describe('useBranchLine', () => {
   ])('reads nothing while %s', async (_when, input) => {
     const error = quietErrors()
     const { result } = renderLine({ ...input, db: failingFromSelect(testDb.db, 1) })
-    await settle()
+    await flushReads()
     expect(result.current).toEqual({ status: 'loading' })
     expect(error).not.toHaveBeenCalled()
   })
@@ -175,7 +175,7 @@ describe('useBranchLine', () => {
 
     change({ active: false })
     await testDb.db.insert(storyEntries).values(entry('br_main', 4, 'ai_reply'))
-    await settle()
+    await flushReads()
     expect(result.current).toEqual(MAIN)
 
     change({ active: true })
@@ -202,7 +202,7 @@ describe('useBranchLine', () => {
 
     change({ active: false, db: failingFromSelect(testDb.db, 1) })
     settleARun()
-    await settle()
+    await flushReads()
     expect(result.current).toEqual(MAIN)
     expect(error).not.toHaveBeenCalled()
   })
@@ -211,7 +211,7 @@ describe('useBranchLine', () => {
     const error = quietErrors()
     const { result, change } = renderLine({ db: failingFromSelect(testDb.db, 1, 1) })
     await waitFor(() => expect(result.current).toEqual({ status: 'failed' }))
-    await settle()
+    await flushReads()
     expect(error).toHaveBeenCalledExactlyOnceWith(FAILED_KIND, {
       storyId: 's1',
       branchId: 'br_main',
@@ -301,13 +301,13 @@ describe('useBranchLine', () => {
     const error = quietErrors()
     const out = Promise.withResolvers<void>()
     const { result, change } = renderLine({ db: gated(out.promise) })
-    await settle()
+    await flushReads()
     expect(result.current).toEqual({ status: 'loading' })
 
     change({ branchId: 'br_fork', db: testDb.db })
     await waitFor(() => expect(result.current).toEqual(FORK))
     await act(async () => out.reject(new Error('busy')))
-    await settle()
+    await flushReads()
 
     expect(error).not.toHaveBeenCalled()
     expect(result.current).toEqual(FORK)
@@ -317,13 +317,13 @@ describe('useBranchLine', () => {
     const error = quietErrors()
     const out = Promise.withResolvers<void>()
     const { result, change } = renderLine({ db: gated(out.promise) })
-    await settle()
+    await flushReads()
 
     change({ db: testDb.db })
     settleARun()
     await waitFor(() => expect(result.current).toEqual(MAIN))
     await act(async () => out.reject(new Error('busy')))
-    await settle()
+    await flushReads()
 
     expect(error).not.toHaveBeenCalled()
     expect(result.current).toEqual(MAIN)
@@ -333,11 +333,11 @@ describe('useBranchLine', () => {
     const error = quietErrors()
     const out = Promise.withResolvers<void>()
     const { unmount } = renderLine({ db: gated(out.promise) })
-    await settle()
+    await flushReads()
 
     unmount()
     await act(async () => out.reject(new Error('busy')))
-    await settle()
+    await flushReads()
 
     expect(error).not.toHaveBeenCalled()
   })

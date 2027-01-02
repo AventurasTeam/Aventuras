@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { stubNavigation } from '@/hooks/stub-navigation'
 import { createQueryClient } from '@/lib/cache'
+import { flushReads } from '@/lib/cache/__tests__/flush-reads'
 import { CAPTURE_VERSION } from '@/lib/db'
 import { logger } from '@/lib/diagnostics'
 import type { TurnBoundary } from '@/lib/history'
@@ -144,7 +145,6 @@ afterEach(() => {
 const hub = () => diagnosticsHubStore.getHub()
 const held = () => hub().arrival
 const open = () => hub().slots.probe.open
-const settle = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 20)))
 const landed = () => waitFor(() => expect(held()).toBeNull())
 
 /** A press on the entry in the reader, which names the entry's branch. */
@@ -202,7 +202,7 @@ describe('an arrival that lands', () => {
     const found = holdLookup()
     const tab = renderTab()
     await press(47)
-    await settle()
+    await flushReads()
     expect(pane(tab)).toEqual({ list: false, opened: null })
     // No loading line either: the shell draws the hub's only one.
     expect(tab.container.textContent).toBe('the list')
@@ -232,7 +232,7 @@ describe('an arrival that lands', () => {
         HUB_STORY_DB,
       )
     })
-    await settle()
+    await flushReads()
     expect(held()).toMatchObject({ resolution: 'resolving' })
     expect(turnAt).not.toHaveBeenCalled()
 
@@ -281,11 +281,11 @@ describe('an arrival that lands', () => {
     const older = holdLookup()
     renderTab()
     await press(47)
-    await settle()
+    await flushReads()
     const newer = holdLookup()
     await press(49)
     await act(async () => older.reject(new Error('the database is busy')))
-    await settle()
+    await flushReads()
     expect(error).not.toHaveBeenCalled()
     expect(held()).toMatchObject({ entryId: 'entry_49' })
 
@@ -302,7 +302,7 @@ describe('an arrival that lands', () => {
     for (let gap = 0; gap < 12; gap += 1) {
       const older = holdLookup()
       await press(47)
-      await settle()
+      await flushReads()
       await act(async () => {
         older.reject(new Error('the database is busy'))
         for (let waited = 0; waited < gap; waited += 1) await Promise.resolve()
@@ -397,7 +397,8 @@ describe('two hubs in the stack', () => {
     const found = holdLookup()
     await press(47)
     const upper = renderTab()
-    await settle()
+    await waitFor(() => expect(byAction).toHaveBeenCalledTimes(1))
+    await flushReads()
     expect(turnAt).toHaveBeenCalledTimes(1)
     expect(byAction).toHaveBeenCalledTimes(1)
 
@@ -417,13 +418,13 @@ describe('leaving with the lookup out', () => {
     const found = holdLookup()
     const tab = renderTab()
     await press(47)
-    await settle()
+    await flushReads()
     tab.unmount()
     expect(held()).toBeNull()
 
     const left = hub()
     await act(async () => found.resolve(OF_47))
-    await settle()
+    await flushReads()
     expect(hub()).toBe(left)
 
     expect(pane(renderTab())).toEqual({ list: true, opened: null })
@@ -435,10 +436,10 @@ describe('leaving with the lookup out', () => {
     const navigation = stubNavigation(true)
     renderTab(navigation)
     await press(47)
-    await settle()
+    await flushReads()
     act(() => navigation.emit('blur'))
     await act(async () => cutOff.resolve(OF_47))
-    await settle()
+    await flushReads()
     expect(open()).toBeNull()
     expect(held()).toMatchObject({ resolution: 'ready' })
 
@@ -453,7 +454,7 @@ describe('leaving with the lookup out', () => {
     const navigation = stubNavigation(true)
     const tab = renderTab(navigation)
     await press(47)
-    await settle()
+    await flushReads()
     act(() => {
       navigation.emit('blur')
       tab.unmount()
@@ -485,14 +486,15 @@ describe('an arrival that finds nothing to look in', () => {
     turnAt.mockReturnValueOnce(turn.promise)
     const tab = renderTab()
     await press(47)
-    await settle()
+    await flushReads()
     // Set after the press, which clears what stood before it.
     act(() => diagnosticsHubStore.setSlot('probe', older))
     expect(pane(tab)).toEqual({ list: false, opened: null })
 
     const writes = recordWrites()
     await act(async () => turn.reject(new Error('the database is busy')))
-    await settle()
+    await waitFor(() => expect(writes).toHaveLength(1))
+    await flushReads()
     expect(writes.map(({ arrival, slots }) => [arrival, slots.probe.open])).toEqual([[null, null]])
     expect(error.mock.calls).toEqual([
       [
@@ -516,7 +518,7 @@ describe('an arrival that finds nothing to look in', () => {
 
     act(() => navigation.emit('focus'))
     expect(held()).toBeNull()
-    await settle()
+    await flushReads()
     expect(turnAt).not.toHaveBeenCalled()
     expect(open()).toBeNull()
   })

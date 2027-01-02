@@ -1074,9 +1074,11 @@ describe('ProvidersPanel — landings', () => {
   const steps = () =>
     sectionLog.calls.filter((entry) => !entry.endsWith(' close') && !entry.endsWith(' clear'))
 
+  /** Past every step a landing has left: it goes on by frames, four at most. */
   const settle = () =>
     act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 100))
+      for (let frame = 0; frame < 6; frame++)
+        await new Promise((resolve) => requestAnimationFrame(resolve))
     })
 
   it('opens the card, reveals the row, scrolls the pane to it, then opens its editor', async () => {

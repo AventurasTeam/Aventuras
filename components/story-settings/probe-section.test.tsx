@@ -14,6 +14,7 @@ import { createProbeStoryReads } from '@/components/diagnostics/stories/probe-st
 import { stubNavigation } from '@/hooks/stub-navigation'
 import { saveStorySettingsSession, type StorySettingsSessionPatch } from '@/lib/actions'
 import { createQueryClient } from '@/lib/cache'
+import { flushReads } from '@/lib/cache/__tests__/flush-reads'
 import {
   APP_SETTINGS_DEFAULTS,
   stories,
@@ -252,8 +253,6 @@ function mountSection({ stored = false, beside, ...initial }: MountOptions = {})
   }
 }
 
-/** Long enough for a read a change asked for to have started and landed. */
-const settle = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 20)))
 const buttonOf = (name: string) => screen.getByRole<HTMLButtonElement>('button', { name })
 const probeSwitch = () => screen.getByRole<HTMLButtonElement>('switch', { name: 'Probe' })
 const isOn = () => probeSwitch().getAttribute('aria-checked') === 'true'
@@ -534,7 +533,7 @@ describe("the Probe section's stats", () => {
   it('are read only while the Memory tab shows', async () => {
     const session = mountSection({ active: false })
     act(() => capturesChanged())
-    await settle()
+    await flushReads()
     expect(probe.calls.totals).toBe(0)
 
     session.setProps({ active: true })
@@ -548,7 +547,7 @@ describe("the Probe section's stats", () => {
     session.setProps({ active: false })
     probe.addRow(taken(48, 4))
     act(() => capturesChanged())
-    await settle()
+    await flushReads()
     expect(probe.calls.totals).toBe(1)
 
     session.setProps({ active: true })
@@ -682,7 +681,7 @@ describe("the section's failed writes", () => {
     act(() => __setFailedCaptureWrites('story_tower', 3))
     expect(screen.getByTestId('failed-writes').textContent).toBe('3')
     expect(screen.getByTestId('failed-writes').dataset.link).toBe('false')
-    await settle()
+    await screen.findByText(THREE_STATS)
   })
 })
 

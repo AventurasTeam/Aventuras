@@ -650,7 +650,15 @@ describe("an EP change in main's per-folder call count", () => {
       { modelId: MODEL_ID },
       { root, runExclusive: calls.runExclusive },
     )
-    await new Promise((resolve) => setTimeout(resolve, 20))
+    // By the end of a later Remove of as many files that nothing holds, this one would be done too.
+    const free = modelFolder({ withMeta: true })
+    writeFileSync(join(free.dir, 'runtime.json'), '{}')
+    await expect(
+      removeInstalledModel(
+        { modelId: MODEL_ID },
+        { root: free.root, runExclusive: calls.runExclusive },
+      ),
+    ).resolves.toEqual({ ok: true })
     expect(existsSync(join(dir, 'meta.json'))).toBe(true)
 
     disposeGate.resolve()
