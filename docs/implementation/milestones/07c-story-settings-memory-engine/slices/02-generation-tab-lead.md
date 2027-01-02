@@ -1197,6 +1197,12 @@ then `Set lead character…` with its picker.
   the wrap went by. The alternative: a line of its own below 440 px on
   both, which takes two more classes on the row.
 
+- **The centered list keeps the tallest height it has had since it
+  opened,** up to its 90% cap. Sized by its rows and centred, it shrank
+  round its middle while the user typed, and the search field moved under
+  their hands. The alternative: sized by its rows, as every other Dialog
+  is.
+
 ### Deviations
 
 - **The lead query always reads again (`staleTime: 0`).** Its key repeats:
@@ -1205,6 +1211,9 @@ then `Set lead character…` with its picker.
   later write had already passed. A random run against a real database
   found it, not a test. A query keyed on a signature of the store needs the
   same.
+- **The centered list doesn't take the list's `flex: 1`.** Under a panel
+  with only a maximum height Yoga gives such a list no height, so no row
+  showed on a tablet. It grows and shrinks from its rows' own size.
 - **The replace confirm passes `busy`,** or a run that starts under it
   disables Replace and drops the focus out of the dialog.
 
