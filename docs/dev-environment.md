@@ -56,6 +56,14 @@ Such a worktree also fails pnpm's dependency check on every `pnpm run`
 or `pnpm exec`; see
 [pnpm and patches](./code-conventions.md#pnpm-and-patches).
 
+pnpm's store is not split either. Installed files are hard links into
+it, so a build that writes to one in place changes it for every
+checkout. `@react-native-community/slider` ships its own
+`android/build/`, and an Android build rewrites files there. The next
+`pnpm install --offline` in any checkout can then fail with
+`ERR_PNPM_NO_OFFLINE_TARBALL`. Run `pnpm install --frozen-lockfile` with
+a network: it fetches the package again.
+
 The DevTools port is what the `electron-app` MCP server attaches to:
 `.mcp.json` points it at `AVENTURAS_DEVTOOLS_PORT`, defaulting to 9222,
 so each worker's agent drives its own app. A tool that discovers apps

@@ -441,18 +441,6 @@ info`; edit the title before the "newer model" prompt comes up; press
   task reviews (2027-01-01). **Settled by** a `b1` roster with a row in
   it, and a user half with history.
 
-- **An Android build writes into pnpm's shared store.**
-  `@react-native-community/slider` 5.1.2 ships files under
-  `android/build/generated/`. Gradle's codegen overwrites them in place,
-  and they are hard links into the store, so every other worktree's copy
-  changes with them, and the next `pnpm install --offline` anywhere fails
-  with `ERR_PNPM_NO_OFFLINE_TARBALL`. A plain
-  `pnpm install --frozen-lockfile` fetches the package again, which mends
-  the store. Seen at Slice 7c.8's emulator check (2027-01-01). **Settled
-  by** a line in `dev-environment.md`, or by copying instead of linking:
-  for this package alone with the pnpmfile hook `importPackage`, since
-  `packageImportMethod` covers the whole install.
-
 - **The structural floor is composed twice.** `readStructuralFloor`
   (`lib/retrieval/floor-read.ts`) repeats about ten lines of
   `runRetrieval`'s (`lib/retrieval/run.ts`), and `floor-read.test.ts`
