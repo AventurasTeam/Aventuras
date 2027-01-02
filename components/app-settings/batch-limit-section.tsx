@@ -1,3 +1,4 @@
+import { editsToSave } from '@/components/settings/use-held-edits'
 import type { AppSettingsOp } from '@/lib/actions'
 import type { ProviderInstance } from '@/lib/db'
 import { t } from '@/lib/i18n'
@@ -5,7 +6,7 @@ import { appSettingsStore } from '@/lib/stores'
 
 import { batchLimitDirty, batchLimitFault, batchLimitPatch } from './batch-limit-draft'
 import { useAppSettingsSection } from './save-session'
-import type { HeldBatchLimitDraft } from './use-batch-limit-drafts'
+import { batchLimitOver, type HeldBatchLimitDraft } from './use-batch-limit-drafts'
 
 /** A stored provider, edited or not, or a held draft whose provider left the store. */
 type BatchLimitSectionProps = (
@@ -24,7 +25,7 @@ type BatchLimitSectionProps = (
 export function BatchLimitSection({ stored, held, rank, onReset }: BatchLimitSectionProps): null {
   const base = stored ?? held.lastSeen
   const providerId = base.id
-  const dirty = held !== undefined && batchLimitDirty(base, held.draft)
+  const dirty = held !== undefined && batchLimitDirty(base, batchLimitOver(base, held))
   useAppSettingsSection({
     id: `provider:${providerId}:batch`,
     tab: 'providers',
@@ -34,11 +35,9 @@ export function BatchLimitSection({ stored, held, rank, onReset }: BatchLimitSec
     // The props and `lastSeen` can lag the store: diffed against the live row, the patch is what
     // the draft needs now, not a set or removal judged against a stale copy.
     getOps: () =>
-      held === undefined
-        ? []
-        : opsFor(providerId, liveProvider(providerId) ?? held.lastSeen, held.draft),
-    // The commit's reload empties a diff against the store, so the after-commit check reads the draft.
-    getDraftSnapshot: () => held?.draft,
+      held === undefined ? [] : opsFor(providerId, liveProvider(providerId) ?? held.lastSeen, held),
+    // The commit's reload empties a diff against the store, so the after-commit check reads the edits.
+    getDraftSnapshot: () => (held === undefined ? undefined : editsToSave(held)),
     invalidReason: dirty ? invalidReasonOf(stored, held) : undefined,
     reset: () => onReset(providerId),
   })
@@ -59,9 +58,9 @@ function liveProvider(providerId: string): ProviderInstance | undefined {
 function opsFor(
   providerId: string,
   base: ProviderInstance,
-  draft: string,
+  held: HeldBatchLimitDraft,
 ): readonly AppSettingsOp[] {
-  const patch = batchLimitPatch(base, draft)
+  const patch = batchLimitPatch(base, batchLimitOver(base, held))
   return patch === null ? [] : [{ kind: 'patch-provider', providerId, patch }]
 }
 
@@ -72,7 +71,7 @@ function invalidReasonOf(
   if (stored === undefined) {
     return t('settings:providers.panel.gone', { name: held.lastSeen.displayName })
   }
-  const fault = batchLimitFault(held.draft)
+  const fault = batchLimitFault(batchLimitOver(stored, held))
   if (fault === null) return undefined
   // Prefixed: with two cards dirty, the bar's one reason must say which card it means.
   return t('settings:providers.panel.fault', {

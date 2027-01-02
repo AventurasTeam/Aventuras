@@ -94,6 +94,14 @@ export function draftFromProvider(provider: ProviderInstance): ProviderCardDraft
   }
 }
 
+/** `provider`'s card with `edits` over it. */
+export function providerDraftOver(
+  provider: ProviderInstance,
+  edits: Readonly<Partial<ProviderCardDraft>>,
+): ProviderCardDraft {
+  return { ...draftFromProvider(provider), ...edits }
+}
+
 export function effectiveApiKey(provider: ProviderInstance, draft: ProviderCardDraft): string {
   switch (draft.key.mode) {
     case 'stored':

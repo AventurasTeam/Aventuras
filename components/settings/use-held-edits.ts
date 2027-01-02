@@ -21,49 +21,98 @@ export function pickKeys<T extends object>(
   return picked
 }
 
-export type HeldEditsRules<T extends object> = {
+export type HeldEditsRules<T extends object, TStored = T> = {
   /** A Save of `edits[key]` would write what `stored` has; pass it where the two can differ as typed. */
-  savesSame?: (key: keyof T, edits: Readonly<Partial<T>>, stored: T) => boolean
+  savesSame?: (key: keyof T, edits: Readonly<Partial<T>>, stored: TStored) => boolean
 }
 
-/** As last rendered; `unsaved` stands still while a Save is out, so it names what that Save writes. */
-type Seen<T extends object> = { stored: T; saving: boolean; unsaved: readonly (keyof T)[] }
+/** Edits over stored values, as last settled. */
+export type Held<T extends object, TStored = T> = {
+  edits: Readonly<Partial<T>>
+  lastSeen: TStored
+  /** The fields a Save would change. */
+  unsaved: readonly (keyof T)[]
+  /** The fields the Save that is out writes; null while none is. */
+  writing: readonly (keyof T)[] | null
+}
+
+export function holdNothing<T extends object, TStored>(stored: TStored): Held<T, TStored> {
+  const edits: Partial<T> = {}
+  return { edits, lastSeen: stored, unsaved: [], writing: null }
+}
+
+/**
+ * The edits a Save is for, one it has written since included: what reads the same before and after
+ * it unless the user changed something meanwhile.
+ */
+export function editsToSave<T extends object, TStored>({
+  edits,
+  unsaved,
+  writing,
+}: Held<T, TStored>): Partial<T> {
+  return pickKeys(edits, [...new Set([...unsaved, ...(writing ?? [])])])
+}
+
+/**
+ * `held` over what is stored now, `shown` being that as typed; the same object when nothing moved.
+ * An edit is dropped once it equals what is stored as typed: judged by what it would save, a
+ * trailing space would vanish under the caret. One that only `savesSame` reads clean, so it goes
+ * when the stored value under it changes: kept, it would undo that change. A field put back under
+ * the Save that writes it stays until that Save ends: once it has landed, the old value is an edit.
+ */
+export function settleEdits<T extends object, TStored>(
+  held: Held<T, TStored>,
+  stored: TStored,
+  shown: T,
+  saving: boolean,
+  { savesSame }: HeldEditsRules<T, TStored> = {},
+): Held<T, TStored> {
+  const { edits, lastSeen } = held
+  const savesSameAs = (key: keyof T, over: TStored) => savesSame?.(key, edits, over) === true
+  // Also over the render that ends the Save: what it wrote can show in that one.
+  const writing = held.writing ?? (saving ? held.unsaved : null)
+  const lapsed = (key: keyof T) => {
+    const putBack = deepEqual(edits[key], shown[key])
+    if (writing?.includes(key) === true) return !saving && putBack
+    return putBack || (savesSameAs(key, lastSeen) && !savesSameAs(key, stored))
+  }
+  const keys = Object.keys(edits) as (keyof T)[]
+  const kept = keys.filter((key) => !lapsed(key))
+  const next: Held<T, TStored> = {
+    edits: kept.length === keys.length ? edits : pickKeys(edits, kept),
+    lastSeen: stored,
+    unsaved: kept.filter((key) => !savesSameAs(key, stored)),
+    writing: saving ? writing : null,
+  }
+  const settled =
+    next.edits === edits &&
+    lastSeen === stored &&
+    deepEqual(next.unsaved, held.unsaved) &&
+    deepEqual(next.writing, held.writing)
+  return settled ? held : next
+}
 
 /**
  * A section's draft that holds only what was edited, so another save of these fields shows
  * through, and a Save of `edits` doesn't write the old ones back. Pass a stable `stored`, and
- * whether the screen's session has a save out. An edit is dropped once it equals what is stored as
- * typed: judged by what it would save, a trailing space would vanish under the caret. One that only
- * `savesSame` reads clean, so it goes when the stored value under it changes: kept, it would undo
- * that change. A field put back under the Save that writes it stays until that Save ends: once it
- * has landed, the old value is an edit.
+ * whether the screen's session has a save out.
  */
 export function useHeldEditsCore<T extends object>(
   stored: T,
   saving: boolean,
-  { savesSame }: HeldEditsRules<T> = {},
+  rules?: HeldEditsRules<T>,
 ): HeldEdits<T> {
-  const [edits, setEdits] = useState<Partial<T>>({})
-  const [seen, setSeen] = useState<Seen<T>>({ stored, saving, unsaved: [] })
-  const savesSameAs = (key: keyof T, over: T) => savesSame?.(key, edits, over) === true
-  const lapsed = (key: keyof T) => {
-    const putBack = deepEqual(edits[key], stored[key])
-    // `seen.saving` too: what the Save wrote can show in the render that ends it.
-    if ((saving || seen.saving) && seen.unsaved.includes(key)) return !saving && putBack
-    return putBack || (savesSameAs(key, seen.stored) && !savesSameAs(key, stored))
-  }
-  const held = Object.keys(edits) as (keyof T)[]
-  const kept = held.filter((key) => !lapsed(key))
-  if (kept.length < held.length) setEdits(pickKeys(edits, kept))
-  const unsaved = saving ? seen.unsaved : kept.filter((key) => !savesSameAs(key, stored))
-  if (seen.stored !== stored || seen.saving !== saving || !deepEqual(seen.unsaved, unsaved)) {
-    setSeen({ stored, saving, unsaved })
-  }
+  const [last, setHeld] = useState(() => holdNothing<T, T>(stored))
+  const held = settleEdits(last, stored, stored, saving, rules)
+  if (held !== last) setHeld(held)
+  const { edits } = held
   const draft = useMemo(() => ({ ...stored, ...edits }), [stored, edits])
+  const setEdits = (next: (edits: Readonly<Partial<T>>) => Partial<T>) =>
+    setHeld((prev) => ({ ...prev, edits: next(prev.edits) }))
   return {
     draft,
     edits,
     edit: (change) => setEdits((prev) => ({ ...prev, ...change({ ...stored, ...prev }) })),
-    reset: () => setEdits({}),
+    reset: () => setEdits(() => ({})),
   }
 }

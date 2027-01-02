@@ -22,7 +22,7 @@ function mount(stored: Values, rules?: HeldEditsRules<Values>): WalkedSection {
   const held = () => view.result.current
   return {
     draft: () => held().draft,
-    edits: () => held().edits as Values,
+    snapshot: () => held().edits as Values,
     edit: (field, value) => held().edit(() => ({ [field]: value })),
     reset: () => held().reset(),
     render: (next, saving) => view.rerender({ stored: next, saving }),
@@ -35,7 +35,6 @@ describe('random edits, Saves and writes from elsewhere', () => {
       fields: ['a', 'b', 'c'],
       mount: (stored) => mount(stored, TRIMS),
       savesAs: (value) => value.trim(),
-      writesEveryEdit: true,
     })
 
     expect(failures).toEqual([])
@@ -46,7 +45,6 @@ describe('random edits, Saves and writes from elsewhere', () => {
       fields: ['a', 'b', 'c'],
       mount: (stored) => mount(stored),
       savesAs: (value) => value,
-      writesEveryEdit: true,
     })
 
     expect(failures).toEqual([])

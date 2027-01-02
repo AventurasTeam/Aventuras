@@ -1,58 +1,37 @@
-import { useEffect, useState } from 'react'
-
 import type { ProviderInstance } from '@/lib/db'
 
 import { batchLimitDirty, batchLimitDraftOf } from './batch-limit-draft'
+import { useCardEdits, type CardEdits, type CardRules, type HeldCard } from './use-card-edits'
 
-export type HeldBatchLimitDraft = { draft: string; lastSeen: ProviderInstance }
+type BatchLimitFields = { limit: string }
 
-export type BatchLimitDrafts = {
-  /** Edited drafts by provider id; a provider with no entry shows its stored limit. */
-  held: ReadonlyMap<string, HeldBatchLimitDraft>
+export type HeldBatchLimitDraft = HeldCard<ProviderInstance, BatchLimitFields>
+
+export type BatchLimitDrafts = Pick<
+  CardEdits<ProviderInstance, BatchLimitFields>,
+  'held' | 'resetDraft'
+> & {
   draftFor: (provider: ProviderInstance) => string
   setDraft: (provider: ProviderInstance, raw: string) => void
-  resetDraft: (providerId: string) => void
 }
 
-/**
- * The cards' batch-limit drafts, held above the cards as useProviderDrafts holds theirs: a dirty
- * draft whose provider leaves the store stays, and its section refuses the save until Discard.
- */
+export function batchLimitOver(provider: ProviderInstance, held: HeldBatchLimitDraft): string {
+  return held.edits.limit ?? batchLimitDraftOf(provider)
+}
+
+const RULES: CardRules<ProviderInstance, BatchLimitFields> = {
+  draftOf: (provider) => ({ limit: batchLimitDraftOf(provider) }),
+  savesSame: (_key, { limit }, provider) =>
+    limit !== undefined && !batchLimitDirty(provider, limit),
+}
+
+/** The Providers cards' batch-limit drafts, held apart from the cards' own: each is a save section. */
 export function useBatchLimitDrafts(stored: readonly ProviderInstance[]): BatchLimitDrafts {
-  const [held, setHeld] = useState<ReadonlyMap<string, HeldBatchLimitDraft>>(() => new Map())
-
-  useEffect(() => {
-    setHeld((current) => followStore(current, stored))
-  }, [stored])
-
+  const { held, draftFor, setDraft, resetDraft } = useCardEdits(stored, RULES)
   return {
     held,
-    draftFor: (provider) => held.get(provider.id)?.draft ?? batchLimitDraftOf(provider),
-    setDraft: (provider, raw) =>
-      setHeld((current) => new Map(current).set(provider.id, { draft: raw, lastSeen: provider })),
-    resetDraft: (providerId) =>
-      setHeld((current) => {
-        if (!current.has(providerId)) return current
-        const next = new Map(current)
-        next.delete(providerId)
-        return next
-      }),
+    draftFor: (provider) => draftFor(provider).limit,
+    setDraft: (provider, limit) => setDraft(provider, { limit }),
+    resetDraft,
   }
-}
-
-/** Syncs each draft's `lastSeen` to its stored provider; drops a clean draft of a gone provider. */
-function followStore(
-  held: ReadonlyMap<string, HeldBatchLimitDraft>,
-  stored: readonly ProviderInstance[],
-): ReadonlyMap<string, HeldBatchLimitDraft> {
-  let next: Map<string, HeldBatchLimitDraft> | null = null
-  for (const [id, entry] of held) {
-    const live = stored.find((provider) => provider.id === id)
-    if (live === entry.lastSeen) continue
-    if (live === undefined && batchLimitDirty(entry.lastSeen, entry.draft)) continue
-    if (next === null) next = new Map(held)
-    if (live === undefined) next.delete(id)
-    else next.set(id, { draft: entry.draft, lastSeen: live })
-  }
-  return next ?? held
 }

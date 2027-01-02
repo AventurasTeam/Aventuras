@@ -235,7 +235,7 @@ describe('useProfileDrafts with its sections', () => {
 
   it('drops a clean held draft once its profile leaves the store', async () => {
     mount()
-    act(() => probe().drafts.setDraft(HEAVY, profileCardDraftOf(HEAVY)))
+    edit(HEAVY, (draft) => ({ ...draft, name: 'Heavy reasoning ' }))
     expect(probe().drafts.held.has(HEAVY.id)).toBe(true)
     await storeProfiles([NARRATIVE, FAST])
     expect(probe().drafts.held.has(HEAVY.id)).toBe(false)
@@ -244,21 +244,43 @@ describe('useProfileDrafts with its sections', () => {
   it('tells a held draft that matches the store from a dirty one', () => {
     mount()
     expect(probe().drafts.isDirty(FAST.id)).toBe(false)
-    act(() => probe().drafts.setDraft(FAST, profileCardDraftOf(FAST)))
+    edit(FAST, (draft) => ({ ...draft, name: 'Fast tasks ' }))
+    expect(probe().drafts.held.has(FAST.id)).toBe(true)
     expect(probe().drafts.isDirty(FAST.id)).toBe(false)
     edit(FAST, withTemperature(0.4))
     expect(probe().drafts.isDirty(FAST.id)).toBe(true)
   })
 
-  it('labels a held draft by its profile’s name as the store now has it', async () => {
+  it('follows a rename in the store beside its own edit, and names the profile by it', async () => {
     mount()
     edit(FAST, withTemperature(0.4))
-    await storeProfiles([NARRATIVE, { ...FAST, name: 'Quick' }, HEAVY])
-    // The draft still holds the old name, so saving it would rename the profile back: dirty too.
-    expect(probe().session.snapshot.dirtyFields).toEqual([
-      'Quick profile name',
-      'Quick profile temperature',
-    ])
+    const renamed = { ...FAST, name: 'Quick' }
+    await storeProfiles([NARRATIVE, renamed, HEAVY])
+    expect(probe().drafts.draftFor(renamed)).toMatchObject({
+      name: 'Quick',
+      form: { settings: { temperature: 0.4 } },
+    })
+    expect(probe().session.snapshot.dirtyFields).toEqual(['Quick profile temperature'])
+  })
+
+  it('follows a setting typed back to what is stored, and keeps one cleared', async () => {
+    const warm = { ...FAST, temperature: 0.7 }
+    await storeProfiles([NARRATIVE, warm, HEAVY])
+    mount()
+    edit(warm, withTemperature(0.4))
+    edit(warm, withTemperature(0.7))
+    edit(warm, (draft) => {
+      const { timeout: _, ...settings } = draft.form.settings
+      return { ...draft, form: { ...draft.form, settings } }
+    })
+
+    const cool = { ...warm, temperature: 0.2 }
+    await storeProfiles([NARRATIVE, cool, HEAVY])
+
+    const { settings } = probe().drafts.draftFor(cool).form
+    expect(settings.temperature).toBe(0.2)
+    expect(settings).not.toHaveProperty('timeout')
+    expect(probe().session.snapshot.dirtyFields).toEqual(['Fast tasks profile timeout'])
   })
 
   it('commits the draft as one profile patch against the stored profile, then resets', async () => {

@@ -554,9 +554,7 @@ export function ProfilesPanel({
   ]
   const modelOf = (profileId: string): ModelRef | null => {
     const profile = storedProfiles.find((candidate) => candidate.id === profileId)
-    if (profile === undefined) return null
-    const held = drafts.held.get(profileId)
-    return held === undefined ? (profile.modelRef ?? null) : held.draft.form.model
+    return profile === undefined ? null : drafts.draftFor(profile).form.model
   }
   const assignmentsRegion: ReactNode = (
     <AssignmentsZone

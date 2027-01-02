@@ -266,7 +266,7 @@ describe('the batch limit in the Providers save session', () => {
 
   it('drops a clean held limit once its provider leaves the store', async () => {
     mount()
-    setLimit('prov_local', '')
+    setLimit('prov_local', ' ')
     expect(probe().limits.held.has('prov_local')).toBe(true)
     await storeProviders([REMOTE])
     expect(probe().limits.held.has('prov_local')).toBe(false)
@@ -283,6 +283,20 @@ describe('the batch limit in the Providers save session', () => {
     expect(probe().session.snapshot.invalid?.reason).toBe(
       "Local 2 was removed, so its unsaved edits can't be saved. Discard them.",
     )
+  })
+
+  it.each([
+    ['typed back', ['40', '4096']],
+    ['re-spelled', ['04096']],
+  ])('follows the stored limit over one %s', async (_, typed) => {
+    await storeProviders([{ ...LOCAL, embedBatchTokenLimit: 4096 }, REMOTE])
+    mount()
+    for (const raw of typed) setLimit('prov_local', raw)
+
+    await storeProviders([{ ...LOCAL, embedBatchTokenLimit: 8192 }, REMOTE])
+
+    expect(probe().limits.draftFor(stored('prov_local'))).toBe('8192')
+    expect(probe().session.snapshot.dirtyFields).toEqual([])
   })
 
   it('drops a held limit that only re-spells the stored figure once its provider leaves', async () => {

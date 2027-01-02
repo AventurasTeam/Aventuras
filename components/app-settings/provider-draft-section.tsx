@@ -1,3 +1,4 @@
+import { editsToSave } from '@/components/settings/use-held-edits'
 import type { AppSettingsOp } from '@/lib/actions'
 import type { ProviderInstance } from '@/lib/db'
 import { t } from '@/lib/i18n'
@@ -6,8 +7,8 @@ import { appSettingsStore } from '@/lib/stores'
 import {
   providerDraftDirtyFields,
   providerDraftFault,
+  providerDraftOver,
   providerDraftToPatch,
-  type ProviderCardDraft,
 } from './provider-card-draft'
 import { providerFaultReason, providerFieldLabel } from './provider-card-reasons'
 import { useAppSettingsSection } from './save-session'
@@ -32,7 +33,8 @@ export function ProviderDraftSection({
 }: ProviderDraftSectionProps): null {
   const base = stored ?? held.lastSeen
   const providerId = base.id
-  const fields = held === undefined ? [] : providerDraftDirtyFields(base, held.draft)
+  const fields =
+    held === undefined ? [] : providerDraftDirtyFields(base, providerDraftOver(base, held.edits))
   useAppSettingsSection({
     id: `provider:${providerId}:card`,
     tab: 'providers',
@@ -43,9 +45,9 @@ export function ProviderDraftSection({
     getOps: () =>
       held === undefined
         ? []
-        : opsFor(providerId, liveProvider(providerId) ?? held.lastSeen, held.draft),
-    // The commit's reload empties a diff against the store, so the after-commit check reads the draft.
-    getDraftSnapshot: () => held?.draft,
+        : opsFor(providerId, liveProvider(providerId) ?? held.lastSeen, held.edits),
+    // The commit's reload empties a diff against the store, so the after-commit check reads the edits.
+    getDraftSnapshot: () => (held === undefined ? undefined : editsToSave(held)),
     invalidReason:
       held !== undefined && fields.length > 0 ? invalidReasonOf(stored, held) : undefined,
     reset: () => onReset(providerId),
@@ -60,9 +62,9 @@ function liveProvider(providerId: string): ProviderInstance | undefined {
 function opsFor(
   providerId: string,
   base: ProviderInstance,
-  draft: ProviderCardDraft,
+  edits: HeldProviderDraft['edits'],
 ): readonly AppSettingsOp[] {
-  const patch = providerDraftToPatch(base, draft)
+  const patch = providerDraftToPatch(base, providerDraftOver(base, edits))
   return patch === null ? [] : [{ kind: 'patch-provider', providerId, patch }]
 }
 
@@ -73,7 +75,7 @@ function invalidReasonOf(
   if (stored === undefined) {
     return t('settings:providers.panel.gone', { name: held.lastSeen.displayName })
   }
-  const fault = providerDraftFault(stored, held.draft)
+  const fault = providerDraftFault(stored, providerDraftOver(stored, held.edits))
   if (fault === null) return undefined
   // Prefixed: with two cards dirty, the bar's one reason must say which card it means.
   return t('settings:providers.panel.fault', {

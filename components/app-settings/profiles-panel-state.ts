@@ -22,6 +22,14 @@ export type ProfileCardDraft = { name: string; description: string; form: ModelS
 
 export type ProfileDraftField = 'name' | 'description' | 'model' | keyof ModelSettings
 
+type DraftedSettings = ModelSettingsDraft['settings']
+
+/** A card's draft a field each, every one present; `customJson` is its text. */
+export type ProfileDraftFields = Pick<ProfileCardDraft, 'name' | 'description'> &
+  Pick<ModelSettingsDraft, 'model'> & {
+    [K in keyof Required<DraftedSettings>]: DraftedSettings[K] | undefined
+  } & { customJson: string }
+
 export type ProfileDraftFault =
   | { kind: 'name-empty' }
   | { kind: 'name-taken' }
@@ -58,6 +66,50 @@ export function profileCardDraftOf(profile: ModelProfile): ProfileCardDraft {
     description: profile.description ?? '',
     form: draftOf(profile.modelRef ?? null, modelSettingsOf(profile)),
   }
+}
+
+const UNSET_SETTINGS = {
+  temperature: undefined,
+  maxOutput: undefined,
+  reasoning: undefined,
+  timeout: undefined,
+  structuredOutput: undefined,
+  closeConversation: undefined,
+  closeTools: undefined,
+} as const satisfies Record<keyof DraftedSettings, undefined>
+
+export function profileFieldsOf({ name, description, form }: ProfileCardDraft): ProfileDraftFields {
+  const { model, settings, customJsonText } = form
+  return {
+    name,
+    description,
+    model,
+    ...UNSET_SETTINGS,
+    ...settings,
+    customJson: customJsonText,
+  }
+}
+
+export function profileDraftFromFields({
+  name,
+  description,
+  model,
+  customJson,
+  ...settings
+}: ProfileDraftFields): ProfileCardDraft {
+  return {
+    name,
+    description,
+    form: { model, settings: modelSettingsOf(settings), customJsonText: customJson },
+  }
+}
+
+/** `profile`'s card with `edits` over it. */
+export function profileDraftOver(
+  profile: ModelProfile,
+  edits: Readonly<Partial<ProfileDraftFields>>,
+): ProfileCardDraft {
+  return profileDraftFromFields({ ...profileFieldsOf(profileCardDraftOf(profile)), ...edits })
 }
 
 function sameModel(draft: ModelRef | null, stored: ModelRef | undefined): boolean {

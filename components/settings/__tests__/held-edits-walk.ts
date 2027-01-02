@@ -1,14 +1,16 @@
 import { act } from '@testing-library/react'
 import { expect } from 'vitest'
 
+import { sameDraft } from '../save-session-snapshot'
+
 export type Values = Readonly<Record<string, string>>
 
 /** A section whose edits are held over stored values, as a walk drives it. */
 export type WalkedSection = {
   /** What each field shows. */
   draft: () => Values
-  /** Every edit held, one that would save the stored value included. */
-  edits: () => Values
+  /** What the session compares before and after a Save, which writes all of it. */
+  snapshot: () => Values
   edit: (field: string, value: string) => void
   reset: () => void
   render: (stored: Values, saving: boolean) => void
@@ -19,16 +21,14 @@ export type HeldEditsWalk = {
   mount: (stored: Values) => WalkedSection
   /** What a Save writes for a value as typed. */
   savesAs: (value: string) => string
-  /** Whether a Save may write a held edit that would save the stored value. */
-  writesEveryEdit: boolean
 }
 
 type SaveOut = {
-  /** The edits the user meant, and what the Save writes for them. */
+  /** What the Save writes for the fields with a wish. */
   written: Record<string, string>
-  /** Held edits that save the stored value, which the Save writes all the same. */
+  /** What it writes besides: a held edit that saves the stored value. */
   besides: Record<string, string>
-  editsAtStart: Values
+  before: Values
 }
 
 const STEPS = 40
@@ -96,14 +96,14 @@ function walkOnce(seed: number, trace: string[], walk: HeldEditsWalk): void {
   }
 
   const startSave = () => {
+    const before = section.snapshot()
     const written = Object.fromEntries([...wishes].map(([field, wish]) => [field, savesAs(wish)]))
-    const editsAtStart = section.edits()
-    const noEdits = Object.entries(editsAtStart).filter(([field]) => !(field in written))
-    const besides =
-      walk.writesEveryEdit && next() < 0.5
-        ? Object.fromEntries(noEdits.map(([field, value]) => [field, savesAs(value)]))
-        : {}
-    out = { written, besides, editsAtStart }
+    const besides = Object.fromEntries(
+      Object.entries(before)
+        .filter(([field]) => !(field in written))
+        .map(([field, value]) => [field, savesAs(value)]),
+    )
+    out = { written, besides, before }
     const withAKey = next() < 0.15
     trace.push(`save ${Object.keys(written).join(' ')}${withAKey ? ', and in one act' : ''}`)
     act(() => {
@@ -112,7 +112,7 @@ function walkOnce(seed: number, trace: string[], walk: HeldEditsWalk): void {
     })
   }
 
-  const endSave = ({ written, besides, editsAtStart }: SaveOut) => {
+  const endSave = ({ written, besides, before }: SaveOut) => {
     const end = pick(['re-read', 're-read', 'not re-read', 'failed'])
     const atOnce = next() < 0.25
     trace.push(`save ends ${end}${atOnce ? ', in one render' : ''}`)
@@ -122,10 +122,7 @@ function walkOnce(seed: number, trace: string[], walk: HeldEditsWalk): void {
       if (!atOnce) render()
     }
     // The session resets a section whose draft the Save left where it was.
-    const isSaved = (field: string) => field in written || field in besides
-    const unmoved =
-      JSON.stringify(section.edits()) === JSON.stringify(editsAtStart) &&
-      Object.keys(editsAtStart).every(isSaved)
+    const unmoved = sameDraft(section.snapshot(), before)
     out = null
     render()
     if (end !== 'failed' && unmoved) {
