@@ -385,7 +385,7 @@ describe('what the analysis does not see', () => {
       expect(droppedMarkup(bundledPack)).toEqual([])
     })
 
-    it('names the source, the tag and what is lost', () => {
+    it('names the source and the text at fault', () => {
       const pack: Pack = {
         templates: {
           tmpl_probe: {
@@ -393,11 +393,18 @@ describe('what the analysis does not see', () => {
             system: '{{ name upcase }}',
             user: "{% case a %}{% when b | upcase, 'c' %}{% endcase %}",
           },
+          tmpl_tags: {
+            group: 'generationContext',
+            system: '{% unless a %}{% elsif b  c %}{% endunless %}',
+            user: '{% for x in xs reverse %}{% endfor %}',
+          },
         },
         macros: { macro_x: macro('{% liquid\necho a\necho xs[i | plus: 1]\n%}') },
       }
       expect(droppedMarkup(pack)).toEqual([
-        'tmpl_probe#system: LiquidJS drops a word of {{ name upcase }}, or takes it for a flag',
+        "tmpl_probe#system: LiquidJS drops a word of 'name upcase'",
+        "tmpl_tags#system: LiquidJS drops a word of 'b  c'",
+        'tmpl_tags#user: LiquidJS takes a word of {% for x in xs reverse %} for a flag',
         "tmpl_probe#user: LiquidJS skips '| upcase, 'c'' in {% when b | upcase, 'c' %}",
         'macro_x: LiquidJS reads only the first value in a bracket of echo xs[i | plus: 1]',
       ])
@@ -457,6 +464,7 @@ describe('what the analysis does not see', () => {
     it.each([
       "{{ a | default: 'x y', allow_false: true }}{{- a -}}{{ -1 }}",
       "{{ a or b and c }}{{ not a }}{{ a == 'A' and not b }}{{ (1..3) | join: '-' }}",
+      '{{ xs[größe] }}{{ größe }}{% case a %}{% when größe %}{% endcase %}',
       "{{ xs[0].name }}{{ xs[ i ] }}{{ xs[o.k[0]].z }}{{ o['a b | c'] }}{{ 'a [b | c' }}",
       "{{ 'it\\'s [a b' }}",
       '{% if a contains b or c != 1 and not d %}{% elsif b %}{% else %}{% endif %}',

@@ -144,18 +144,34 @@ function isOneValue({ initial }: Value): boolean {
 
 const LOOP_WORDS: ReadonlySet<string> = new Set(['limit', 'offset', 'reversed'])
 
-/** Whether a node holds a second word after a value, or one its tag takes for a flag. */
-function holdsStrayWord(node: Template): boolean {
-  // LiquidJS yields undefined for a value that isn't there.
-  const values = [...(node.arguments?.() ?? [])].filter((value) => value !== undefined)
-  if (values.some((value) => value instanceof Value && !isOneValue(value))) return true
+/** The value as its source writes it. */
+function valueText({ initial }: Value): string {
+  const [first] = initial.postfix
+  const begin = Math.min(...initial.postfix.map((token) => token.begin))
+  const end = Math.max(...initial.postfix.map((token) => token.end))
+  return first.input.slice(begin, end)
+}
+
+// LiquidJS yields undefined for a value that isn't there.
+const givenArguments = (node: Template) =>
+  [...(node.arguments?.() ?? [])].filter((value) => value !== undefined)
+
+/** A second word after a value, by the value: an `elsif`'s has only its opening tag for a node. */
+function strayWords(node: Template): string[] {
+  return givenArguments(node)
+    .filter((value): value is Value => value instanceof Value && !isOneValue(value))
+    .map((value) => `LiquidJS drops a word of '${valueText(value)}'`)
+}
+
+/** Whether a loop or an include takes a stray word for a flag of its own. */
+function takesWordForFlag(node: Template): boolean {
   if (node instanceof ForTag) {
     return Object.entries(node.hash.hash).some(
       ([word, value]) => !LOOP_WORDS.has(word) || (word !== 'reversed' && value === undefined),
     )
   }
   const partial = node.partialScope?.()
-  return partial !== undefined && Array.from(partial.scope).length !== values.length
+  return partial !== undefined && Array.from(partial.scope).length !== givenArguments(node).length
 }
 
 /**
@@ -196,7 +212,8 @@ function skippedText({ name, tokenizer }: TagToken): string {
 }
 
 const QUOTED = /'(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*"/gs
-const ONE_VALUE_BRACKET = /\[\s*(?:''|[\w.?-]+)\s*\]/g
+// A name may hold any character from U+0080 up.
+const ONE_VALUE_BRACKET = /\[\s*(?:''|[\w.?\u0080-\uffff-]+)\s*\]/g
 
 /** Whether a bracket holds more than one value: LiquidJS reads the first and skips to its end. */
 function holdsBracketRest(text: string): boolean {
@@ -208,11 +225,11 @@ function holdsBracketRest(text: string): boolean {
 /** Filters and words LiquidJS drops or misreads in a tag or an output it reads to the end. */
 export function droppedMarkup(pack: Pack): string[] {
   const engine = createEngine(pack)
-  const stray = linesPerSource(pack, (node) =>
-    holdsStrayWord(node)
-      ? [`LiquidJS drops a word of ${node.token.getText().trim()}, or takes it for a flag`]
-      : [],
-  )
+  const stray = linesPerSource(pack, (node) => {
+    const words = strayWords(node)
+    if (words.length > 0 || !takesWordForFlag(node)) return words
+    return [`LiquidJS takes a word of ${node.token.getText().trim()} for a flag`]
+  })
   const skipped = packSources(pack).flatMap(([key, source]) =>
     markupTokens(engine, source).flatMap((token) => {
       const text = token.getText().trim()
