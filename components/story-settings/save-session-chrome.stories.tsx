@@ -5,8 +5,11 @@ import { expect, fn, screen, userEvent, waitFor, within } from 'storybook/test'
 
 import { Button } from '@/components/ui/button'
 import { Text } from '@/components/ui/text'
-import { StorySettingsStaleStoreError, type StorySettingsSessionPatch } from '@/lib/actions'
-import type { StorySettings } from '@/lib/db'
+import {
+  StorySettingsStaleStoreError,
+  type StorySettingsPatch,
+  type StorySettingsSessionPatch,
+} from '@/lib/actions'
 import { t } from '@/lib/i18n'
 
 import { flaggedFieldsFor } from './flagged-fields'
@@ -41,7 +44,7 @@ function FixtureSection() {
     invalidReason: state.invalidReason,
     flaggedFields: state.flagged ? flaggedFieldsFor([{ key: 'composerWrapPov' }]) : undefined,
     confirmNote: state.flagged ? OTHER_BRANCHES : undefined,
-    getPatch: (): Partial<StorySettings> =>
+    getPatch: (): StorySettingsPatch =>
       state.invalidReason != null
         ? { suggestionCategories: [] }
         : { suggestionCount: state.dirtyFields.length > 0 ? 5 : 3 },

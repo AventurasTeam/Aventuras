@@ -109,16 +109,20 @@ const settle = () =>
     generationStore.finishRun(RUN.runId)
   })
 
-type Shown = { status: BranchLeadRead['status']; lead: string | null; characters: string[] }
+type Shown = {
+  status: BranchLeadRead['status']
+  lead: string | null | undefined
+  characters: string[]
+}
 
 const shownOf = ({ status, lead, characters }: BranchLeadRead): Shown => ({
   status,
-  lead: lead?.id ?? null,
+  lead: lead === null ? null : lead?.id,
   characters: characters.map((row) => row.id),
 })
 
-const PENDING: Shown = { status: 'pending', lead: null, characters: [] }
-const FAILED: Shown = { status: 'failed', lead: null, characters: [] }
+const PENDING: Shown = { status: 'pending', lead: undefined, characters: [] }
+const FAILED: Shown = { status: 'failed', lead: undefined, characters: [] }
 
 function mountLead(initialProps: Props = { branchId: 'br_1' }, client = createQueryClient()) {
   const navigation = stubNavigation(true)

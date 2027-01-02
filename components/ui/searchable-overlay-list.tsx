@@ -195,6 +195,13 @@ type CenteredProps =
       onOpenChange: (open: boolean) => void
       ariaLabel: string
       renderTrigger?: never
+      matchTriggerWidth?: never
+      overlayMinWidth?: never
+      valueLabel?: never
+      disabled?: never
+      disabledReason?: never
+      ariaLabelledBy?: never
+      suppressOverlayRegistration?: never
     }
 
 type SearchableOverlayListProps<T> = ListProps<T> & CenteredProps
