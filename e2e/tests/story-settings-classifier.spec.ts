@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 
-import type { EntryMetadata, StorySettings } from '@/lib/db'
+import type { EntryMetadata } from '@/lib/db'
 
 import { passProbe } from '../flows/classifier-pass'
 import { openStory } from '../flows/navigation'
@@ -17,6 +17,7 @@ import {
   setClassifierCadence,
   setProviderEndpoint,
 } from '../harness/seed'
+import { readStorySettings } from '../harness/stored-settings'
 import { chrome } from '../locators/chrome'
 import { reader } from '../locators/reader'
 import { storySettings } from '../locators/story-settings'
@@ -66,11 +67,6 @@ const CUT_REPLY = `${CUT} The far bank does not come.\n\n${STROKES.join('\n\n')}
 type Reply = { id: string; position: number; metadata: EntryMetadata }
 
 const entryLabel = (position: number): string => t('entryRef', { n: position })
-
-async function storedSettings(page: Page): Promise<StorySettings> {
-  const [[json]] = await queryApp(page, `SELECT settings FROM stories WHERE id = ?`, [HERO_STORY])
-  return JSON.parse(json as string) as StorySettings
-}
 
 async function replyOf(page: Page, marker: string): Promise<Reply> {
   const id = await pollEntryIdOf(page, HERO_BRANCH, marker)
@@ -151,7 +147,10 @@ test.describe.serial('story settings — the classifier panel and the piggyback 
     const page = app.window
     await openStory(page, HERO_TITLE)
     expect(await branchId(), "the hero story's current branch").toBe(HERO_BRANCH)
-    expect((await storedSettings(page)).piggybackMode, 'the fixture has piggyback on').toBe('on')
+    expect(
+      (await readStorySettings(page, HERO_STORY)).piggybackMode,
+      'the fixture has piggyback on',
+    ).toBe('on')
 
     await openMemory(page)
     await expect(storySettings.piggybackRecord(page)).toContainText(knownCopy(`${RECORD}.noneYet`))
@@ -213,7 +212,7 @@ test.describe.serial('story settings — the classifier panel and the piggyback 
 
     await page.waitForURL(/\/reader-composer\//)
     await expect(reader.row(page, malformed.id)).toBeInViewport({ timeout: 20_000 })
-    expect((await storedSettings(page)).piggybackMode).toBe('on')
+    expect((await readStorySettings(page, HERO_STORY)).piggybackMode).toBe('on')
   })
 
   test('piggyback saved off still shows the turns that tried it', async () => {
@@ -224,7 +223,9 @@ test.describe.serial('story settings — the classifier panel and the piggyback 
     await toggle.click()
     await storySettings.save(page).click()
 
-    await expect.poll(async () => (await storedSettings(page)).piggybackMode).toBe('off')
+    await expect
+      .poll(async () => (await readStorySettings(page, HERO_STORY)).piggybackMode)
+      .toBe('off')
     await expect(storySettings.save(page)).toBeHidden()
     await expect(toggle).not.toBeChecked()
     await expectThreeTurnsRecorded()
@@ -246,18 +247,18 @@ test.describe.serial('story settings — the classifier panel and the piggyback 
     )
     expect(waiting, 'three turns of two entries').toBe(6)
     await expect(status).toContainText(knownCopy(WAITING, { count: 6 }))
-    expect((await storedSettings(page)).classifierMentionedPlaces).toBe(false)
+    expect((await readStorySettings(page, HERO_STORY)).classifierMentionedPlaces).toBe(false)
 
     await storySettings.mentionedPlaces(page).click()
     await storySettings.runClassifierNow(page).click()
     await expect(storySettings.unsavedDialog(page)).toBeVisible()
     expect(passAgents(), 'nothing starts under the question').toEqual([])
     expect(await passOutcomes()).toEqual([])
-    expect((await storedSettings(page)).classifierMentionedPlaces).toBe(false)
+    expect((await readStorySettings(page, HERO_STORY)).classifierMentionedPlaces).toBe(false)
 
     await storySettings.unsavedSave(page).click()
     await expect.poll(passOutcomes, { timeout: 30_000 }).toEqual(['completed'])
-    expect((await storedSettings(page)).classifierMentionedPlaces).toBe(true)
+    expect((await readStorySettings(page, HERO_STORY)).classifierMentionedPlaces).toBe(true)
     // This shape exists only with the switch on: the pass read what the Save had just written.
     expect(passAgents()).toEqual(['periodic-classifier-places'])
     expect(await classifierStatus(HERO_BRANCH)).toEqual(['idle', null, newest])

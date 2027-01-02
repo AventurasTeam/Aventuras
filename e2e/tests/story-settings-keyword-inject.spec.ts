@@ -14,6 +14,7 @@ import {
   removeUserDataDir,
   setProviderEndpoint,
 } from '../harness/seed'
+import { readStorySettings } from '../harness/stored-settings'
 import { chrome } from '../locators/chrome'
 import { home } from '../locators/home'
 import { reader } from '../locators/reader'
@@ -33,10 +34,7 @@ const BOOST_MARKER = 'E2E-KW-BOOST-REPLY'
 const INJECT_MARKER = 'E2E-KW-INJECT-REPLY'
 
 async function keywordMode(app: LaunchedApp): Promise<StorySettings['keywordRetrieval']['mode']> {
-  const [[json]] = await queryApp(app.window, `SELECT settings FROM stories WHERE id = ?`, [
-    HERO_STORY,
-  ])
-  return (JSON.parse(json as string) as StorySettings).keywordRetrieval.mode
+  return (await readStorySettings(app.window, HERO_STORY)).keywordRetrieval.mode
 }
 
 test.describe('story settings — keyword Inject seats a keyworded lore row', () => {

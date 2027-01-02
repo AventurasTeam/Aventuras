@@ -1,9 +1,9 @@
 import { expect, test, type Page } from '@playwright/test'
 
-import { queryApp } from '../harness/db'
 import { installEmbedderModel } from '../harness/embedder'
 import { launchApp, type LaunchedApp } from '../harness/launch'
 import { createSeededUserDataDir, removeUserDataDir, setAppEmbeddingModelId } from '../harness/seed'
+import { readStorySettings } from '../harness/stored-settings'
 import { chrome } from '../locators/chrome'
 import { home } from '../locators/home'
 import { reader } from '../locators/reader'
@@ -30,11 +30,7 @@ async function seedNewerDefault(): Promise<string> {
 }
 
 async function declinedKey(app: LaunchedApp): Promise<string | undefined> {
-  const [[settings]] = await queryApp(app.window, `SELECT settings FROM stories WHERE id = ?`, [
-    HERO_STORY,
-  ])
-  return (JSON.parse(settings as string) as { embedding_upgrade_declined?: string })
-    .embedding_upgrade_declined
+  return (await readStorySettings(app.window, HERO_STORY)).embedding_upgrade_declined
 }
 
 // Re-opens from the library and asserts the prompt stays away. The composer is not a milestone
