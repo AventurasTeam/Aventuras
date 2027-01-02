@@ -844,18 +844,79 @@ new):
 
 ## Open questions
 
-None open. Settled at planning (2027-01-01):
-
-- **The default palettes don't dim** with the default suggestions switch
-  off.
-- **The Creates line keeps its plural at a cap of 1.** The line
-  (`lib/prompts/bundled/close-lore.ts`) has one wording for every cap
-  above 0, and only the model reads it.
-- **The Review's no-tool note is fixed here**
-  ([The close's no-tool note](#the-closes-no-tool-note)).
-- **With no window the budgets' summary shows 7c.8's total line,** so one
-  place has one number format.
+None open. Planning settled each question this doc carried
+(2027-01-01); the answers are in
+[Implementation notes](#implementation-notes).
 
 ## Implementation notes
 
-_Populated at finish: notable deviations from the plan and resolved developer decisions._
+One pull request.
+
+### Developer decisions
+
+- **A close that sent no step says nothing of the model (D1).** This
+  slice's stepper makes a cap of 0 reachable, and the Review then blamed
+  the model for a request that never went out
+  ([The close's no-tool note](#the-closes-no-tool-note)).
+- **The default palettes don't dim with the default suggestions switch
+  off (D2).** They still seed a story that turns suggestions on later,
+  and canon names no gate.
+- **The Creates line keeps its plural at a cap of 1 (D3).** The line
+  (`lib/prompts/bundled/close-lore.ts`) has one wording for every cap
+  above 0, and only the model reads it.
+- **The links that exist for the embedder land on its card
+  (2027-01-02).** The story list's banner, the wizard's embedder gate and
+  its `Open Memory settings` opened the Memory tab, whose only content used
+  to be that card. The five knob sections put it 1,700 to 2,400 px down
+  the tab, so those links now open
+  `/settings?tab=memory&highlight=embedder` (`settingsEmbedderHref`,
+  `components/app-settings/settings-links.ts`): the card's head scrolls
+  into view and focus moves to it, as a Providers or Profiles link lands
+  (`components/app-settings/use-embedder-landing.ts`). The reading order
+  stays canon's, and a plain `tab=memory` link still means the tab.
+
+### The brief's other open question
+
+- **With no known window the budgets' line is 7c.8's own total
+  (`memory.headroom.total`),** so one place has one number format. Over
+  the window it takes 7c.8's tag and sentence, with no `Set window`
+  link, since canon puts none here.
+
+### What differs from the brief
+
+- **`ComposerPrefs` and `COMPOSER_PREFS_KEYS` live in
+  `composer-prefs.ts`,** where the brief had them in
+  `composer-controls.tsx`. The draft helpers need the keys at run time,
+  and the unit project can't load the controls' chrome.
+- **A section's `getDraftSnapshot` returns its held edits,** where the
+  brief had its whole draft. A stored value that moves while a Save is
+  out would otherwise make the whole draft read as edited.
+- **An operation is built from the draft and the stored values that
+  draft sits on,** not from the store read again. A store that moved
+  since the last render would otherwise make unedited keys read as
+  changed.
+- **A change keeps only what differs from the draft its section
+  rendered,** so two controls pressed before a redraw both hold.
+  Compared with the newest draft, the second would put the first one
+  back. Authoring aids does the same through the lifted controls.
+- **`AppSettingsTabId` and `APP_SETTINGS_TAB_IDS` are gone.** Without
+  `composer`'s special case both equal the rail's own.
+- **The mode tabs are `DetailTabs`, and the section's `⋯` is
+  `OverflowMenu`,** where the brief named bare `Tabs`. Canon gives two
+  tabs on phone a `Select` segment
+  ([Tab-strip overflow rule](../../../../ui/patterns/tabs.md#tab-strip-overflow-rule)),
+  and the sibling tabs' menu is a Sheet there.
+
+### For later slices
+
+- **A setting added to Story Defaults** joins `DefaultStorySettingsKey`
+  and `DEFAULT_STORY_SETTINGS_KEYS`
+  (`lib/actions/settings/story-defaults.ts`). A Memory knob or a Composer
+  pref that doesn't fails `pnpm typecheck`
+  (`story-defaults-keys.typecheck.ts`). `storyLanguage` is the next one
+  (M8.1).
+- **`calendar` stands in the App Settings tests for a tab no link
+  opens.** The slice that builds the tab (M8.3) picks another id there.
+- **[Slice 7c.2](./02-generation-tab-lead.md)** hands its `mode` to
+  `ComposerControls` unchanged and imports `ComposerModeProblem` from
+  `composer-controls.tsx` (criterion 22).
