@@ -1,4 +1,4 @@
-import { CHAPTER_CLOSE_KIND } from '@/lib/chapters'
+import { CHAPTER_CLOSE_KIND, CHAPTER_SUMMARY_REGEN_KIND } from '@/lib/chapters'
 import { PERIODIC_CLASSIFIER_KIND } from '@/lib/classifier'
 import { t } from '@/lib/i18n'
 import {
@@ -20,6 +20,10 @@ function runLine(kind: string, storyName: string | undefined): string {
       return storyName
         ? t('crashRecovery.chapterCloseNamed', { storyName })
         : t('crashRecovery.chapterCloseUnnamed')
+    case CHAPTER_SUMMARY_REGEN_KIND:
+      return storyName
+        ? t('crashRecovery.chapterSummaryRegenNamed', { storyName })
+        : t('crashRecovery.chapterSummaryRegenUnnamed')
     case PERIODIC_CLASSIFIER_KIND:
       return storyName
         ? t('crashRecovery.periodicClassifierNamed', { storyName })

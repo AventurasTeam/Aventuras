@@ -1,6 +1,6 @@
 import { eq, sql } from 'drizzle-orm'
 
-import { CHAPTER_CLOSE_KIND, fallbackChapterEnd } from '@/lib/chapters'
+import { CHAPTER_CLOSE_KIND, CHAPTER_SUMMARY_REGEN_KIND, fallbackChapterEnd } from '@/lib/chapters'
 import { PERIODIC_CLASSIFIER_KIND } from '@/lib/classifier'
 import { chapters, openRegionSeries } from '@/lib/db'
 import {
@@ -126,7 +126,13 @@ export function registerStandInClose(options?: { leaveOpen?: true }): StandInClo
     gateBehavior: 'hard-gate',
     interruptible: 'close',
     concurrencyPolicy: {
-      blockedBy: [PER_TURN_KIND, PERIODIC_CLASSIFIER_KIND, CHAPTER_CLOSE_KIND, 'translation-retry'],
+      blockedBy: [
+        PER_TURN_KIND,
+        PERIODIC_CLASSIFIER_KIND,
+        CHAPTER_CLOSE_KIND,
+        CHAPTER_SUMMARY_REGEN_KIND,
+        'translation-retry',
+      ],
     },
   })
 

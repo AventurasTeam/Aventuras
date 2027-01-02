@@ -52,6 +52,7 @@ const SENTENCES = {
     close: 'reader:undo.menu.close',
     rerun: 'reader:undo.menu.rerun',
     keptClose: 'reader:undo.menu.keptClose',
+    summaryRegen: 'reader:undo.menu.summaryRegen',
     created: 'reader:undo.menu.created',
     deleted: 'reader:undo.menu.deleted',
     edited: 'reader:undo.menu.edited',
@@ -64,6 +65,7 @@ const SENTENCES = {
     close: 'reader:undo.title.close',
     rerun: 'reader:undo.title.rerun',
     keptClose: 'reader:undo.title.keptClose',
+    summaryRegen: 'reader:undo.title.summaryRegen',
     created: 'reader:undo.title.created',
     deleted: 'reader:undo.title.deleted',
     edited: 'reader:undo.title.edited',
@@ -81,6 +83,7 @@ const SENTENCES = {
     close: 'reader:undo.notice.close',
     rerun: 'reader:undo.notice.rerun',
     keptClose: 'reader:undo.notice.keptClose',
+    summaryRegen: 'reader:undo.notice.summaryRegen',
     created: 'reader:undo.notice.created',
     deleted: 'reader:undo.notice.deleted',
     edited: 'reader:undo.notice.edited',
@@ -97,6 +100,7 @@ const SENTENCES = {
     suggestionRefresh: 'reader:undo.redoMenu.suggestionRefresh',
     close: 'reader:undo.redoMenu.close',
     keptClose: 'reader:undo.redoMenu.keptClose',
+    summaryRegen: 'reader:undo.redoMenu.summaryRegen',
     created: 'reader:undo.redoMenu.created',
     deleted: 'reader:undo.redoMenu.deleted',
     edited: 'reader:undo.redoMenu.edited',
@@ -113,6 +117,7 @@ const SENTENCES = {
     suggestionRefresh: 'reader:undo.redoNotice.suggestionRefresh',
     close: 'reader:undo.redoNotice.close',
     keptClose: 'reader:undo.redoNotice.keptClose',
+    summaryRegen: 'reader:undo.redoNotice.summaryRegen',
     created: 'reader:undo.redoNotice.created',
     deleted: 'reader:undo.redoNotice.deleted',
     edited: 'reader:undo.redoNotice.edited',
@@ -148,7 +153,8 @@ function phraseOf(description: UndoDescription, names: UndoNames): Phrase {
         ? null
         : entryPhrase('keptClose', description.entryId, names)
     case 'close':
-    case 'rerun': {
+    case 'rerun':
+    case 'summaryRegen': {
       const number = names.chapterNumber(description.chapterId)
       return number == null ? null : { key: description.kind, params: { number } }
     }

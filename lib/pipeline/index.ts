@@ -6,7 +6,7 @@ export {
   PER_TURN_KIND,
   type PerTurnPhaseName,
 } from './definitions/per-turn'
-export { CHAPTER_CLOSE_KIND } from '@/lib/chapters'
+export { CHAPTER_CLOSE_KIND, CHAPTER_SUMMARY_REGEN_KIND } from '@/lib/chapters'
 export {
   fallbackClassifierSchema,
   fallbackClassifierWithSuggestionsSchema,
@@ -35,6 +35,10 @@ export {
   CHAPTER_CLOSE_RESOLVES,
   ensureChapterClosePipelineRegistered,
 } from './definitions/chapter-close'
+export {
+  chapterSummaryRegenInputs,
+  ensureChapterSummaryRegenPipelineRegistered,
+} from './definitions/chapter-summary-regen'
 export { closingChapterId } from './definitions/closing-chapter'
 export { CLOSE_PHASE, CLOSE_TARGET } from './definitions/intermediates'
 export {

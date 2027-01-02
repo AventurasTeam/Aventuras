@@ -2,15 +2,17 @@ import { eq, sql } from 'drizzle-orm'
 
 import type { GroupOutcome, PipelineAction } from '@/lib/actions/types'
 import { generationWindow, resolveModel, type ResolveModelConfig } from '@/lib/ai'
-import { cutChapterParts } from '@/lib/chapters'
+import { cutChapterParts, type ChapterPartCut } from '@/lib/chapters'
 import { chapters, openRegionSeries, type DbCtx, type OpenRegionRow } from '@/lib/db'
 import { turnCaptureSink } from '@/lib/diagnostics'
 import { generationStore } from '@/lib/stores'
 
 import {
+  CLOSE_METADATA_SITE,
   readCloseRangeEntries,
   readMetadataInputs,
   requestChapterMetadata,
+  type MetadataCallSite,
 } from './chapter-close-metadata-call'
 import { requireCloseRange, setCloseModelConfig, setCloseParts } from './close-intermediates'
 import { CLOSE_TARGET, CLOSE_PHASE, type CloseRange } from './intermediates'
@@ -31,6 +33,7 @@ export function closeSeriesThrough(
 /** architecture.md → The window figure, for lore-mgmt's resolved model, a story override's included. */
 export function closeWindowTokens(
   config: ResolveModelConfig,
+  phaseName: string = CLOSE_PHASE.metadata,
 ): { ok: true; tokens: number | null } | { ok: false; error: PipelineError } {
   const resolved = resolveModel(TARGET, config)
   if (!resolved.ok)
@@ -40,7 +43,7 @@ export function closeWindowTokens(
         kind: 'config-resolver',
         failure: resolved.kind,
         target: TARGET,
-        phaseName: CLOSE_PHASE.metadata,
+        phaseName,
       },
     }
   return {
@@ -77,6 +80,37 @@ function notApplied(actions: readonly PipelineAction[], outcome: GroupOutcome): 
   return null
 }
 
+/**
+ * chapter-close.md → Parts, for a closed chapter: its entries cut for the model `config` resolves
+ * to. Writes no intermediate: the caller parks what its later phases read.
+ */
+export async function cutChapterRangeParts(
+  ctx: PhaseContext,
+  range: CloseRange,
+  config: ResolveModelConfig,
+  site: MetadataCallSite,
+): Promise<{ ok: true; parts: ChapterPartCut[] } | { ok: false; error: PipelineError }> {
+  const window = closeWindowTokens(config, site.phaseName)
+  if (!window.ok) return window
+  const entries = await readCloseRangeEntries(ctx.db, ctx.branchId, range)
+  if (entries.length === 0)
+    return {
+      ok: false,
+      error: {
+        kind: 'phase-logic',
+        phaseName: site.phaseName,
+        detail: `${site.label}: chapter ${range.chapterId}'s range holds no entry`,
+      },
+    }
+  // C5: a row stored with no count reads as 0, as the open region reads it.
+  const cut = entries.map((entry) => ({
+    id: entry.id,
+    kind: entry.kind,
+    tokens: entry.contentTokens ?? 0,
+  }))
+  return { ok: true, parts: cutChapterParts(cut, window.tokens) }
+}
+
 // chapter-close.md → Re-running a close, Run order step 3: cut the chapter's stamped entries for
 // the current model; the row and metadata stay, so nothing is called or written.
 async function cutRerunParts(
@@ -84,26 +118,10 @@ async function cutRerunParts(
   range: CloseRange,
   config: ResolveModelConfig,
 ): Promise<PhaseResult> {
-  const window = closeWindowTokens(config)
-  if (!window.ok) return { status: 'failed', error: window.error }
-  const entries = await readCloseRangeEntries(ctx.db, ctx.branchId, range)
-  if (entries.length === 0)
-    return {
-      status: 'failed',
-      error: {
-        kind: 'phase-logic',
-        phaseName: CLOSE_PHASE.metadata,
-        detail: `chapter-close: chapter ${range.chapterId}'s range holds no entry`,
-      },
-    }
+  const cut = await cutChapterRangeParts(ctx, range, config, CLOSE_METADATA_SITE)
+  if (!cut.ok) return { status: 'failed', error: cut.error }
   setCloseModelConfig(ctx.intermediates, config)
-  // C5: a row stored with no count reads as 0, as the open region reads it.
-  const cut = entries.map((entry) => ({
-    id: entry.id,
-    kind: entry.kind,
-    tokens: entry.contentTokens ?? 0,
-  }))
-  setCloseParts(ctx.intermediates, cutChapterParts(cut, window.tokens))
+  setCloseParts(ctx.intermediates, cut.parts)
   return { status: 'completed' }
 }
 
@@ -116,7 +134,7 @@ export async function* closeMetadataPhase(
 ): AsyncGenerator<PhaseEmittedEvent, PhaseResult, GroupOutcome | undefined> {
   const range = requireCloseRange(ctx)
   if ('status' in range) return range
-  const inputs = readMetadataInputs(ctx)
+  const inputs = readMetadataInputs(ctx, CLOSE_METADATA_SITE)
   if ('status' in inputs) return inputs
   if (generationStore.getTxState().pendingRerun.has(ctx.branchId))
     return await cutRerunParts(ctx, range, inputs.modelConfig)
@@ -140,7 +158,7 @@ export async function* closeMetadataPhase(
   const parts = cutChapterParts(series, window.tokens)
   setCloseParts(ctx.intermediates, parts)
 
-  const call = yield* requestChapterMetadata(ctx, range, parts, inputs)
+  const call = yield* requestChapterMetadata(ctx, range, parts, inputs, CLOSE_METADATA_SITE)
   if (call.status !== 'ok') return call
 
   const sequenceNumber = await nextSequenceNumber(ctx.db, ctx.branchId)

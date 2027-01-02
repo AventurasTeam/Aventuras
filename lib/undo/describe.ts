@@ -23,6 +23,7 @@ export type UndoDescription =
   | { kind: 'close'; seen: false; chapterId: string }
   | { kind: 'rerun'; seen: false; chapterId: string }
   | { kind: 'keptClose'; seen: false; entryId: string | null }
+  | { kind: 'summaryRegen'; seen: false; chapterId: string }
   | { kind: 'leadSet'; seen: false; row: UndoRowRef & { table: 'entities' } }
   | { kind: 'leadUnset'; seen: false; row: UndoRowRef & { table: 'entities' } }
   | { kind: 'row'; seen: false; op: UndoGroupDelta['op']; row: UndoRowRef }
@@ -82,6 +83,14 @@ function closeDescription(deltas: readonly UndoGroupDelta[]): UndoDescription {
   return { kind: 'keptClose', seen: false, entryId: anchor }
 }
 
+/** A regeneration rewrites a chapter that stands; null for any other `lore_agent` group. */
+function summaryRegenDescription(deltas: readonly UndoGroupDelta[]): UndoDescription | null {
+  const writes = deltas.filter((d) => d.targetTable === 'chapters')
+  const updated = writes.find((d) => d.op === 'update')
+  if (updated == null || writes.some((d) => d.op === 'create')) return null
+  return { kind: 'summaryRegen', seen: false, chapterId: updated.targetId }
+}
+
 const LEAD_FLAG = 'isLead'
 
 /**
@@ -136,6 +145,10 @@ export function describeUndoGroup(deltas: readonly UndoGroupDelta[]): UndoDescri
   }
 
   if (deltas.some((d) => d.source === 'chapter_close')) return closeDescription(deltas)
+  if (deltas.some((d) => d.source === 'lore_agent')) {
+    const regen = summaryRegenDescription(deltas)
+    if (regen != null) return regen
+  }
   if (deltas.some((d) => d.source === 'user_edit')) return userGroupDescription(deltas)
   return { kind: 'latest', seen: false }
 }

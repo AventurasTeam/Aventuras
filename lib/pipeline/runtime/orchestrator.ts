@@ -294,6 +294,9 @@ async function handleEvent(
     // C6: an emitted event names no run, and a banner mounted mid-close reads the stored one.
     const { type, ...progress } = event
     generationStore.setCloseProgress(run.runId, progress)
+  } else if (event.type === 'metadata_progress') {
+    const { type, ...progress } = event
+    generationStore.setMetadataProgress(run.runId, progress)
   } else if (event.type === 'recoverable_error') {
     const { error } = event
     logger.warn(

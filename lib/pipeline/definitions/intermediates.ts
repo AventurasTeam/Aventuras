@@ -29,3 +29,6 @@ export const CLOSE_PHASE = {
   agent: 'agent',
   report: 'report',
 } as const
+
+/** A summary regeneration's one phase, shared by its declaration and its calls' `phaseName`. */
+export const CHAPTER_SUMMARY_REGEN_PHASE = 'chapter-metadata'

@@ -255,6 +255,11 @@ convention, and the expectation that subsystems route through
   for the boundary to refuse),
   `close_rerun_on_started_threw` (warn: a re-run start's host callback
   threw as the chain reserved; the re-run runs on),
+  `summary_regen_check_failed` (warn,
+  `lib/actions/chapters/regenerate-summary.ts`: a chapter summary's
+  regeneration committed and the read of whether it wrote anything threw,
+  with `branchId`, `actionId` and `error`; the user is told the summary
+  was regenerated),
   `close_rerun_fork_point_missing` (error: a re-run preview with turns
   since found no entry before the first of them, which a closed chapter
   always has, with `branchId` and `targetEntryId`; the preview refuses

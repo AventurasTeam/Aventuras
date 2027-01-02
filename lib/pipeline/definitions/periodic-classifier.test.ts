@@ -2469,7 +2469,13 @@ describe('periodicClassifierPhase', () => {
       interruptible: 'pass',
       affordance: 'pill-and-banner',
       concurrencyPolicy: {
-        blockedBy: [PER_TURN_KIND, PERIODIC_CLASSIFIER_KIND, 'chapter-close', 'translation-retry'],
+        blockedBy: [
+          PER_TURN_KIND,
+          PERIODIC_CLASSIFIER_KIND,
+          'chapter-close',
+          'chapter-summary-regen',
+          'translation-retry',
+        ],
       },
     })
     // chapter-close.md → Phase 0: catch-up passes and the close, only while a close is owed.

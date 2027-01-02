@@ -1,6 +1,7 @@
 import { z } from 'zod'
 
 import { generateStructured, modelConfigOf } from '@/lib/ai'
+import { CHAPTER_SUMMARY_REGEN_KIND } from '@/lib/chapters'
 import { turnCaptureSink } from '@/lib/diagnostics'
 import {
   findSuggestionAnchor,
@@ -264,7 +265,7 @@ export function ensureSuggestionRefreshPipelineRegistered(): void {
       // a turn mid-refresh. It stays because per-turn's blockedBy still lacks
       // this kind, so a non-UI caller could.
       concurrencyPolicy: {
-        blockedBy: [PER_TURN_KIND, SUGGESTION_REFRESH_KIND],
+        blockedBy: [PER_TURN_KIND, CHAPTER_SUMMARY_REGEN_KIND, SUGGESTION_REFRESH_KIND],
         yieldsTo: [PER_TURN_KIND],
       },
     })

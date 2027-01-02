@@ -11,7 +11,7 @@ import {
   type ReplyCutOffFailure,
   providerTimeoutDetail,
 } from '@/lib/ai'
-import { CHAPTER_CLOSE_KIND } from '@/lib/chapters'
+import { CHAPTER_CLOSE_KIND, CHAPTER_SUMMARY_REGEN_KIND } from '@/lib/chapters'
 import { PERIODIC_CLASSIFIER_KIND } from '@/lib/classifier'
 import { inheritedEntryMetadata, storyEntries, type CutOffMark, type EntryMetadata } from '@/lib/db'
 import { redactStoredUrl, type Logger } from '@/lib/diagnostics'
@@ -605,7 +605,12 @@ export function ensurePerTurnPipelineRegistered(): void {
       gateBehavior: 'hard-gate',
       anchorMode: 'produced-entry',
       concurrencyPolicy: {
-        blockedBy: [PER_TURN_KIND, PERIODIC_CLASSIFIER_KIND, CHAPTER_CLOSE_KIND],
+        blockedBy: [
+          PER_TURN_KIND,
+          PERIODIC_CLASSIFIER_KIND,
+          CHAPTER_CLOSE_KIND,
+          CHAPTER_SUMMARY_REGEN_KIND,
+        ],
       },
       chainsTo: perTurnChainsTo,
     })

@@ -220,6 +220,7 @@ describe('per-turn pipeline declaration', () => {
       'per-turn',
       'periodic-classifier',
       'chapter-close',
+      'chapter-summary-regen',
     ])
     expect(p.chainsTo).toBe(perTurnChainsTo)
     // phase 0 declares no resolver: the en short-circuit makes no LLM call

@@ -30,9 +30,12 @@ import {
   timedOut,
 } from './__tests__/stalled-provider'
 import {
+  CLOSE_METADATA_SITE,
   readCloseRangeEntries,
   readMetadataInputs,
+  REGEN_METADATA_SITE,
   requestChapterMetadata,
+  type MetadataCallSite,
 } from './chapter-close-metadata-call'
 import {
   chapterMetadataSchema,
@@ -312,10 +315,11 @@ async function drain(
   ctx: PhaseContext,
   range: CloseRange = RANGE,
   parts: readonly ChapterPartCut[] = ONE_PART,
+  site: MetadataCallSite = CLOSE_METADATA_SITE,
 ) {
-  const inputs = readMetadataInputs(ctx)
+  const inputs = readMetadataInputs(ctx, site)
   if ('status' in inputs) throw new Error(`readMetadataInputs refused: ${inputs.error.kind}`)
-  const gen = requestChapterMetadata(ctx, range, parts, inputs)
+  const gen = requestChapterMetadata(ctx, range, parts, inputs, site)
   const events: PhaseEmittedEvent[] = []
   for (;;) {
     const next = await gen.next()
@@ -385,7 +389,7 @@ describe('readMetadataInputs', () => {
     ]
     threadsStore.hydrate('b1', roster)
 
-    const inputs = readMetadataInputs(phaseCtx())
+    const inputs = readMetadataInputs(phaseCtx(), CLOSE_METADATA_SITE)
 
     const settings = appSettingsStore.getAppSettings()
     expect(inputs).toEqual({
@@ -414,11 +418,15 @@ describe('readMetadataInputs', () => {
       settings: { ...STORY_SETTINGS_DEFAULTS, models },
     })
 
-    expect(readMetadataInputs(phaseCtx())).toMatchObject({ modelConfig: { storyModels: models } })
+    expect(readMetadataInputs(phaseCtx(), CLOSE_METADATA_SITE)).toMatchObject({
+      modelConfig: { storyModels: models },
+    })
   })
 
   it("reads no previous summary for a branch's first chapter", () => {
-    expect(readMetadataInputs(phaseCtx())).toMatchObject({ previousChapterSummary: null })
+    expect(readMetadataInputs(phaseCtx(), CLOSE_METADATA_SITE)).toMatchObject({
+      previousChapterSummary: null,
+    })
   })
 
   it('reads no summary or thread from stores loaded for another branch', () => {
@@ -429,7 +437,7 @@ describe('readMetadataInputs', () => {
       { ...thread('thr_b2', 'Rebuild the keep', 'active'), branchId: 'b2' },
     ])
 
-    const inputs = readMetadataInputs(phaseCtx())
+    const inputs = readMetadataInputs(phaseCtx(), CLOSE_METADATA_SITE)
 
     expect(inputs).toHaveProperty('previousChapterSummary', null)
     expect(inputs).toHaveProperty('threads', [])
@@ -440,9 +448,51 @@ describe('readMetadataInputs', () => {
     { name: 'the stores hold another branch', unload: () => entitiesStore.hydrate('b2', []) },
   ])('fails when $name', ({ unload }) => {
     unload()
-    expect(readMetadataInputs(phaseCtx())).toEqual({
+    expect(readMetadataInputs(phaseCtx(), CLOSE_METADATA_SITE)).toEqual({
       status: 'failed',
       error: { kind: 'orchestrator', detail: 'chapter-close: branch not loaded' },
+    })
+  })
+
+  // chapter-close.md → Regenerating a chapter summary: the chapter before the one regenerated. The
+  // numbers are in the store's own order, which an open doesn't sort.
+  it.each([
+    {
+      name: 'the one before it, past a later chapter',
+      numbers: [1, 3, 2],
+      before: 2,
+      expected: 'The summary of chapter 1.',
+    },
+    {
+      name: 'the highest of several below it',
+      numbers: [1, 3, 2, 4],
+      before: 4,
+      expected: 'The summary of chapter 3.',
+    },
+    {
+      name: 'the next one down across a gap',
+      numbers: [3, 1],
+      before: 3,
+      expected: 'The summary of chapter 1.',
+    },
+    { name: 'none for the first chapter', numbers: [1, 2, 3], before: 1, expected: null },
+  ])('asked for the chapter before a number, reads $name', ({ numbers, before, expected }) => {
+    chaptersStore.hydrate(
+      'b1',
+      numbers.map((number) => chapter(number, `The summary of chapter ${number}.`)),
+    )
+
+    expect(readMetadataInputs(phaseCtx(), REGEN_METADATA_SITE, { before })).toMatchObject({
+      previousChapterSummary: expected,
+    })
+  })
+
+  it("opens a regeneration's branch refusal on its own kind", () => {
+    currentStoryStore.clear()
+
+    expect(readMetadataInputs(phaseCtx(), REGEN_METADATA_SITE, { before: 2 })).toEqual({
+      status: 'failed',
+      error: { kind: 'orchestrator', detail: 'chapter-summary-regen: branch not loaded' },
     })
   })
 })
@@ -994,6 +1044,106 @@ describe('requestChapterMetadata over parts', () => {
   })
 })
 
+describe('requestChapterMetadata under a site', () => {
+  // The yields and the calls in one log, so a progress yielded after its call reads out of order.
+  async function timelineOf(
+    site: MetadataCallSite,
+    parts: readonly ChapterPartCut[],
+    abortAtCall?: number,
+  ) {
+    const controller = new AbortController()
+    const timeline: unknown[] = []
+    let calls = 0
+    generateStructuredMock.mockImplementation(async (_target, _prompt, schema) => {
+      const isPart = schema === chapterPartSummarySchema
+      timeline.push(isPart ? 'part call' : 'chapter call')
+      if (++calls === abortAtCall) controller.abort()
+      const value = isPart ? { summary: 'A part.' } : MERGED
+      return { status: 'ok', value, recoverable: [] } as never
+    })
+    const ctx = phaseCtx(controller.signal)
+    const inputs = readMetadataInputs(ctx, site)
+    if ('status' in inputs) throw new Error(`readMetadataInputs refused: ${inputs.error.kind}`)
+    const gen = requestChapterMetadata(ctx, RANGE, parts, inputs, site)
+    for (;;) {
+      const next = await gen.next()
+      if (next.done) return { timeline, outcome: next.value }
+      timeline.push(next.value)
+    }
+  }
+
+  const partOf3 = (part: number) => ({ type: 'metadata_progress', part, total: 3, stage: 'part' })
+  const MERGING = { type: 'metadata_progress', part: 3, total: 3, stage: 'merge' }
+
+  it('with progress, yields each part and then the merge, each before its call', async () => {
+    const { timeline, outcome } = await timelineOf(REGEN_METADATA_SITE, THREE_PARTS)
+
+    expect(outcome).toEqual({ status: 'ok', metadata: MERGED })
+    expect(timeline).toEqual([
+      partOf3(1),
+      'part call',
+      partOf3(2),
+      'part call',
+      partOf3(3),
+      'part call',
+      MERGING,
+      'chapter call',
+    ])
+  })
+
+  it("yields no progress under the close's site", async () => {
+    const { timeline } = await timelineOf(CLOSE_METADATA_SITE, THREE_PARTS)
+
+    expect(timeline).toEqual(['part call', 'part call', 'part call', 'chapter call'])
+  })
+
+  it('yields no progress for a chapter of one part', async () => {
+    const { timeline } = await timelineOf(REGEN_METADATA_SITE, ONE_PART)
+
+    expect(timeline).toEqual(['chapter call'])
+  })
+
+  it.each([
+    { name: 'the next part', at: 1, expected: [partOf3(1), 'part call'] },
+    {
+      name: 'the merge',
+      at: 3,
+      expected: [partOf3(1), 'part call', partOf3(2), 'part call', partOf3(3), 'part call'],
+    },
+  ])('polls the cancel before it yields $name', async ({ at, expected }) => {
+    const { timeline, outcome } = await timelineOf(REGEN_METADATA_SITE, THREE_PARTS, at)
+
+    expect(outcome).toEqual({ status: 'aborted' })
+    expect(timeline).toEqual(expected)
+  })
+
+  it.each([
+    { name: 'the one call', parts: ONE_PART, at: 1 },
+    { name: "a part's call", parts: THREE_PARTS, at: 2 },
+    { name: 'the merge', parts: THREE_PARTS, at: 4 },
+  ])("names the site's phase when $name finds no model", async ({ parts, at }) => {
+    let calls = 0
+    generateStructuredMock.mockImplementation(async (_target, _prompt, schema) => {
+      if (++calls === at) return { status: 'not-configured', kind: 'no-profile-assigned' } as never
+      const value = schema === chapterPartSummarySchema ? { summary: 'A part.' } : MERGED
+      return { status: 'ok', value, recoverable: [] } as never
+    })
+
+    const { outcome } = await drain(phaseCtx(), RANGE, parts, REGEN_METADATA_SITE)
+
+    expect(outcome).toEqual({
+      status: 'failed',
+      error: {
+        kind: 'config-resolver',
+        failure: 'no-profile-assigned',
+        target: 'lore-mgmt',
+        phaseName: 'chapter-metadata',
+      },
+    })
+    expect(generateStructuredMock).toHaveBeenCalledTimes(at)
+  })
+})
+
 // memory/chapter-close.md → Phase 2: the lead by name and the narration, with a mark where the
 // lead changed; read with the call's other store inputs, while the branch check holds.
 describe('the lead, the narration and the marks', () => {
@@ -1040,7 +1190,7 @@ describe('the lead, the narration and the marks', () => {
   )
 
   const readInputs = () => {
-    const inputs = readMetadataInputs(phaseCtx())
+    const inputs = readMetadataInputs(phaseCtx(), CLOSE_METADATA_SITE)
     if ('status' in inputs) throw new Error(`readMetadataInputs refused: ${inputs.error.kind}`)
     return inputs
   }
@@ -1076,6 +1226,21 @@ describe('the lead, the narration and the marks', () => {
     expect(readInputs().lead).toBeNull()
     expect(error).toHaveBeenCalledWith('pipeline.lead_double', {
       site: 'chapter-close-metadata',
+      branchId: 'b1',
+      ids: [AEFRE, BAEL],
+    })
+  })
+
+  it("logs a regeneration's double lead from its own site", () => {
+    const error = vi.spyOn(logger, 'error').mockImplementation(() => {})
+    entitiesStore.hydrate('b1', [
+      entityRow(AEFRE, 'character', 'Aefre', 1),
+      entityRow(BAEL, 'character', 'Bael', 1),
+    ])
+
+    expect(readMetadataInputs(phaseCtx(), REGEN_METADATA_SITE)).toHaveProperty('lead', null)
+    expect(error).toHaveBeenCalledWith('pipeline.lead_double', {
+      site: 'chapter-summary-regen',
       branchId: 'b1',
       ids: [AEFRE, BAEL],
     })

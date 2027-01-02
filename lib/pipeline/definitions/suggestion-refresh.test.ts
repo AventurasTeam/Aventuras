@@ -221,7 +221,11 @@ describe('suggestion-refresh declaration', () => {
     // run's duration; without it the chips can outlive the context they
     // describe, and the post-call re-read only proves the target still exists.
     expect(p.gateBehavior).toBe('hard-gate')
-    expect(p.concurrencyPolicy.blockedBy).toEqual(['per-turn', 'suggestion-refresh'])
+    expect(p.concurrencyPolicy.blockedBy).toEqual([
+      'per-turn',
+      'chapter-summary-regen',
+      'suggestion-refresh',
+    ])
     expect(p.chainsTo).toBeUndefined()
   })
 

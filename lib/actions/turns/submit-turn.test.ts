@@ -115,6 +115,7 @@ describe('submitTurn', () => {
       PER_TURN_KIND,
       PERIODIC_CLASSIFIER_KIND,
       'chapter-close',
+      'chapter-summary-regen',
     ])
   })
 

@@ -17,7 +17,13 @@ import {
   readBoundaryInputs,
   requestChapterBoundary,
 } from './chapter-close-boundary-call'
-import { readMetadataInputs, requestChapterMetadata } from './chapter-close-metadata-call'
+import {
+  CLOSE_METADATA_SITE,
+  readMetadataInputs,
+  REGEN_METADATA_SITE,
+  requestChapterMetadata,
+  type MetadataCallSite,
+} from './chapter-close-metadata-call'
 import { chapterPartSummarySchema } from './chapter-metadata-schema'
 import { phaseContextFor } from '../__tests__/phase-context'
 import type { PhaseContext, PhaseEmittedEvent } from '../types'
@@ -81,6 +87,15 @@ const METADATA_CASES: readonly MetadataCase[] = [
   },
 ]
 
+const METADATA_RUNS: readonly {
+  run: string
+  site: MetadataCallSite
+  previous?: { before: number }
+}[] = [
+  { run: 'a close', site: CLOSE_METADATA_SITE },
+  { run: "a summary's regeneration", site: REGEN_METADATA_SITE, previous: { before: 2 } },
+]
+
 // Called once the fixture has seeded the stores: the run's settings snapshot reads them.
 const contextOf = (fx: CloseFixture): PhaseContext =>
   phaseContextFor({ ...fx.ctx, storyId: fx.storyId, branchId: fx.branchId })
@@ -130,7 +145,7 @@ describe('requestChapterBoundary', () => {
   })
 })
 
-describe('requestChapterMetadata', () => {
+describe.each(METADATA_RUNS)('requestChapterMetadata, for $run', ({ site, previous }) => {
   beforeEach(() => {
     generateStructuredMock.mockImplementation(
       async (_target, _prompt, schema) =>
@@ -147,7 +162,7 @@ describe('requestChapterMetadata', () => {
   async function requestOver(cuts: MetadataCase['cuts']) {
     const fx = await openCloseFixture()
     const ctx = contextOf(fx)
-    const inputs = readMetadataInputs(ctx)
+    const inputs = readMetadataInputs(ctx, site, previous)
     if ('status' in inputs) throw new Error(`readMetadataInputs refused: ${inputs.error.kind}`)
     const parts = cuts.map(
       ([first, last], i): ChapterPartCut => ({
@@ -162,7 +177,7 @@ describe('requestChapterMetadata', () => {
       startEntryId: fx.entries[0]!.id,
       endEntryId: fx.entries.at(-1)!.id,
     }
-    return outcomeOf(requestChapterMetadata(ctx, range, parts, inputs))
+    return outcomeOf(requestChapterMetadata(ctx, range, parts, inputs, site))
   }
 
   it.each(METADATA_CASES)("renders with exactly its entry's keys: $name", async ({ cuts, ids }) => {

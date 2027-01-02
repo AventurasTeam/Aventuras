@@ -199,3 +199,33 @@ describe('close_task_start', () => {
     expect(seen).toEqual([{ event, stored: { task: 'identity', part: 0, index: 3, total: 7 } }])
   })
 })
+
+// A bus event isn't replayed: a banner mounted mid-run reads the progress from the stored run.
+describe('metadata_progress', () => {
+  beforeEach(() => resetSingletons())
+  afterEach(() => resetSingletons())
+
+  it('stores each progress on the run, then forwards the event unchanged', async () => {
+    const { ctx } = await makeHarness()
+    const lastPart = { type: 'metadata_progress', part: 2, total: 2, stage: 'part' } as const
+    const merge = { type: 'metadata_progress', part: 2, total: 2, stage: 'merge' } as const
+    async function* overParts(): AsyncGenerator<PhaseEmittedEvent, PhaseResult> {
+      yield lastPart
+      yield merge
+      return { status: 'completed' }
+    }
+    definePipeline({ kind: 'over-parts', phases: [{ name: 'only', run: overParts }], ...base })
+    const seen: { event: unknown; stored: unknown }[] = []
+    pipelineEventBus.subscribe('metadata_progress', (e) => {
+      const [run] = generationStore.getTxState().runs.values()
+      seen.push({ event: e, stored: run?.metadataProgress })
+    })
+
+    expectRan(await runPipeline('over-parts', ctx))
+
+    expect(seen).toEqual([
+      { event: lastPart, stored: { part: 2, total: 2, stage: 'part' } },
+      { event: merge, stored: { part: 2, total: 2, stage: 'merge' } },
+    ])
+  })
+})

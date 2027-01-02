@@ -618,6 +618,7 @@ type RunState = {
   currentPhase: string // name of declared phase or parallel group
   inputs?: unknown // the run's caller-supplied parameters; the origin's only, a chained successor takes none
   closeProgress?: { task: CloseTask; part: number; index: number; total: number } // a close's latest close_task_start, which a banner mounted mid-close reads
+  metadataProgress?: { part: number; total: number; stage: 'part' | 'merge' } // a summary regeneration's latest metadata_progress, for the same banner
   intermediates: Record<string, unknown> // phase outputs threaded through the run
   lastResult?: { status: 'completed' | 'aborted' | 'failed' }
   terminal: Promise<void> // resolves at commit/abort; awaited by chainsTo / the interrupt
@@ -855,6 +856,8 @@ async function consumePhase(
 - `close_task_start` → the run's `closeProgress` in the generation
   store: a bus event isn't replayed, and a banner mounted mid-close
   reads the store.
+- `metadata_progress` → the run's `metadataProgress`, for the same
+  reason.
 - everything else → no internal handling.
 
 Then forwards every event to the bus (see [Event fan-out](#event-fan-out)).

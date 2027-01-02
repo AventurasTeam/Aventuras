@@ -19,6 +19,13 @@ export type CloseProgress = Readonly<{
   total: number
 }>
 
+/** `part` from 1; the merge carries `part: total`. */
+export type MetadataProgress = Readonly<{
+  part: number
+  total: number
+  stage: 'part' | 'merge'
+}>
+
 export type RunState = {
   runId: string
   kind: string
@@ -39,6 +46,8 @@ export type RunState = {
   lastResult?: { status: 'completed' | 'aborted' | 'failed' }
   /** C6: set as each agent task starts and kept to the run's end. */
   closeProgress?: CloseProgress
+  /** Set as each call over a chapter's parts starts and kept to the run's end. */
+  metadataProgress?: MetadataProgress
   // Resolves at commit or abort: lets a context that didn't start the run (interrupt, Cancel &
   // leave, yieldsTo abort) await its end without the runPipeline promise.
   terminal: Promise<void>
@@ -212,6 +221,8 @@ type GenerationState = {
   dropBranchRecords: (branchId: string) => void
   /** C6: replaces the stored run with a copy carrying `progress`; no-op for an unknown run. */
   setCloseProgress: (runId: string, progress: CloseProgress) => void
+  /** As `setCloseProgress`, for `metadataProgress`. */
+  setMetadataProgress: (runId: string, progress: MetadataProgress) => void
   setReversalInProgress: (value: boolean) => void
   /**
    * Marks a turn pending on `branchId` until `body` settles; `body` may end the mark sooner.
@@ -362,6 +373,14 @@ const store = createStore<GenerationState>()((set) => ({
       runs.set(runId, { ...run, closeProgress: progress })
       return { txState: { ...s.txState, runs } }
     }),
+  setMetadataProgress: (runId, progress) =>
+    set((s) => {
+      const run = s.txState.runs.get(runId)
+      if (!run) return s
+      const runs = new Map(s.txState.runs)
+      runs.set(runId, { ...run, metadataProgress: progress })
+      return { txState: { ...s.txState, runs } }
+    }),
   setReversalInProgress: (value) =>
     set((s) => ({
       txState: { ...s.txState, reversalInProgress: value },
@@ -452,6 +471,7 @@ export const generationStore = {
   clearDeferredClose: api.clearDeferredClose,
   dropBranchRecords: api.dropBranchRecords,
   setCloseProgress: api.setCloseProgress,
+  setMetadataProgress: api.setMetadataProgress,
   setReversalInProgress: api.setReversalInProgress,
   bracketPendingTurn: api.bracketPendingTurn,
   /** Fires after every state change; returns the unsubscribe. */

@@ -170,7 +170,7 @@ Branched (forks with the branch like every other branch-scoped table).
 | **Lore**         | `title + body`                                       | Stable; re-embed on an edit, the user's or a chapter close's                                  |
 | **Happening**    | `title + description`                                | Stable after creation; re-embed on an edit, the user's or a chapter close's merge             |
 | **Thread**       | `title + description`                                | Stable; re-embed on an edit, the user's or a chapter close's                                  |
-| **Chapter**      | `summary + theme`                                    | Stable after Phase 2 generates; re-embed on user edit                                         |
+| **Chapter**      | `summary + theme`                                    | Stable after Phase 2 generates; re-embed on a user edit or a summary regeneration             |
 | **Scene digest** | composite of structural fields plus optional summary | Per-turn ephemeral; not stored                                                                |
 
 **Entity state is excluded from embeddings.** `visual.*`,

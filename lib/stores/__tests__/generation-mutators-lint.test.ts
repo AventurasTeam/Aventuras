@@ -34,6 +34,8 @@ const BRANCH_DROP_MUTATORS = ['dropBranchRecords']
 
 const RERUN_RECORD_MUTATORS = ['setPendingRerun', 'clearPendingRerun']
 
+const PROGRESS_MUTATORS = ['setCloseProgress', 'setMetadataProgress']
+
 const RECORD_MUTATORS = [
   ...CLOSE_RECORD_MUTATORS,
   ...BRANCH_DROP_MUTATORS,
@@ -65,7 +67,7 @@ async function verdicts(
 }
 
 describe('generationStore mutator lint', () => {
-  it.each([...RUN_MUTATORS, ...RECORD_MUTATORS, 'setCloseProgress'])(
+  it.each([...RUN_MUTATORS, ...RECORD_MUTATORS, ...PROGRESS_MUTATORS])(
     'flags %s called from a component',
     async (mutator) => {
       expect(await flagged(call(mutator), 'components/reader/__mutator-fixture.ts')).toBe(true)
@@ -112,7 +114,7 @@ describe('generationStore mutator lint', () => {
     expect(
       await verdicts('lib/pipeline/runtime/__mutator-fixture.ts', [
         ...RUN_MUTATORS,
-        'setCloseProgress',
+        ...PROGRESS_MUTATORS,
         ...RECORD_MUTATORS,
       ]),
     ).toEqual({
@@ -123,6 +125,7 @@ describe('generationStore mutator lint', () => {
       setCurrentPhase: false,
       recordPhaseResult: false,
       setCloseProgress: false,
+      setMetadataProgress: false,
       setPendingClose: true,
       clearPendingClose: true,
       clearDeferredClose: true,
@@ -136,7 +139,7 @@ describe('generationStore mutator lint', () => {
     expect(
       await verdicts('lib/actions/story-entries/prose-reversal.ts', [
         ...RUN_MUTATORS,
-        'setCloseProgress',
+        ...PROGRESS_MUTATORS,
         ...RECORD_MUTATORS,
       ]),
     ).toEqual({
@@ -147,6 +150,7 @@ describe('generationStore mutator lint', () => {
       setCurrentPhase: false,
       recordPhaseResult: false,
       setCloseProgress: true,
+      setMetadataProgress: true,
       setPendingClose: true,
       clearPendingClose: false,
       clearDeferredClose: true,
@@ -160,7 +164,7 @@ describe('generationStore mutator lint', () => {
     "lets %s write a close's records, but neither a re-run's nor a drop, drive a run nor set progress",
     async (filePath) => {
       expect(
-        await verdicts(filePath, [...RECORD_MUTATORS, 'startRun', 'setCloseProgress']),
+        await verdicts(filePath, [...RECORD_MUTATORS, 'startRun', ...PROGRESS_MUTATORS]),
       ).toEqual({
         setPendingClose: false,
         clearPendingClose: false,
@@ -170,13 +174,14 @@ describe('generationStore mutator lint', () => {
         clearPendingRerun: true,
         startRun: true,
         setCloseProgress: true,
+        setMetadataProgress: true,
       })
     },
   )
 
   it("lets the re-run's start write its record and a close's, but neither drop, drive a run nor set progress", async () => {
     expect(
-      await verdicts(RERUN_START, [...RECORD_MUTATORS, 'startRun', 'setCloseProgress']),
+      await verdicts(RERUN_START, [...RECORD_MUTATORS, 'startRun', ...PROGRESS_MUTATORS]),
     ).toEqual({
       setPendingClose: false,
       clearPendingClose: false,
@@ -186,6 +191,7 @@ describe('generationStore mutator lint', () => {
       clearPendingRerun: false,
       startRun: true,
       setCloseProgress: true,
+      setMetadataProgress: true,
     })
   })
 
@@ -193,7 +199,7 @@ describe('generationStore mutator lint', () => {
     "lets %s drop a branch's records, but write none, drive no run and set no progress",
     async (filePath) => {
       expect(
-        await verdicts(filePath, [...RECORD_MUTATORS, 'startRun', 'setCloseProgress']),
+        await verdicts(filePath, [...RECORD_MUTATORS, 'startRun', ...PROGRESS_MUTATORS]),
       ).toEqual({
         setPendingClose: true,
         clearPendingClose: true,
@@ -203,6 +209,7 @@ describe('generationStore mutator lint', () => {
         clearPendingRerun: true,
         startRun: true,
         setCloseProgress: true,
+        setMetadataProgress: true,
       })
     },
   )

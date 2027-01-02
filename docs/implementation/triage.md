@@ -19,6 +19,23 @@ slice-planning gate forces its resolution before that slice is planned.
 
 ## Inbox
 
+- **Two comments tell how the code used to work,** which
+  `.claude/rules/code.md` bans: the one over `PipelineInputMap`
+  (`lib/pipeline/types.ts`, "it used to fail at runtime") and the one over
+  the suggestion refresh's `yieldsTo`
+  (`lib/pipeline/definitions/suggestion-refresh.ts`, "now a framework
+  backstop rather than the live path"). Found at Slice 7c.7's task reviews
+  (2027-01-01). **Settled by** rewording both to what holds.
+
+- **Two gaps in the tests of a close's progress.** No case shows that
+  another run survives `setCloseProgress`
+  (`lib/stores/generation/generation.test.ts`), and none that the lint
+  keeps it out of `lib/embedder-swap/` and the settings-save files:
+  dropping `CLOSE_PROGRESS_MUTATORS` from either block of
+  `eslint.config.js` leaves `generation-mutators-lint.test.ts` green. Found
+  at Slice 7c.7's task reviews (2027-01-01). **Settled by** a case for
+  each.
+
 - **The embedding upgrade prompt's `Upgrade` stacks two dialogs over an
   unsaved Story Settings tab.** Steps, with an installed app default
   embedder other than the story's: story list, a story's `⋯ → Edit

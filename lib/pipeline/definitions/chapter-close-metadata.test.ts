@@ -7,12 +7,19 @@ import { turnCaptureSink, type TurnCaptureSummary } from '@/lib/diagnostics'
 import { generationStore } from '@/lib/stores'
 
 import { createPhaseDb, type PhaseDb } from './__tests__/phase-db'
-import { closeMetadataPhase, closeSeriesThrough, closeWindowTokens } from './chapter-close-metadata'
-import type {
-  MetadataCallInputs,
-  MetadataCallOutcome,
-  readMetadataInputs,
-  requestChapterMetadata,
+import {
+  closeMetadataPhase,
+  closeSeriesThrough,
+  closeWindowTokens,
+  cutChapterRangeParts,
+} from './chapter-close-metadata'
+import {
+  CLOSE_METADATA_SITE,
+  REGEN_METADATA_SITE,
+  type MetadataCallInputs,
+  type MetadataCallOutcome,
+  type readMetadataInputs,
+  type requestChapterMetadata,
 } from './chapter-close-metadata-call'
 import { normalizeChapterMetadata } from './chapter-metadata-schema'
 import { closePartsOf, requireCloseModelConfig, setCloseRange } from './close-intermediates'
@@ -263,12 +270,13 @@ describe('closeMetadataPhase', () => {
     const { events, result } = await drain(ctx)
 
     expect(result).toEqual({ status: 'completed' })
-    expect(readInputsMock).toHaveBeenCalledWith(ctx)
+    expect(readInputsMock).toHaveBeenCalledWith(ctx, CLOSE_METADATA_SITE)
     expect(requestMock).toHaveBeenCalledWith(
       ctx,
       RANGE,
       [{ part: 1, startEntryId: 'e1', endEntryId: 'e7', tokens: 154 }],
       inputs,
+      CLOSE_METADATA_SITE,
     )
     expect(events).toEqual([
       {
@@ -715,6 +723,62 @@ describe('closeWindowTokens', () => {
         phaseName: 'metadata',
       },
     })
+  })
+})
+
+describe('cutChapterRangeParts', () => {
+  // A closed chapter over e1 to e7, which carry its stamp; e8 and e9 are the open region.
+  const CLOSED = ROWS.map(
+    (row): Row => (row.position <= 7 ? { ...row, chapterId: 'chap_old' } : row),
+  )
+  const CLOSED_RANGE: CloseRange = { chapterId: 'chap_old', startEntryId: 'e1', endEntryId: 'e7' }
+  const { modelConfig } = inputsWith({ providers: [provider('prov_local', { 'lore-model': 100 })] })
+
+  it("cuts a closed chapter's entries for the config's model, writing no intermediate", async () => {
+    insertEntries(CLOSED)
+    const ctx = phaseCtx({ range: null })
+
+    const cut = await cutChapterRangeParts(ctx, CLOSED_RANGE, modelConfig, REGEN_METADATA_SITE)
+
+    expect(cut).toEqual({ ok: true, parts: FOUR_PARTS })
+    expect(ctx.intermediates).toEqual({})
+  })
+
+  it("fails an empty range as phase-logic, in the site's phase and under its label", async () => {
+    insertEntries(CLOSED)
+    const ctx = phaseCtx({ range: null })
+    const range = { ...CLOSED_RANGE, endEntryId: 'e_gone' }
+
+    const cut = await cutChapterRangeParts(ctx, range, modelConfig, REGEN_METADATA_SITE)
+
+    expect(cut).toEqual({
+      ok: false,
+      error: {
+        kind: 'phase-logic',
+        phaseName: 'chapter-metadata',
+        detail: "chapter-summary-regen: chapter chap_old's range holds no entry",
+      },
+    })
+    expect(ctx.intermediates).toEqual({})
+  })
+
+  it("fails as config-resolver in the site's phase when lore-mgmt resolves to no model", async () => {
+    insertEntries(CLOSED)
+    const ctx = phaseCtx({ range: null })
+    const unassigned = inputsWith({ assignments: {} }).modelConfig
+
+    const cut = await cutChapterRangeParts(ctx, CLOSED_RANGE, unassigned, REGEN_METADATA_SITE)
+
+    expect(cut).toEqual({
+      ok: false,
+      error: {
+        kind: 'config-resolver',
+        failure: 'no-profile-assigned',
+        target: 'lore-mgmt',
+        phaseName: 'chapter-metadata',
+      },
+    })
+    expect(ctx.intermediates).toEqual({})
   })
 })
 

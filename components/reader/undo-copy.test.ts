@@ -49,6 +49,10 @@ describe('undoTargetText', () => {
     [{ kind: 'rerun', seen: false, chapterId: 'ch3' }, "Undo chapter 3's re-run…"],
     [{ kind: 'keptClose', seen: false, entryId: 'e4' }, 'Undo the kept close work at entry #4…'],
     [
+      { kind: 'summaryRegen', seen: false, chapterId: 'ch3' },
+      "Undo regenerating chapter 3's summary…",
+    ],
+    [
       { kind: 'row', seen: false, op: 'create', row: { table: 'entities', id: 'ent' } },
       'Undo adding Tobin…',
     ],
@@ -113,9 +117,19 @@ describe('undoTargetText', () => {
     expect(undoTargetText(unset, NAMES, 'redoNotice')).toBe('Redid removing Tobin as lead')
   })
 
+  it('words a summary regeneration in the notice and both redo places, with no ellipsis', () => {
+    const regen: UndoDescription = { kind: 'summaryRegen', seen: false, chapterId: 'ch3' }
+    expect(undoTargetText(regen, NAMES, 'notice')).toBe("Undid regenerating chapter 3's summary")
+    expect(undoTargetText(regen, NAMES, 'redoMenu')).toBe("Redo regenerating chapter 3's summary")
+    expect(undoTargetText(regen, NAMES, 'redoNotice')).toBe(
+      "Redid regenerating chapter 3's summary",
+    )
+  })
+
   it.each<UndoDescription>([
     { kind: 'turn', seen: true, entryId: 'e_unknown' },
     { kind: 'close', seen: false, chapterId: 'ch_unknown' },
+    { kind: 'summaryRegen', seen: false, chapterId: 'ch_unknown' },
     { kind: 'row', seen: false, op: 'update', row: { table: 'lore', id: 'unnamed' } },
     { kind: 'keptClose', seen: false, entryId: null },
     { kind: 'leadSet', seen: false, row: { table: 'entities', id: 'unnamed' } },
@@ -139,6 +153,15 @@ describe('undoConfirmTitle', () => {
     }
     expect(undoConfirmTitle(set, NAMES)).toBe('Undo making Tobin the lead?')
     expect(undoConfirmTitle(unset, NAMES)).toBe('Undo removing Tobin as lead?')
+  })
+
+  it('asks a summary regeneration as a question, or the latest change with no number to name', () => {
+    expect(undoConfirmTitle({ kind: 'summaryRegen', seen: false, chapterId: 'ch3' }, NAMES)).toBe(
+      "Undo regenerating chapter 3's summary?",
+    )
+    expect(
+      undoConfirmTitle({ kind: 'summaryRegen', seen: false, chapterId: 'ch_unknown' }, NAMES),
+    ).toBe('Undo the latest change?')
   })
 
   it('asks the undo as a question', () => {
@@ -316,5 +339,22 @@ describe('undoConfirmRows', () => {
       rows,
     )
     expect(lines).toEqual(['The toll: Created'])
+  })
+
+  it('lists a summary regeneration as the one chapter it modified', () => {
+    const lines = undoConfirmRows(
+      [
+        delta({
+          source: 'lore_agent',
+          targetTable: 'chapters',
+          targetId: 'ch3',
+          entryId: 'e4',
+          undoPayload: { title: 'Old', summary: 'Older.' },
+        }),
+      ],
+      undoNames(rows),
+      rows,
+    )
+    expect(lines).toEqual(['chapter 3: Modified'])
   })
 })
