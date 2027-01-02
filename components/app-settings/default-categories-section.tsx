@@ -102,7 +102,7 @@ export function DefaultCategoriesSection({
   const [pendingDelete, setPendingDelete] = useState<string | null>(null)
   const [resetOpen, setResetOpen] = useState(false)
   const { categories, change } = palettes[shown]
-  // Read live: the dialog unmounts in the render that closes it, so never shows the shorter list.
+  // Read live: the closing dialog is gone before the shorter list could paint.
   const deleteBody = categories.length === 1 ? 'deleteLastBody' : 'deleteBody'
 
   const showMode = (next: string) => {

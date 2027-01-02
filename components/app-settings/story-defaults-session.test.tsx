@@ -527,7 +527,7 @@ describe('the embedder card on the Memory tab', () => {
     expect(tab.dirty()).toEqual(['protected buffer'])
   })
 
-  // A double tap's second touch, queued while the screen rendered.
+  // Before its first scroll the landing can't tell a touch here from one on the screen just left.
   it('takes the focus of a link over a touch that comes before the first frame', async () => {
     mountMemory({ tab: 'memory', highlight: 'embedder' })
 

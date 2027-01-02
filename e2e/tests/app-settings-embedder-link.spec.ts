@@ -35,7 +35,7 @@ test.describe('App Settings · the embedder link', () => {
     await page.mouse.down()
     // Answered only once App Settings has rendered, and the second press comes before that.
     const released = page.mouse.up()
-    await page.waitForTimeout(100)
+    await page.waitForTimeout(40)
     await page.mouse.down()
     await Promise.all([released, page.mouse.up()])
 
