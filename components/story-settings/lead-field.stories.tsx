@@ -25,21 +25,27 @@ const MIRA = character('char_mira', 'Mira')
 
 const shown = externalCell(true)
 
-type HarnessProps = Partial<Omit<LeadFieldProps, 'branchId' | 'active'>>
+type HarnessProps = Partial<Omit<LeadFieldProps, 'active'>>
 
-function Harness({ read, offersNone = true, needed = false, ...gate }: HarnessProps) {
+function Harness({
+  read,
+  offersNone = true,
+  needed = false,
+  disabled = false,
+  disabledReason,
+}: HarnessProps) {
   const live = useBranchLead('b1')
   const active = useSyncExternalStore(shown.subscribe, shown.get)
   return (
     <View className="gap-4 rounded-md bg-bg-base p-4" style={{ width: 720 }}>
       <StorySettingsSaveSessionProvider onCommit={async () => {}} confirmFlagged={false}>
         <LeadField
-          branchId="b1"
           read={read ?? live}
           offersNone={offersNone}
           needed={needed}
           active={active}
-          {...gate}
+          disabled={disabled}
+          disabledReason={disabledReason}
         />
         <StorySettingsSaveBar enabled />
       </StorySettingsSaveSessionProvider>
@@ -253,7 +259,8 @@ export const SaysWhenNoCharacterIsActive: Story = {
 
 const unread = (status: 'pending' | 'failed', retry = () => {}): BranchLeadRead => ({
   status,
-  lead: null,
+  branchId: 'b1',
+  lead: undefined,
   characters: [],
   retry,
 })

@@ -3,13 +3,12 @@ import { act, cleanup, render } from '@testing-library/react'
 import { useState, type ReactNode } from 'react'
 import { afterEach, describe, expect, it, vi, type Mock } from 'vitest'
 
-import { StorySettingsStaleStoreError, StorySettingsUnreadableError } from '@/lib/actions'
 import {
-  STORY_SETTINGS_DEFAULTS,
-  type StoryDefinition,
-  type StoryInfoPatch,
-  type StorySettings,
-} from '@/lib/db'
+  StorySettingsStaleStoreError,
+  StorySettingsUnreadableError,
+  type StorySettingsPatch,
+} from '@/lib/actions'
+import { STORY_SETTINGS_DEFAULTS, type StoryDefinition, type StoryInfoPatch } from '@/lib/db'
 import { logger } from '@/lib/diagnostics'
 
 import {
@@ -37,7 +36,7 @@ type SectionFixture = {
   tab: StorySettingsTabId
   rank?: number
   dirtyFields: readonly string[]
-  getPatch: Mock<() => Partial<StorySettings>>
+  getPatch: Mock<() => StorySettingsPatch>
   getColumnPatch?: Mock<() => StoryInfoPatch>
   getDefinitionPatch?: Mock<() => Partial<StoryDefinition>>
   reset: Mock<() => void>
@@ -50,7 +49,7 @@ function makeSection(
   id: string,
   tab: StorySettingsTabId,
   dirtyFields: readonly string[],
-  patch: Partial<StorySettings> = {},
+  patch: StorySettingsPatch = {},
   columns?: StoryInfoPatch,
 ): SectionFixture {
   return {
@@ -132,7 +131,7 @@ describe('StorySettingsSaveSessionProvider — save', () => {
       suggestionsEnabled: true,
     })
     const memory = makeSection('embedding-status', 'generation', ['embedder'], {
-      embedding_model_id: 'Xenova/all-MiniLM-L6-v2',
+      protectedBuffer: 2,
     })
     const chapters = makeSection('chapters', 'generation', ['chapter threshold'], {
       chapterTokenThreshold: 9000,
@@ -147,7 +146,7 @@ describe('StorySettingsSaveSessionProvider — save', () => {
     expect(session.onCommit).toHaveBeenCalledWith({
       settings: {
         suggestionsEnabled: true,
-        embedding_model_id: 'Xenova/all-MiniLM-L6-v2',
+        protectedBuffer: 2,
         chapterTokenThreshold: 9000,
       },
     })
@@ -158,7 +157,7 @@ describe('StorySettingsSaveSessionProvider — save', () => {
       suggestionsEnabled: true,
     })
     const memory = makeSection('embedding-status', 'generation', ['embedder'], {
-      embeddingBackend: 'local',
+      classifierCadence: 3,
     })
     const session = mountSession({ children: sectionsOf(aids, memory) })
 
@@ -180,7 +179,7 @@ describe('StorySettingsSaveSessionProvider — save', () => {
       suggestionsEnabled: true,
     })
     const memory = makeSection('embedding-status', 'generation', ['embedder'], {
-      embeddingBackend: 'local',
+      classifierCadence: 3,
     })
     const session = mountSession({
       children: sectionsOf(aids, memory),
@@ -314,7 +313,7 @@ describe('StorySettingsSaveSessionProvider — save', () => {
       suggestionsEnabled: true,
     })
     const memory = makeSection('embedding-status', 'memory', [], {
-      embedding_model_id: 'Xenova/all-MiniLM-L6-v2',
+      protectedBuffer: 2,
     })
     const session = mountSession({ children: sectionsOf(aids, memory) })
 
@@ -418,7 +417,7 @@ describe('StorySettingsSaveSessionProvider — save', () => {
       suggestionCount: 5,
     })
     const memory = makeSection('embedding-status', 'generation', ['embedder'], {
-      embeddingBackend: 'local',
+      classifierCadence: 3,
     })
     const session = mountSession({ children: sectionsOf(aids, memory) })
 
@@ -463,7 +462,7 @@ describe('StorySettingsSaveSessionProvider — save', () => {
     const aids = makeSection('authoring-aids', 'generation', ['suggestions'], {
       suggestionsEnabled: true,
     })
-    const late = makeSection('embedding-status', 'generation', [], { embeddingBackend: 'local' })
+    const late = makeSection('embedding-status', 'generation', [], { classifierCadence: 3 })
     const session = mountSession({
       children: sectionsOf(aids, late),
       onCommit: vi.fn(() => new Promise<void>((resolve) => releases.push(resolve))),
@@ -587,7 +586,7 @@ describe('StorySettingsSaveSessionProvider — save', () => {
       throw new Error('reset blew up')
     })
     const memory = makeSection('embedding-status', 'generation', ['embedder'], {
-      embeddingBackend: 'local',
+      classifierCadence: 3,
     })
     const session = mountSession({ children: sectionsOf(aids, memory) })
 
@@ -626,7 +625,7 @@ describe('StorySettingsSaveSessionProvider — discard', () => {
       suggestionsEnabled: true,
     })
     const memory = makeSection('embedding-status', 'generation', ['embedder'], {
-      embeddingBackend: 'local',
+      classifierCadence: 3,
     })
     const session = mountSession({ children: sectionsOf(aids, memory) })
 
@@ -689,7 +688,7 @@ describe('StorySettingsSaveSessionProvider — unmount', () => {
       suggestionsEnabled: true,
     })
     const memory = makeSection('embedding-status', 'generation', ['embedder'], {
-      embeddingBackend: 'local',
+      classifierCadence: 3,
     })
     const session = mountSession({ children: sectionsOf(aids, memory) })
     expect(session.api().snapshot.dirtyFields).toHaveLength(2)

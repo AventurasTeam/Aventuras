@@ -39,7 +39,7 @@ vi.mock('@react-navigation/native', async () => {
 
 // Stubbed: the query wants a client and the app database, and no entry pressed here reads it.
 vi.mock('@/hooks/use-branch-lead', () => ({
-  useBranchLead: () => ({ status: 'pending', lead: null, characters: [], retry: () => {} }),
+  useBranchLead: () => ({ status: 'pending', lead: undefined, characters: [], retry: () => {} }),
   useRefetchBranchLeadOnFocus: () => {},
 }))
 
@@ -104,6 +104,7 @@ function press(entry: 'onOpenAppSettings' | 'onOpenDiagnosticsHub'): void {
     <NavigationContext.Provider value={navigation}>
       <NavigationRouteContext.Provider value={top as unknown as RouteValue}>
         <AppActionsMenu
+          gateReason={undefined}
           story={
             storyId == null ? undefined : { storyId, branchId: 'br_9', surface: 'story-settings' }
           }

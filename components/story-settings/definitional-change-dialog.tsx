@@ -17,7 +17,7 @@ type DefinitionalChangeDialogProps = {
   open: boolean
   fields: readonly FlaggedField[]
   /** Lines after the fields' bullets. */
-  notes?: readonly string[]
+  notes: readonly string[]
   saving?: boolean
   onCancel: () => void
   onConfirm: () => void
@@ -27,7 +27,7 @@ type DefinitionalChangeDialogProps = {
 export function DefinitionalChangeDialog({
   open,
   fields,
-  notes = [],
+  notes,
   saving = false,
   onCancel,
   onConfirm,

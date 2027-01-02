@@ -57,10 +57,10 @@ export type GenerationPanelProps = {
   storyStatus: StoryInfo['status']
   /** A turn has been taken on some branch, or the read is pending or failed. */
   hasTurns: boolean
-  /** The tab is shown and the screen focused; every overlay the tab opened closes when it turns false. */
+  /** The tab is shown and the screen focused. Turning false closes the tab's overlays, `ColorPicker`'s aside. */
   active: boolean
-  disabled?: boolean
-  disabledReason?: string
+  disabled: boolean
+  disabledReason: string | undefined
 }
 
 /** What the tab takes over a definition it can read, and over none. */
@@ -83,7 +83,7 @@ export function GenerationPanel({
   storyStatus,
   hasTurns,
   active,
-  disabled = false,
+  disabled,
   disabledReason,
 }: GenerationPanelProps): ReactElement {
   const read = useBranchLead(branchId)
@@ -141,7 +141,6 @@ function UnreadableSections({
             : t('storySettings:generation.definitionCorrupt')}
         </Text>
         <LeadField
-          branchId={branchId}
           read={read}
           offersNone={false}
           needed={false}
@@ -220,7 +219,6 @@ function DefinitionSections({
           disabledReason={disabledReason}
         />
         <LeadField
-          branchId={branchId}
           read={read}
           // The unset reads the stored definition, so the draft has no say in what is offered.
           offersNone={!needsLead(stored.mode, stored.narration)}

@@ -57,17 +57,18 @@ vi.mock('@/hooks/use-route-name', () => ({
 
 // Stubbed: the query wants a client and the app database. Each case sets what a branch reads as.
 const branchLead = vi.hoisted(() => ({
-  reads: new Map<string | null, Partial<BranchLeadRead>>(),
+  reads: new Map<string | null, BranchLeadRead>(),
   refetchOnFocus: vi.fn<(branchId: string | null) => void>(),
 }))
 vi.mock('@/hooks/use-branch-lead', () => ({
-  useBranchLead: (branchId: string | null): BranchLeadRead => ({
-    status: 'pending',
-    lead: null,
-    characters: [],
-    retry: () => {},
-    ...branchLead.reads.get(branchId),
-  }),
+  useBranchLead: (branchId: string | null): BranchLeadRead =>
+    branchLead.reads.get(branchId) ?? {
+      status: 'pending',
+      branchId,
+      lead: undefined,
+      characters: [],
+      retry: () => {},
+    },
   useRefetchBranchLeadOnFocus: branchLead.refetchOnFocus,
 }))
 
@@ -127,7 +128,7 @@ function branchRow(id: string): BranchRow {
 describe('AppActionsMenu navigation', () => {
   it('GO TO and the hub entry both navigate the surface', () => {
     openStory('story_1', 'br_1')
-    render(<AppActionsMenu story={STORY} beforeLeaveStory={leaveAtOnce} />)
+    render(<AppActionsMenu gateReason={undefined} story={STORY} beforeLeaveStory={leaveAtOnce} />)
     entry('open-reader')?.onActivate()
     expect(surfaceNavigate).toHaveBeenCalledWith('/reader-composer/br_1')
     captured.props?.onOpenDiagnosticsHub?.()
@@ -143,6 +144,7 @@ describe('AppActionsMenu navigation', () => {
     })
     render(
       <AppActionsMenu
+        gateReason={undefined}
         story={STORY}
         beforeNavigate={beforeNavigate}
         beforeLeaveStory={leaveAtOnce}
@@ -169,6 +171,7 @@ describe('AppActionsMenu navigation', () => {
     const beforeLeaveStory = vi.fn((proceed: () => void) => proceed())
     render(
       <AppActionsMenu
+        gateReason={undefined}
         story={STORY}
         beforeNavigate={beforeNavigate}
         beforeLeaveStory={beforeLeaveStory}
@@ -204,7 +207,7 @@ describe('AppActionsMenu navigation', () => {
 describe('AppActionsMenu Open App Settings', () => {
   it('offers it on an in-story surface', () => {
     routeName.current = 'world/[branchId]'
-    render(<AppActionsMenu story={STORY} beforeLeaveStory={leaveAtOnce} />)
+    render(<AppActionsMenu gateReason={undefined} story={STORY} beforeLeaveStory={leaveAtOnce} />)
     expect(captured.props?.onOpenAppSettings).toBeTypeOf('function')
   })
 
@@ -237,6 +240,7 @@ describe('AppActionsMenu Open App Settings', () => {
     const beforeLeaveStory = vi.fn((proceed: () => void) => proceed())
     render(
       <AppActionsMenu
+        gateReason={undefined}
         story={STORY}
         beforeNavigate={beforeNavigate}
         beforeLeaveStory={beforeLeaveStory}
@@ -282,7 +286,13 @@ describe('AppActionsMenu Open App Settings and the stack', () => {
     stack.routes = routes
     routeName.current = routes.at(-1)?.name
     const beforeLeaveStory = vi.fn((proceed: () => void) => proceed())
-    render(<AppActionsMenu story={{ ...STORY, surface }} beforeLeaveStory={beforeLeaveStory} />)
+    render(
+      <AppActionsMenu
+        gateReason={undefined}
+        story={{ ...STORY, surface }}
+        beforeLeaveStory={beforeLeaveStory}
+      />,
+    )
     captured.props?.onOpenAppSettings?.()
     return beforeLeaveStory
   }
@@ -355,10 +365,17 @@ describe('AppActionsMenu STORY TOOLS', () => {
   })
 
   const KAEL = { id: 'char_kael', kind: 'character', name: 'Kael' } as Entity
-  const withKael: Partial<BranchLeadRead> = { status: 'ready', characters: [KAEL] }
+  const readyWith = (...characters: Entity[]): BranchLeadRead => ({
+    status: 'ready',
+    branchId: 'br_1',
+    lead: null,
+    characters,
+    retry: () => {},
+  })
+  const withKael = readyWith(KAEL)
   const entryIds = () => rendered()?.storyTools?.entries.map((e) => e.id)
   const renderForStory = () =>
-    render(<AppActionsMenu story={STORY} beforeLeaveStory={leaveAtOnce} />)
+    render(<AppActionsMenu gateReason={undefined} story={STORY} beforeLeaveStory={leaveAtOnce} />)
 
   it('offers the lead entry with no closeChapter, once the branch is read and has a character', () => {
     renderForStory()
@@ -366,7 +383,7 @@ describe('AppActionsMenu STORY TOOLS', () => {
     expect(rendered()?.storyTools).toBeUndefined()
 
     cleanup()
-    branchLead.reads.set('br_1', { status: 'ready', characters: [] })
+    branchLead.reads.set('br_1', readyWith())
     renderForStory()
     expect(rendered()?.storyTools).toBeUndefined()
 
@@ -380,6 +397,7 @@ describe('AppActionsMenu STORY TOOLS', () => {
     branchLead.reads.set('br_open', withKael)
     render(
       <AppActionsMenu
+        gateReason={undefined}
         story={STORY}
         closeChapter={{ branchId: 'br_open', canClose: true }}
         beforeLeaveStory={leaveAtOnce}
@@ -414,6 +432,7 @@ describe('AppActionsMenu STORY TOOLS', () => {
     chapterOverlaysStore.registerSurface({ guard, navigate: vi.fn<(path: string) => void>() })
     render(
       <AppActionsMenu
+        gateReason={undefined}
         story={STORY}
         closeChapter={{ branchId: 'br_open', canClose: true }}
         beforeNavigate={beforeNavigate}
@@ -441,6 +460,7 @@ describe('AppActionsMenu STORY TOOLS', () => {
   it('opens the close modal on the branch canClose was read for, not the story prop', () => {
     render(
       <AppActionsMenu
+        gateReason={undefined}
         story={STORY}
         closeChapter={{ branchId: 'br_open', canClose: true }}
         beforeLeaveStory={leaveAtOnce}
@@ -481,7 +501,7 @@ describe('AppActionsMenu STORY TOOLS', () => {
 
     cleanup()
     captured.props = null
-    render(<AppActionsMenu story={STORY} beforeLeaveStory={leaveAtOnce} />)
+    render(<AppActionsMenu gateReason={undefined} story={STORY} beforeLeaveStory={leaveAtOnce} />)
     expect(rendered()).not.toBeNull()
     expect(rendered()?.storyTools).toBeUndefined()
 
@@ -489,6 +509,7 @@ describe('AppActionsMenu STORY TOOLS', () => {
     captured.props = null
     render(
       <AppActionsMenu
+        gateReason={undefined}
         story={STORY}
         closeChapter={{ branchId: 'br_1', canClose: false }}
         beforeLeaveStory={leaveAtOnce}
@@ -557,7 +578,7 @@ describe('AppActionsMenu hub link', () => {
     openStory('story_1', 'br_1')
     routeName.current = name
     routeParams.current = params
-    render(<AppActionsMenu story={STORY} beforeLeaveStory={leaveAtOnce} />)
+    render(<AppActionsMenu gateReason={undefined} story={STORY} beforeLeaveStory={leaveAtOnce} />)
     captured.props?.onOpenDiagnosticsHub?.()
   }
 
@@ -667,7 +688,11 @@ describe('AppActionsMenu and the hub on the stack', () => {
     routeParams.current = top?.params as Readonly<Record<string, unknown>> | undefined
     const beforeLeaveStory = vi.fn((proceed: () => void) => proceed())
     render(
-      <AppActionsMenu story={story} beforeLeaveStory={story == null ? null : beforeLeaveStory} />,
+      <AppActionsMenu
+        gateReason={undefined}
+        story={story}
+        beforeLeaveStory={story == null ? null : beforeLeaveStory}
+      />,
     )
     return beforeLeaveStory
   }
@@ -782,6 +807,7 @@ describe('AppActionsMenu and the hub on the stack', () => {
       const held: (() => void)[] = []
       render(
         <AppActionsMenu
+          gateReason={undefined}
           story={VIEWED}
           beforeNavigate={(proceed) => held.push(proceed)}
           beforeLeaveStory={leaveAtOnce}
