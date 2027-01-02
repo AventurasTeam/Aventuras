@@ -335,8 +335,9 @@ expects a change waits for it with `waitFor`. One that checks that a
 read changed nothing calls `flushReads()`
 ([`lib/cache/__tests__/flush-reads.ts`](../lib/cache/__tests__/flush-reads.ts))
 first, which runs past every read whose stand-in answers at once,
-whatever the machine's load. A slower read is held by a promise the test
-resolves itself. A pause of some milliseconds can end before the read
+whatever the machine's load. Without React, a zero timer does the same
+for code that runs in microtasks. A slower read is held by a promise the
+test resolves itself. A pause of some milliseconds can end before the read
 does, and the check then passes without having looked.
 
 **Give `beforeEach` a block body.** Vitest treats a **callable**
