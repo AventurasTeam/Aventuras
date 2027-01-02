@@ -52,10 +52,8 @@ function AccordionItem({
         layout={Platform.select({ native: LinearTransition.duration(ACCORDION_TRANSITION_MS) })}
         style={Platform.select({ native: OVERFLOW_HIDDEN })}
       >
-        {/* Styling lives on this plain View rather than on Item: `asChild` routes
-            Item's className onto the Animated.View on native, where NativeWind
-            registers no cssInterop and silently drops it. One owner, both
-            platforms — putting classes in both places doubles the border on web. */}
+        {/* One owner for the classes: Item draws its own too, on native through the
+            Animated.View, and the border would double. */}
         <View className={cn('native:overflow-hidden border-b border-border', className)}>
           {children}
         </View>

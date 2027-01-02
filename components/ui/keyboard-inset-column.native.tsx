@@ -35,9 +35,6 @@ export function KeyboardInsetColumn({
 
   return (
     <Animated.View style={style}>
-      {/* Classes live on this plain View: NativeWind registers cssInterop for RN
-          core components only, so className on a Reanimated Animated.* is
-          dropped, not applied — same reason as components/ui/accordion.tsx. */}
       <View className={cn('flex-1', className)}>{children}</View>
     </Animated.View>
   )

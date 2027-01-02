@@ -29,7 +29,6 @@ function TintLayer(): ReactElement {
     return () => cancelAnimation(opacity)
   }, [opacity])
   const fade = useAnimatedStyle(() => ({ opacity: opacity.value }))
-  // NativeWind drops a className on Animated.View: the colour's class lives on the inner View.
   return (
     <Animated.View
       testID="diagnostics-focus-tint"

@@ -94,10 +94,8 @@ describe('FocusTint on native', () => {
     expect(captured.initial).toBe(share)
   })
 
-  // NativeWind drops a className on Animated.View: the colour has to sit on the inner View.
-  it('styles the animated layer by style alone, taking no touches, over the whole row', () => {
+  it('lays the tint over the whole row, taking no touches', () => {
     render(tint(true))
-    expect(captured.animated).not.toHaveProperty('className')
     expect(captured.animated?.style).toContainEqual(StyleSheet.absoluteFill)
     expect(captured.animated?.style).toContainEqual({ pointerEvents: 'none' })
     expect(captured.animated?.style).toContainEqual({ opacity: 0.5 })

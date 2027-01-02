@@ -436,25 +436,6 @@ info`; edit the title before the "newer model" prompt comes up; press
   Found at Slice 7c.9 (2027-01-02). **Settled by** one patch check, a
   confirm both panels share, and an exported `HeadroomWarning`.
 
-- **A lesson says a class on `Animated.View` does nothing; a phone draws
-  one.** [`nativewind-classname-on-animated-view.md`](./lessons-learned/nativewind-classname-on-animated-view.md)
-  has NativeWind drop `className` on any Reanimated view, on web and
-  native. `PhoneList` in
-  `components/compounds/suggestion-categories-editor.tsx` puts its box's
-  border and corners on an `Animated.View`; the slot's emulator draws
-  them, and they go once the classes do (Slice 7c.9, 2027-01-02). Canon
-  repeats the lesson
-  ([`accordion.md → Card vs strip`](../ui/patterns/accordion.md#card-vs-strip--composition)),
-  and so do comments in `components/ui/accordion.tsx`,
-  `components/ui/keyboard-inset-column.native.tsx`,
-  `components/reader/rail/rail-column.tsx`,
-  `components/diagnostics/pulse-dot.native.tsx` and
-  `components/diagnostics/delta-log/focus-tint.native.tsx` with its test.
-  `components/diagnostics/probe/sections/score-table.native.tsx` says the
-  same of React Native's own `Animated`.
-  Why it works there wasn't looked into. **Settled by** finding that out
-  and correcting the lesson and each of those places.
-
 - **The review window's phone story can miss the touch floor by a rounding
   step.** `Phone390Sheet`
   (`components/chapters/review-window.stories.tsx`) measures its links'

@@ -75,10 +75,10 @@ slice plans when relevant.
   — RN-Web emits `z-index: 0` on the base View style, so a portal
   wrapper caps its own content below a Dialog; lift the ancestor, and
   assert occlusion rather than z-index values.
-- [`className` on a Reanimated `Animated.*` is silently dropped](./nativewind-classname-on-animated-view.md)
-  — NativeWind registers cssInterop for RN core components only and
-  RNW drops unknown props, so the class lands nowhere on either
-  platform; nest a plain `View` and style that.
+- [`className` on an `Animated.*` is dropped on web, drawn on native](./nativewind-classname-on-animated-view.md)
+  — only on native does NativeWind reach the component Reanimated
+  renders inside, and RNW drops unknown props; where both platforms run
+  the file, nest a plain `View` and style that alone.
 - [A `group` or pseudo-class on a native `View` turns it into a `Pressable`](./nativewind-group-view-becomes-pressable.md)
   — css-interop upgrades the host silently and its no-op `onPress`
   eats the parent row's tap; gate the class on the interactive branch.
