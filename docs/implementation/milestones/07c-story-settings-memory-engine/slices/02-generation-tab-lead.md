@@ -1169,6 +1169,11 @@ then `Set lead character…` with its picker.
   where this doc first said it wouldn't. Discard brings back what is
   stored, never what was typed since the last save.
 - **Two stacked pull requests from the start (D3).**
+- **Creative's line is "You direct or write. AI continues the story.",**
+  in the wizard and on the Generation tab: a creative turn is a direction
+  or prose, as
+  [principles.md](../../../../ui/principles.md#mode-lead-and-narration--three-orthogonal-concepts)
+  has it, and the wizard's line named prose alone.
 
 ### Provisional, for the developer to confirm
 
