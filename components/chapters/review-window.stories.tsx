@@ -545,7 +545,7 @@ export const NoToolCalls: Story = {
     // Pins that the note renders, not its wording.
     expect(within(dialog).getByText(t('chapters:review.noToolCalls'))).toBeVisible()
     expect(within(dialog).queryByRole('heading', { name: 'Stopped early', level: 3 })).toBeNull()
-    expect(within(dialog).queryByText('This close changed nothing.')).toBeNull()
+    expect(within(dialog).queryByText('No task changed anything.')).toBeNull()
   },
 }
 
@@ -554,7 +554,7 @@ export const Empty: Story = {
   args: { review: NOTHING },
   play: async () => {
     const dialog = await findWindow()
-    expect(within(dialog).getByText('This close changed nothing.')).toBeVisible()
+    expect(within(dialog).getByText('No task changed anything.')).toBeVisible()
     expect(within(dialog).queryByRole('button', { name: /^Not applied/ })).toBeNull()
     expect(within(dialog).queryByRole('heading', { name: 'Stopped early', level: 3 })).toBeNull()
   },

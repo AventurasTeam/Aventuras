@@ -1,7 +1,12 @@
 import { eq } from 'drizzle-orm'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { generateToolStep, type ResolveModelConfig, type ToolStepCall } from '@/lib/ai'
+import {
+  generateToolStep,
+  type ReplyCutOffFailure,
+  type ResolveModelConfig,
+  type ToolStepCall,
+} from '@/lib/ai'
 import type { ChapterPartCut } from '@/lib/chapters'
 import { branches, entities, lore, type StoryMode } from '@/lib/db'
 import { appSettingsStore, hydrateAppSettings, resetAllStores } from '@/lib/stores'
@@ -512,6 +517,17 @@ describe('Lore in a close', () => {
 
 // memory/chapter-close.md → 3a: a cap of 0 stops creates and keeps updates.
 describe('Lore in a close at a cap of 0', () => {
+  const CUT: ReplyCutOffFailure = {
+    cause: 'max-output',
+    outputTokens: 8_000,
+    reasoningTokens: null,
+    maxOutput: 8_000,
+    window: null,
+    providerId: 'prov_close',
+    modelId: 'lore-model',
+    fromOverride: false,
+  }
+
   let fx: CloseFixture
 
   beforeEach(async () => {
@@ -569,6 +585,52 @@ describe('Lore in a close at a cap of 0', () => {
     expect(result).toEqual({ status: 'completed' })
     expect(generateToolStep).toHaveBeenCalledTimes(1)
     expect(closeLedgerOf(ctx.intermediates)).toEqual({ calls: [], stopped: [], noToolCalls: true })
+  })
+
+  it('says nothing of tool calls when every reply was cut off', async () => {
+    await putLoreRow(fx, { id: LORE_ROWS.eldrin, title: 'House Eldrin' })
+    vi.mocked(generateToolStep).mockResolvedValue({
+      status: 'stopped',
+      reason: 'cut-off',
+      failure: CUT,
+      recoverable: [],
+    })
+    const ctx = closePhaseFor(fx)
+
+    const { result } = await drainApplying(ctx, fx)
+
+    expect(result).toEqual({ status: 'completed' })
+    expect(generateToolStep).toHaveBeenCalledTimes(1)
+    expect(closeLedgerOf(ctx.intermediates)).toEqual({
+      calls: [],
+      stopped: [{ task: 'lore', part: 1, reason: 'cut-off' }],
+      noToolCalls: false,
+    })
+  })
+
+  // The model did answer one part whole, without a tool.
+  it('reports no tool call when one part was cut off and the other answered in plain text', async () => {
+    await putLoreRow(fx, { id: LORE_ROWS.eldrin, title: 'House Eldrin' })
+    vi.mocked(generateToolStep).mockResolvedValueOnce({
+      status: 'stopped',
+      reason: 'cut-off',
+      failure: CUT,
+      recoverable: [],
+    })
+    const ctx = closePhaseFor(fx, [
+      { part: 1, startEntryId: fx.entries[0]!.id, endEntryId: fx.entries[3]!.id, tokens: 0 },
+      { part: 2, startEntryId: fx.entries[4]!.id, endEntryId: fx.entries[6]!.id, tokens: 0 },
+    ])
+
+    const { result } = await drainApplying(ctx, fx)
+
+    expect(result).toEqual({ status: 'completed' })
+    expect(generateToolStep).toHaveBeenCalledTimes(2)
+    expect(closeLedgerOf(ctx.intermediates)).toEqual({
+      calls: [],
+      stopped: [{ task: 'lore', part: 1, reason: 'cut-off' }],
+      noToolCalls: true,
+    })
   })
 
   it('offers read_row and update_lore alone on every request, and lands an update', async () => {

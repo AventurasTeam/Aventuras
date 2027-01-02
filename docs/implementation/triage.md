@@ -294,30 +294,6 @@ info`; edit the title before the "newer model" prompt comes up; press
   Seen in Storybook at Slice 7c.9's planning (2027-01-01). **Settled by**
   choosing the row by the container's width.
 
-- **A close whose steps were all cut off can still say the model may not
-  support tool calling.** A step whose reply is cut off or filtered twice
-  ends `stopped` with no calls, and `runCloseTask`
-  (`lib/pipeline/definitions/close-agent/run-task.ts`) returns there,
-  before `noteToolCall`, having counted the step as sent. When every step
-  of a close ends so, its Review shows the no-tool note beside
-  `Stopped early`, and can blame a model that did call a tool in the cut
-  reply. Found at Slice 7c.9 (2027-01-02), and run at its final review: a
-  close at a cap of 0 with one lore row and a cut-off step recorded
-  `stopped: [cut-off]` with `noToolCalls: true`. **Settled by** the note
-  needing a reply that came back whole, with
-  [chapter-close.md → Tool calling](../memory/chapter-close.md#tool-calling)
-  saying so.
-
-- **The no-tool note can say a close wrote only the chapter when it wrote
-  more.** `review.noToolCalls` (`locales/en/chapters.json`) reads "this
-  close wrote only the chapter itself". A code step writes outside any
-  task: `normalizeStackablesStep`
-  (`lib/pipeline/definitions/close-agent/close-stackables.ts`) folds
-  characters' stackables before the first task. When it changed a row and
-  the model then answered every step in plain text, the note still shows.
-  Read in the code, not run. Found at Slice 7c.9 (2027-01-02). **Settled
-  by** a note that claims only what the tasks did.
-
 - **Small things beside Slice 7c.9's code.** `suggestionCount` in
   `lib/db/stories/story-config-schema.ts` has no `.int()`, so 2.5 parses.
   `fullChapterHint` in `locales/en/story-settings.json` prints its token

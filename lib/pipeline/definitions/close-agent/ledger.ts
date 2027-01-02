@@ -33,7 +33,7 @@ function bounded(text: string): string {
 
 /** chapter-close.md → Review: the run-long ledger the report phase writes as `close_report` (C4). */
 export class CloseLedgerWriter {
-  private stepSent = false
+  private replyRead = false
 
   constructor(
     private readonly ledger: CloseLedger,
@@ -46,13 +46,14 @@ export class CloseLedgerWriter {
     this.ledger.noToolCalls = false
   }
 
-  noteStep(): void {
-    this.stepSent = true
+  /** A reply that came back whole: a cut one's calls are dropped unread. */
+  noteReply(): void {
+    this.replyRead = true
   }
 
-  /** With no step sent no model was offered a tool, so nothing says it can't call one. */
+  /** With no whole reply read, nothing says the model can't call a tool. */
   settleNoToolCalls(): void {
-    if (!this.stepSent) this.ledger.noToolCalls = false
+    if (!this.replyRead) this.ledger.noToolCalls = false
   }
 
   /** C4: a list joins with ", ", a ref (a whole id) is its row's name, every value cut to the bound. */

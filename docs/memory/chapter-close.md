@@ -408,9 +408,10 @@ and a toast when it fails the close modal's confirm, a toast otherwise
 App Settings warns on the `lore-mgmt` assignment long before that. A
 close on a model that takes the tool list and answers in plain text
 finishes every task with no writes; the review says no task called a
-tool. That note needs a step that was sent: a close whose tasks had
-nothing to start from sends none, and its review says nothing of the
-model.
+tool. That note needs a reply that came back whole. A close whose tasks
+had nothing to start from sends no step, and one whose every step
+outgrew the window or came back cut off or filtered lists those stops
+instead; neither review says anything of the model.
 
 ## What chapter-close no longer owns
 
