@@ -873,7 +873,8 @@ One pull request.
   `components/app-settings/settings-links.ts`): the card's head scrolls
   into view and focus moves to it, as a Providers or Profiles link lands
   (`components/app-settings/use-embedder-landing.ts`). The reading order
-  stays canon's, and a plain `tab=memory` link still means the tab.
+  stays canon's, and a plain `tab=memory` link still means the tab. It
+  has an E2E spec of its own, `app-settings-embedder-link.spec.ts`.
 
 ### The brief's other open question
 

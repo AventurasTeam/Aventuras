@@ -400,6 +400,18 @@ info`; edit the title before the "newer model" prompt comes up; press
   Found at Slice 7c.9 (2027-01-02). **Settled by** one patch check, a
   confirm both panels share, and an exported `HeadroomWarning`.
 
+- **A lesson says a class on `Animated.View` does nothing; a phone draws
+  one.** [`nativewind-classname-on-animated-view.md`](./lessons-learned/nativewind-classname-on-animated-view.md)
+  has NativeWind drop `className` on any Reanimated view, on web and
+  native. `PhoneList` in
+  `components/compounds/suggestion-categories-editor.tsx` puts its box's
+  border and corners on an `Animated.View`, and the slot's emulator shows
+  them (Slice 7c.9, 2027-01-02). Two comments repeat the lesson:
+  `components/diagnostics/pulse-dot.native.tsx` and
+  `components/diagnostics/delta-log/focus-tint.native.tsx`. Not looked
+  into. **Settled by** finding out what draws the border, then correcting
+  the lesson or the list.
+
 - **A content edit moves a cut-off turn to "fell back" in the piggyback
   record.** The edit removes `metadata.cutOff`
   (`lib/actions/story-entries/operational.ts`), and the record reads a
