@@ -31,10 +31,6 @@
     "saveAnyway": "Save anyway",
     "fieldSeparator": ": ",
     "consequence": {
-      "mode": {
-        "adventure": "Reframes the user's relationship to the story going forward. Existing entries stay; new generation will treat you as a character.",
-        "creative": "Reframes the user's relationship to the story going forward. Existing entries stay; new generation will treat you as a director."
-      },
       "narration": "Changes the AI's prose voice from the next turn forward. Existing entries are unchanged.",
       "composerWrapPov": "Affects how new user input in Do / Say / Think modes is rendered, and the person suggestions are written in. Existing entries stay as-saved."
     },
@@ -165,7 +161,7 @@
     "leadNeeded": "This story needs a lead on this branch.",
     "leadNeededNoneActive": "This story needs a lead on this branch, and it has no active character. Add or activate one in World.",
     "draftNotice": "Drafts finish in the wizard; mode, narration, lead and story content can't change here.",
-    "flaggedNotice": "Saving a change to mode, narration or wrap point of view asks first, since the story is under way.",
+    "flaggedNotice": "Saving a change to narration or wrap point of view asks first, since the story is under way.",
     "definitionMissing": "This story has no definition stored, so its mode, narration and content can't be edited here.",
     "definitionCorrupt": "This story's definition can't be read, so its mode, narration and content can't be edited here.",
     "axes": "How the story is told",
@@ -174,6 +170,9 @@
       "adventure": "Adventure",
       "creative": "Creative"
     },
+    "modeOpen": "The mode can change until the story has its first turn.",
+    "modeLocked": "The mode is set once the story has its first turn.",
+    "modeLockedSave": "Not saved: this story has had its first turn, so its mode can't change any more.",
     "narration": "Narration",
     "narrationOption": {
       "first": "1st",

@@ -58,14 +58,9 @@ export function definitionDirtyFields(keys: readonly DefinitionKey[]): string[] 
   return keys.map((key) => t(`storySettings:generation.field.${key}`))
 }
 
-export function definitionFlaggedChanges(
-  keys: readonly DefinitionKey[],
-  draft: DefinitionDraft,
-): FlaggedChange[] {
-  const changes: FlaggedChange[] = []
-  if (keys.includes('mode')) changes.push({ key: 'mode', to: draft.mode })
-  if (keys.includes('narration')) changes.push({ key: 'narration' })
-  return changes
+/** The mode is never one: no save changes it once the story has a turn, and none asks before. */
+export function definitionFlaggedChanges(keys: readonly DefinitionKey[]): FlaggedChange[] {
+  return keys.includes('narration') ? [{ key: 'narration' }] : []
 }
 
 /**

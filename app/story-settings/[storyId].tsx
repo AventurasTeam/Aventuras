@@ -77,13 +77,19 @@ export default function StorySettingsRoute() {
   const params = useLocalSearchParams<{ storyId?: string | string[] }>()
   const storyId = singleParam(params.storyId)
   const client = useQueryClient()
+  // Null while the read is pending, blurred or failed, which fails closed: an unneeded confirm
+  // costs a click, a skipped one costs consent, and a mode changed under a turn can't be undone.
+  const [hasTurns, setHasTurns] = useState<boolean | null>(null)
   // All three are in the provider's `save` dep chain; inline arrows would give
   // every consumer a new context identity on each render.
   const onCommit = useCallback(
     async (patch: StorySettingsSessionPatch) => {
       if (storyId == null) return Promise.reject(new Error('Story not found'))
       const result = await saveStorySettingsSession(storyId, patch, ctx)
-      if (result.status === 'rejected') throw saveRejectionError(result.reason, client)
+      if (result.status === 'rejected') {
+        if (result.reason === 'mode locked') setHasTurns(true)
+        throw saveRejectionError(result.reason, client)
+      }
       return result.settings
     },
     [storyId, client],
@@ -106,10 +112,7 @@ export default function StorySettingsRoute() {
     },
     [storyId],
   )
-  // Re-read on every focus: a reader pushed over this screen can add turns.
-  // Fails closed while pending, blurred, or failed — an unneeded confirm costs
-  // a click, a skipped one costs consent.
-  const [hasTurns, setHasTurns] = useState(true)
+  // Re-read on every focus: a reader pushed over this screen can add turns, or take them back.
   useFocusEffect(
     useCallback(() => {
       if (storyId == null) return undefined
@@ -119,7 +122,6 @@ export default function StorySettingsRoute() {
           if (!cancelled) setHasTurns(value)
         })
         .catch((error: unknown) => {
-          if (!cancelled) setHasTurns(true)
           logger.error('action_layer.story_has_turns_failed', {
             storyId,
             error: messageOf(error),
@@ -127,7 +129,7 @@ export default function StorySettingsRoute() {
         })
       return () => {
         cancelled = true
-        setHasTurns(true)
+        setHasTurns(null)
       }
     }, [storyId]),
   )
@@ -136,7 +138,7 @@ export default function StorySettingsRoute() {
       onCommit={onCommit}
       onSaved={onSaved}
       onSaveFailed={onSaveFailed}
-      confirmFlagged={hasTurns}
+      confirmFlagged={hasTurns !== false}
     >
       <StorySettingsSurface storyId={storyId} hasTurns={hasTurns} />
     </StorySettingsSaveSessionProvider>
@@ -148,7 +150,7 @@ function StorySettingsSurface({
   hasTurns,
 }: {
   storyId: string | undefined
-  hasTurns: boolean
+  hasTurns: boolean | null
 }) {
   const router = useRouter()
   const navigation = useNavigation<NavigationProp<ParamListBase>>()

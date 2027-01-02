@@ -413,20 +413,6 @@ info`; edit the title before the "newer model" prompt comes up; press
   at Slice 7c.2's review (2027-01-02). **Settled by** the five bullets and
   that sentence put right.
 
-- **After a mode switch, older turns are read by the new mode.** Both
-  classifiers and the chapter close read every turn of the user's by the
-  story's mode
-  ([`classifier.md → What the classifier reads`](../memory/classifier.md#what-the-classifier-reads)),
-  and since Slice 7c.2 a story's mode can change. A turn sent in
-  adventure and not yet classified at the switch goes to the next pass
-  with creative's rule, under which one that reads as prose is classified
-  like the narration, so a failed attempt can be recorded as a fact; a
-  close reads the whole chapter that way. Nothing on a turn says which
-  mode it was sent in, where the lead has a stamp. The prompts were seen
-  at that slice's review (2027-01-02), with no model run on them.
-  **Settled by** a mode stamp beside the lead's, read by all three, or by
-  canon accepting it. It changes what a pass and a close send.
-
 - **A hidden composer mode comes back armed.** Pick `Say` in adventure,
   save creative on Story Settings · Generation, type a direction in the
   reader, switch back to adventure: the picker shows `Say` again and Send

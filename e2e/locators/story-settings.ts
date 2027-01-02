@@ -210,6 +210,10 @@ export const storySettings = {
         name: `${knownCopy(`storySettings:generation.modeOption.${mode}`)} ${knownCopy(`wizard:frame.mode.${mode}.description`)}`,
         exact: true,
       }),
+  modeLockedLine: (page: Page): Locator =>
+    storySettings
+      .generationPanel(page)
+      .getByText(knownCopy('storySettings:generation.modeLocked'), { exact: true }),
   narrationOption: (page: Page, narration: 'first' | 'second' | 'third'): Locator =>
     page
       .getByRole('radiogroup', {

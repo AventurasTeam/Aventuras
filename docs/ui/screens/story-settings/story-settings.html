@@ -484,7 +484,7 @@
         <!-- Shown once the story has a turn, the confirm's own rule
              (story-settings.md -> Modal-flagged fields). -->
         <div class="warn-box" data-when-turn>
-          <b>&#9888; These fields affect how the AI generates.</b> Saving a change to mode, narration, story language or composer wrap POV (Authoring aids) asks first, since the story is under way. See <code>story-settings.md &rarr; Definitional-change confirmations</code>.
+          <b>&#9888; These fields affect how the AI generates.</b> Saving a change to narration, story language or composer wrap POV (Authoring aids) asks first, since the story is under way. See <code>story-settings.md &rarr; Definitional-change confirmations</code>.
         </div>
 
         <div class="tab-section">
@@ -492,8 +492,11 @@
         </div>
 
         <div class="field-row">
-          <div class="field-label">mode</div>
-          <div class="segment two-line" title="2 options &middot; the field asks for segment by name; left to the Select primitive rule, options with a description are a radio list">
+          <div class="field-label">mode
+            <span class="hint" data-when-turn>The mode is set once the story has its first turn.</span>
+            <span class="hint" data-when-no-turn hidden>The mode can change until the story has its first turn.</span>
+          </div>
+          <div class="segment two-line" data-disabled-when-turn title="2 options &middot; the field asks for segment by name; left to the Select primitive rule, options with a description are a radio list">
             <span class="seg active">Adventure<span class="seg-sub">You play a character. AI runs the world.</span></span>
             <span class="seg">Creative<span class="seg-sub">You direct or write. AI continues the story.</span></span>
           </div>
@@ -1252,13 +1255,12 @@
         as-saved; the changes apply from the next turn forward.
       </div>
       <ul>
-        <li><b>mode</b> — Reframes the user's relationship to the story going forward. New generation will treat you as a <code>character</code> instead of a <code>director</code>.</li>
         <li><b>narration</b> — Changes the AI's prose voice from the next turn forward. Existing entries are unchanged.</li>
         <li><b>storyLanguage</b> — The AI writes in <code>Spanish</code> from the next turn forward. Names, summaries and entries already written stay as they are.</li>
         <li><b>composerWrapPov</b> — Affects how new user input in <code>Do</code> / <code>Say</code> / <code>Think</code> modes is rendered, and the person suggestions are written in. Existing entries stay as-saved.</li>
         <li><b>activePackId</b> — Switches the active pack — the prompt shape rewrites on the next turn. Story content stays; generation patterns change.</li>
       </ul>
-      <!-- Only when a mode or narration change makes the story need a lead and other branches have none. -->
+      <!-- Only when a narration change makes the story need a lead and other branches have none. -->
       <div class="lead">2 other branches have no lead. Each needs one before its next turn.</div>
     </div>
     <div class="def-modal-foot">
@@ -1360,6 +1362,8 @@
   function setEntries(s) {
     entriesState = s;
     document.querySelectorAll('[data-when-turn]').forEach(el => { el.hidden = s !== 'has'; });
+    document.querySelectorAll('[data-when-no-turn]').forEach(el => { el.hidden = s === 'has'; });
+    document.querySelectorAll('[data-disabled-when-turn]').forEach(el => { el.style.opacity = s === 'has' ? 0.5 : 1; });
     document.querySelectorAll('[data-entries]').forEach(b => b.classList.toggle('active', b.dataset.entries === s));
   }
   document.querySelectorAll('[data-entries]').forEach(b => b.addEventListener('click', () => setEntries(b.dataset.entries)));

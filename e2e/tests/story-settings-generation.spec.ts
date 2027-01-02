@@ -9,20 +9,30 @@ import { installEmbedderModel } from '../harness/embedder'
 import { knownCopy } from '../harness/i18n'
 import { launchApp, type LaunchedApp } from '../harness/launch'
 import { promptOf, startMockLlm, type MockLlm } from '../harness/mock-llm'
-import { createSeededUserDataDir, removeUserDataDir, setProviderEndpoint } from '../harness/seed'
+import {
+  createSeededUserDataDir,
+  OPENING_ONLY_BRANCH_ID,
+  OPENING_ONLY_STORY_ID,
+  OPENING_ONLY_TITLE,
+  removeUserDataDir,
+  seedOpeningOnlyStory,
+  setProviderEndpoint,
+  setStoryDefinition,
+} from '../harness/seed'
 import { chrome } from '../locators/chrome'
 import { home } from '../locators/home'
 import { reader } from '../locators/reader'
 import { storySettings } from '../locators/story-settings'
+import { toast } from '../locators/toast'
 
 // The definition save through the real lock and transaction, and the next turn running on it with
 // no reload. Field behaviour is in generation-panel.stories.tsx; write refusals are unit tested.
 
 const HERO_STORY = 'story_hero'
 const HERO_TITLE = 'The Veilstone Courier'
-// Creative and third, with no character.
-const CREATIVE_STORY = 'story_creative'
-const CREATIVE_TITLE = 'Letters to the Drowned'
+// The one seeded story without a turn, so the one whose mode can change; here in adventure.
+const EMPTY_STORY = OPENING_ONLY_STORY_ID
+const EMPTY_TITLE = OPENING_ONLY_TITLE
 const ACTION = 'E2E-GENTAB-U1 The rain stops over the market.'
 const REPLY_MARKER = 'E2E-GENTAB-R1'
 const GENRE = 'E2E salt noir'
@@ -69,6 +79,8 @@ test.describe('story settings — the definition on the Generation tab', () => {
     const seeded = createSeededUserDataDir()
     userDataDir = seeded.userDataDir
     await installEmbedderModel(userDataDir)
+    seedOpeningOnlyStory(seeded.dbPath)
+    setStoryDefinition(seeded.dbPath, EMPTY_STORY, { mode: 'adventure' })
     mock = await startMockLlm()
     mock.setNarrative(`${REPLY_MARKER} The awnings drip, then hold.`)
     setProviderEndpoint(seeded.dbPath, mock.url)
@@ -82,22 +94,73 @@ test.describe('story settings — the definition on the Generation tab', () => {
     removeUserDataDir(userDataDir)
   })
 
-  test('a mode change asks first, lands, and the next turn is narrated by it', async () => {
+  test('wrap point of view locks under an unsaved switch to creative', async () => {
     const page = app.window
-    const before = await definitionOf(page, HERO_STORY)
-    expect(before.mode, 'the seeded story starts in adventure').toBe('adventure')
-    await openGeneration(page, HERO_TITLE)
+    await openGeneration(page, EMPTY_TITLE)
+    const wrapPov = storySettings.wrapPovOption(page, 'first')
+    await expect(wrapPov).toBeEnabled()
+
+    await storySettings.modeOption(page, 'creative').click()
+    await expect(wrapPov).toBeDisabled()
+    expect((await definitionOf(page, EMPTY_STORY)).mode).toBe('adventure')
+
+    // Discarded before the test ends, or the window-close guard holds the app open on its dialog.
+    await storySettings.discard(page).click()
+    await expect(storySettings.save(page)).toBeHidden()
+    await expect(wrapPov).toBeEnabled()
+    await backToReader(page)
+    await backToLibrary(page)
+  })
+
+  test('a mode is refused once a turn landed behind the tab, and the other edit stays', async () => {
+    const page = app.window
+    const before = await definitionOf(page, EMPTY_STORY)
+    await openGeneration(page, EMPTY_TITLE)
+    await storySettings.modeOption(page, 'creative').click()
+    await storySettings.genreLabel(page).fill(GENRE)
+
+    // Behind the app's back, so the tab still holds the answer it read.
+    await queryApp(
+      page,
+      `INSERT INTO story_entries (id, branch_id, position, kind, content, metadata, created_at)
+       SELECT 'entry_e2e_behind', branch_id, 2, 'user_action', content, metadata, 1
+         FROM story_entries WHERE branch_id = ?`,
+      [OPENING_ONLY_BRANCH_ID],
+    )
+    await storySettings.save(page).click()
+
+    await expect(
+      toast.withText(page, knownCopy('storySettings:generation.modeLockedSave')),
+    ).toBeVisible()
+    await expect(storySettings.modeOption(page, 'adventure')).toBeChecked()
+    await expect(storySettings.modeOption(page, 'creative')).toBeDisabled()
+    await expect(storySettings.genreLabel(page)).toHaveValue(GENRE)
+    expect(await definitionOf(page, EMPTY_STORY)).toEqual(before)
+
+    await storySettings.save(page).click()
+    await expect
+      .poll(() => definitionOf(page, EMPTY_STORY))
+      .toEqual({ ...before, genre: { ...before.genre, label: GENRE } })
+    await expect(storySettings.save(page)).toBeHidden()
+
+    await queryApp(page, `DELETE FROM story_entries WHERE id = 'entry_e2e_behind'`, [])
+    await backToReader(page)
+    await backToLibrary(page)
+  })
+
+  test('an empty story changes its mode unasked, and the first turn runs on it and sets it', async () => {
+    const page = app.window
+    const before = await definitionOf(page, EMPTY_STORY)
+    expect(before.mode).toBe('adventure')
+    await openGeneration(page, EMPTY_TITLE)
 
     await storySettings.modeOption(page, 'creative').click()
     await storySettings.save(page).click()
-    await expect(storySettings.confirmSaveAnyway(page)).toBeVisible()
-    await expect(chrome.anyAlertDialog(page)).toContainText(
-      knownCopy('storySettings:confirm.consequence.mode.creative'),
-    )
-    expect(await definitionOf(page, HERO_STORY)).toEqual(before)
-
-    await storySettings.confirmSaveAnyway(page).click()
-    await expect.poll(() => definitionOf(page, HERO_STORY)).toEqual({ ...before, mode: 'creative' })
+    // A confirm would hold the write, so the row moving is the proof none came up.
+    await expect
+      .poll(() => definitionOf(page, EMPTY_STORY))
+      .toEqual({ ...before, mode: 'creative' })
+    await expect(chrome.anyAlertDialog(page)).toHaveCount(0)
     await expect(storySettings.save(page)).toBeHidden()
 
     await backToReader(page)
@@ -109,6 +172,13 @@ test.describe('story settings — the definition on the Generation tab', () => {
     expect(prompt).toContain(NARRATOR.creative)
     expect(prompt).not.toContain(NARRATOR.adventure)
 
+    await storySettings.openFromReader(page).click()
+    await storySettings.generationTab(page).click()
+    await expect(storySettings.modeLockedLine(page)).toBeVisible()
+    await expect(storySettings.modeOption(page, 'creative')).toBeChecked()
+    await expect(storySettings.modeOption(page, 'adventure')).toBeDisabled()
+    await expect(storySettings.narrationOption(page, 'first')).toBeEnabled()
+    await backToReader(page)
     await backToLibrary(page)
   })
 
@@ -132,24 +202,6 @@ test.describe('story settings — the definition on the Generation tab', () => {
     await expect(chrome.anyAlertDialog(page)).toHaveCount(0)
     await expect(storySettings.save(page)).toBeHidden()
 
-    await backToReader(page)
-    await backToLibrary(page)
-  })
-
-  test('wrap point of view unlocks under an unsaved switch to adventure', async () => {
-    const page = app.window
-    await openGeneration(page, CREATIVE_TITLE)
-    const wrapPov = storySettings.wrapPovOption(page, 'first')
-    await expect(wrapPov).toBeDisabled()
-
-    await storySettings.modeOption(page, 'adventure').click()
-    await expect(wrapPov).toBeEnabled()
-    expect((await definitionOf(page, CREATIVE_STORY)).mode).toBe('creative')
-
-    // Discarded before the test ends, or the window-close guard holds the app open on its dialog.
-    await storySettings.discard(page).click()
-    await expect(storySettings.save(page)).toBeHidden()
-    await expect(wrapPov).toBeDisabled()
     await backToReader(page)
     await backToLibrary(page)
   })

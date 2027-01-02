@@ -20,7 +20,9 @@ refer to rather than pointing above: first the rules every list keeps,
 then each list's rules under a heading naming it, in the order the
 reply writes the lists. The rules every list keeps include the mode
 rule, how to read a user's turn
-([`ui/principles.md → Mode`](../ui/principles.md#1-mode--users-relationship-to-the-story)):
+([`ui/principles.md → Mode`](../ui/principles.md#1-mode--users-relationship-to-the-story)),
+which holds for every turn of the story, since its mode is set from the
+first one on:
 in an adventure a user's turn is what the lead does, says or attempts,
 so where the narration after it shows the outcome the narration
 decides it, and what the lead says stands unless the narration

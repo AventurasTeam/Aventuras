@@ -148,16 +148,6 @@ test.describe('story settings — the lead field and the saves around it', () =>
     await page.keyboard.press('Escape')
     await expect(storySettings.leadOption(page, 'Sable')).toBeHidden()
 
-    await storySettings.modeOption(page, 'creative').click()
-    await storySettings.narrationOption(page, 'third').click()
-    await storySettings.leadField(page).click()
-    await expect(storySettings.leadOption(page, 'Sable')).toBeVisible()
-    await expect(storySettings.leadNoneOption(page)).toHaveCount(0)
-    await page.keyboard.press('Escape')
-    await expect(storySettings.leadOption(page, 'Sable')).toBeHidden()
-
-    await storySettings.discard(page).click()
-    await expect(storySettings.save(page)).toBeHidden()
     await settingsToLibrary(page)
   })
 
@@ -191,7 +181,7 @@ test.describe('story settings — the lead field and the saves around it', () =>
     expect(await leadNames(page, branch)).toEqual(['Kael'])
     const [lead] = await flaggedLeads(page, branch)
     const before = await definitionOf(page, HERO_STORY)
-    expect(before.mode).toBe('creative')
+    expect(before.narration).toBe('third')
     await openGeneration(page, HERO_TITLE)
     await expect(storySettings.leadField(page)).toHaveAccessibleName(/Kael/)
 
@@ -200,7 +190,7 @@ test.describe('story settings — the lead field and the saves around it', () =>
       branch,
       lead,
     ])
-    await storySettings.modeOption(page, 'adventure').click()
+    await storySettings.narrationOption(page, 'first').click()
     await expect(storySettings.leadRequiredReason(page)).toHaveCount(0)
     await storySettings.save(page).click()
     await storySettings.confirmSaveAnyway(page).click()
@@ -330,12 +320,12 @@ test.describe("story settings — the lead from the Actions menu's picker", () =
     await expect(home.newStory(page)).toBeVisible()
   })
 
-  test('an unsaved mode that needs a lead waits for the pick, and nothing asks to discard it', async () => {
+  test('an unsaved narration that needs a lead waits for the pick, and nothing asks to discard it', async () => {
     const page = app.window
     expect(await leadNames(page, HERO_BRANCH)).toEqual([])
     await openGeneration(page, HERO_TITLE)
 
-    await storySettings.modeOption(page, 'adventure').click()
+    await storySettings.narrationOption(page, 'first').click()
     await expect(storySettings.leadRequiredReason(page)).toBeVisible()
     await expect(storySettings.save(page)).toBeDisabled()
 
@@ -347,14 +337,14 @@ test.describe("story settings — the lead from the Actions menu's picker", () =
 
     await expect.poll(() => leadNames(page, HERO_BRANCH), { timeout: 15_000 }).toEqual(['Mira'])
     await expect(chrome.leadPicker(page)).toBeHidden()
-    // The mode was never written, and its draft is still there to save.
-    expect((await definitionOf(page, HERO_STORY)).mode).toBe('creative')
-    await expect(storySettings.modeOption(page, 'adventure')).toBeChecked()
+    // The narration was never written, and its draft is still there to save.
+    expect((await definitionOf(page, HERO_STORY)).narration).toBe('third')
+    await expect(storySettings.narrationOption(page, 'first')).toBeChecked()
     await expect(storySettings.save(page)).toBeEnabled()
 
     await storySettings.save(page).click()
     await storySettings.confirmSaveAnyway(page).click()
-    await expect.poll(async () => (await definitionOf(page, HERO_STORY)).mode).toBe('adventure')
+    await expect.poll(async () => (await definitionOf(page, HERO_STORY)).narration).toBe('first')
     await expect(storySettings.save(page)).toBeHidden()
     await settingsToLibrary(page)
   })

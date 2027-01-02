@@ -7,14 +7,19 @@ import { toast } from '@/lib/toast'
 
 import { StorySettingsInvalidSaveError } from './save-session'
 
+function refusedWith(copy: string): Error {
+  toast.error(copy)
+  return new StorySettingsInvalidSaveError(copy)
+}
+
 /**
- * What the route throws for a refused save. A missing lead toasts here: the save bar shows only a
- * reason a section published, and one whose lead read is pending, failed or out of date has none.
+ * What the route throws for a refused save. A missing lead and a locked mode toast here: the save
+ * bar shows only a reason a section published, and one whose read is pending, failed or out of
+ * date has none.
  */
 export function saveRejectionError(reason: StorySettingsRejection, client: QueryClient): Error {
+  if (reason === 'mode locked') return refusedWith(t('storySettings:generation.modeLockedSave'))
   if (reason !== 'needs lead') return new Error(reason)
-  const copy = t('storySettings:generation.leadRequired')
-  toast.error(copy)
   void refreshBranchLead(client)
-  return new StorySettingsInvalidSaveError(copy)
+  return refusedWith(t('storySettings:generation.leadRequired'))
 }

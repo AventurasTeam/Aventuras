@@ -39,6 +39,7 @@ import {
   savesSameDefinition,
   toDefinitionDraft,
   type DefinitionDraft,
+  type DefinitionEdits,
 } from './definition-draft'
 import { flaggedFieldsFor } from './flagged-fields'
 import { LeadField } from './lead-field'
@@ -55,8 +56,8 @@ export type GenerationPanelProps = {
   settings: StorySettings
   definition: StoryDefinitionState
   storyStatus: StoryInfo['status']
-  /** A turn has been taken on some branch, or the read is pending or failed. */
-  hasTurns: boolean
+  /** A turn has been taken on some branch; null while the read is pending or failed. */
+  hasTurns: boolean | null
   /** The tab is shown on a focused screen; false closes its overlays, but for `ColorPicker`'s. */
   active: boolean
   disabled: boolean
@@ -64,7 +65,7 @@ export type GenerationPanelProps = {
 }
 
 /** What the tab takes over a definition it can read, and over none. */
-type SectionsProps = Pick<GenerationPanelProps, 'settings' | 'active'> & {
+type SectionsProps = Pick<GenerationPanelProps, 'settings' | 'hasTurns' | 'active'> & {
   /** Read once, for the lead field and the save's reason alike. */
   read: BranchLeadRead
   /** Its definition and lead can't change here; its authoring aids can. */
@@ -91,6 +92,7 @@ export function GenerationPanel({
   const isDraftStory = storyStatus === 'draft'
   const shared: SectionsProps = {
     settings,
+    hasTurns,
     active,
     read,
     isDraftStory,
@@ -104,7 +106,7 @@ export function GenerationPanel({
           {t('storySettings:generation.draftNotice')}
         </Text>
       ) : null}
-      {hasTurns ? (
+      {hasTurns !== false ? (
         <WarnBox
           testID="generation-flagged-notice"
           message={t('storySettings:generation.flaggedNotice')}
@@ -164,10 +166,19 @@ const NARRATIONS = [
   'third',
 ] as const satisfies readonly StoryDefinition['narration'][]
 
+function withoutMode({ mode: _mode, ...rest }: DefinitionEdits): DefinitionEdits {
+  return rest
+}
+
+function modeHint(locked: boolean): string {
+  return locked ? t('storySettings:generation.modeLocked') : t('storySettings:generation.modeOpen')
+}
+
 function DefinitionSections({
   storyId,
   settings,
   definition,
+  hasTurns,
   active,
   read,
   isDraftStory,
@@ -175,7 +186,16 @@ function DefinitionSections({
   disabledReason,
 }: SectionsProps & { storyId: string; definition: StoryDefinition }) {
   const stored = useMemo(() => toDefinitionDraft(definition), [definition])
-  const { draft, edits, edit, reset } = useHeldEdits(stored, { savesSame: savesSameDefinition })
+  const { draft, edits, edit, setEdits, reset } = useHeldEdits(stored, {
+    savesSame: savesSameDefinition,
+  })
+  // A turn can land under an unsaved mode, which no save can write then. Not while the read is out:
+  // the edit of a story that turns out to have none must survive it.
+  const dropsMode = hasTurns === true && edits.mode !== undefined
+  useEffect(() => {
+    if (dropsMode) setEdits(withoutMode)
+  }, [dropsMode, setEdits])
+  const modeLocked = hasTurns !== false
   const dirtyKeys = definitionDirtyKeys(edits, stored)
   const leadless = useLeadlessBranchCount({
     storyId,
@@ -191,7 +211,7 @@ function DefinitionSections({
     invalidReason: leadSaveRefusal(stored, draft, read)
       ? t('storySettings:generation.leadRequired')
       : undefined,
-    flaggedFields: flaggedFieldsFor(definitionFlaggedChanges(dirtyKeys, draft)),
+    flaggedFields: flaggedFieldsFor(definitionFlaggedChanges(dirtyKeys)),
     confirmNote:
       leadless !== null && leadless > 0
         ? t('storySettings:confirm.otherBranchesNoLead', { count: leadless })
@@ -207,13 +227,15 @@ function DefinitionSections({
       <Group heading={t('storySettings:generation.axes')}>
         <SegmentField
           label={t('storySettings:generation.mode')}
+          hint={isDraftStory ? undefined : modeHint(modeLocked)}
           values={STORY_MODES}
           labelOf={(mode) => t(`storySettings:generation.modeOption.${mode}`)}
           descriptionOf={(mode) => t(`wizard:frame.mode.${mode}.description`)}
           value={draft.mode}
           onChange={(mode) => edit(() => ({ mode }))}
-          disabled={fieldsDisabled}
-          disabledReason={disabledReason}
+          disabled={fieldsDisabled || modeLocked}
+          // The lock outlasts a run, so its line is the reason that holds.
+          disabledReason={modeLocked && !isDraftStory ? modeHint(true) : disabledReason}
         />
         <LeadField
           read={read}
@@ -474,6 +496,7 @@ function Group({ heading, children }: { heading: string; children: ReactNode }) 
 
 function SegmentField<T extends string>({
   label,
+  hint,
   values,
   labelOf,
   descriptionOf,
@@ -483,6 +506,7 @@ function SegmentField<T extends string>({
   disabledReason,
 }: {
   label: string
+  hint?: string
   values: readonly T[]
   labelOf: (value: T) => string
   descriptionOf: (value: T) => string
@@ -492,7 +516,7 @@ function SegmentField<T extends string>({
   disabledReason: string | undefined
 }) {
   return (
-    <FormRow label={label}>
+    <FormRow label={label} hint={hint}>
       <Select
         mode="segment"
         label={label}
