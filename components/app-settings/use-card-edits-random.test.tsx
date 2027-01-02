@@ -41,7 +41,6 @@ type Drafts<TCard, TDraft, TFields extends object> = Pick<
   draftFor: (card: TCard) => TDraft
 }
 
-/** One card's drafts as a walk drives them, over `cardOf` each render's stored values. */
 function mountCard<TCard extends { id: string }, TDraft, TFields extends object>(
   useDrafts: (stored: readonly TCard[]) => Drafts<TCard, TDraft, TFields>,
   cardOf: (stored: Values) => TCard,

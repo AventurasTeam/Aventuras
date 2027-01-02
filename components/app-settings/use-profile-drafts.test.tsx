@@ -307,6 +307,25 @@ describe('useProfileDrafts with its sections', () => {
     expect(probe().session.snapshot.dirtyFields).toEqual([])
   })
 
+  it('keeps an edit typed under a Save, the same text as one that read clean before it', async () => {
+    const gate = Promise.withResolvers<void>()
+    mount(vi.fn(async (_ops: AppSettingsOp[]) => gate.promise))
+    edit(FAST, { name: 'Fast tasks ', temperature: 0.4 })
+    let saving: Promise<unknown> = Promise.resolve()
+    act(() => {
+      saving = probe().session.save()
+    })
+    const renamed = { ...FAST, name: 'Quick' }
+    await storeProfiles([NARRATIVE, renamed, HEAVY])
+    edit(renamed, { name: 'Fast tasks ' })
+    await act(async () => {
+      gate.resolve()
+      await saving
+    })
+
+    expect(probe().session.snapshot.dirtyFields).toContain('Quick profile name')
+  })
+
   it('commits the draft as one profile patch against the stored profile, then resets', async () => {
     // As commitAppSettingsOps does: the store reloads before the commit resolves.
     const onCommit = mount(

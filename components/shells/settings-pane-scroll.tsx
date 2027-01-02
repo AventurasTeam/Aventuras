@@ -7,7 +7,6 @@ import {
   type View,
 } from 'react-native'
 
-/** A settings tab's pane, as a panel's landing uses it. */
 export type SettingsPaneScroll = {
   /** Centres a descendant, unanimated; on native after an async measure, unless a touch comes first. */
   scrollIntoView: (view: View) => void
@@ -75,7 +74,6 @@ export type SettingsPane = {
   onTouchStart: (() => void) | undefined
 }
 
-/** One tab's pane: its scroll handle, and what its `ScrollView` has to report for it. */
 export function useSettingsPane(): SettingsPane {
   const scrollRef = useRef<ScrollView>(null)
   const offset = useRef(0)

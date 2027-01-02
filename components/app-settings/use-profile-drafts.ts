@@ -29,7 +29,6 @@ const RULES: CardRules<ModelProfile, ProfileDraftFields> = {
     !profileDraftDirtyFields(profile, profileDraftOver(profile, edits)).includes(field),
 }
 
-/** The Profiles cards' drafts. */
 export function useProfileDrafts(stored: readonly ModelProfile[]): ProfileDrafts {
   const { held, draftFor, edit, resetDraft } = useCardEdits(stored, RULES)
   return {

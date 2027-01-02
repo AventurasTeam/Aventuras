@@ -214,7 +214,6 @@ const NARROW_PX = 358
 const WIDE_PX = 720
 const RESIZED = 'resized-box'
 
-/** One row in a box whose width a play changes. */
 function ResizedRow() {
   return (
     <View testID={RESIZED} style={{ width: NARROW_PX }}>

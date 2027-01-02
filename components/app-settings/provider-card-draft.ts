@@ -94,7 +94,6 @@ export function draftFromProvider(provider: ProviderInstance): ProviderCardDraft
   }
 }
 
-/** `provider`'s card with `edits` over it. */
 export function providerDraftOver(
   provider: ProviderInstance,
   edits: Readonly<Partial<ProviderCardDraft>>,

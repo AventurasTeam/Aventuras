@@ -9,7 +9,6 @@ import {
 
 import { useAppSettingsSaveSession } from './save-session'
 
-/** One card's edited fields over the card as last stored. */
 export type HeldCard<TCard, TDraft extends object> = Held<TDraft, TCard>
 
 export type CardRules<TCard, TDraft extends object> = HeldEditsRules<TDraft, TCard> & {

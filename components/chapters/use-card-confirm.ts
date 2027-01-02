@@ -14,7 +14,7 @@ export function useCardConfirm<T>({
 }: {
   /** The host screen has focus; losing it closes the confirm. */
   active: boolean
-  /** What the confirm started still runs: only its end closes the confirm, lost focus included. */
+  /** What the confirm started still runs: lost focus leaves it up until that ends. */
   pending?: boolean
 }): {
   target: T | null

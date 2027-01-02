@@ -65,7 +65,6 @@ export async function seedSettings(row: Partial<typeof appSettings.$inferInsert>
     row: readRow,
     provider: (id: string) => rowProvider(t.sqlite, id),
     breakTheReRead: () => breakTheReRead(t.sqlite),
-    /** The re-read works again after `breakTheReRead`. */
     mendTheReRead: () => {
       t.sqlite.prepare('UPDATE app_settings SET appearance = ?').run(appearance)
     },

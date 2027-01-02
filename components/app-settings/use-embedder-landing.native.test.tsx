@@ -35,7 +35,6 @@ vi.mock('@/components/shells/settings-pane-scroll', () => ({
   useSettingsPaneScroll: () => pane,
 }))
 
-/** A touch of the pane. */
 const touch = () => act(() => [...native.acts].forEach((heard) => heard()))
 
 const HEAD = {} as View

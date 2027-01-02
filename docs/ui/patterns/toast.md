@@ -140,8 +140,8 @@ auto-timer.
 
 ## Queue
 
-- **Max simultaneous: 3.** A new arrival on a full queue takes the
-  oldest toast's place at once.
+- **Max simultaneous: 3.** A new arrival on a full queue drops the
+  oldest at once.
 - **Stack direction: newest at top.** Toasts enter from the top
   edge; new arrivals push existing ones down. Bottom-most toast was
   first to land and dismisses soonest.

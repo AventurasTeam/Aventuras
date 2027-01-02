@@ -5,9 +5,7 @@ import { sameDraft } from '../save-session-snapshot'
 
 export type Values = Readonly<Record<string, string>>
 
-/** A section whose edits are held over stored values, as a walk drives it. */
 export type WalkedSection = {
-  /** What each field shows. */
   draft: () => Values
   /** What the session compares before and after a Save, which writes all of it. */
   snapshot: () => Values

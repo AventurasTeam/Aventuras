@@ -26,7 +26,6 @@ const RULES: CardRules<ProviderInstance, ProviderCardDraft> = {
     !providerDraftDirtyFields(provider, providerDraftOver(provider, edits)).includes(FIELD_OF[key]),
 }
 
-/** The Providers cards' drafts. */
 export function useProviderDrafts(stored: readonly ProviderInstance[]): ProviderDrafts {
   return useCardEdits(stored, RULES)
 }

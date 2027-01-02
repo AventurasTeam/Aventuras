@@ -113,7 +113,6 @@ export function profileDraftFromFields({
   }
 }
 
-/** `profile`'s card with `edits` over it. */
 export function profileDraftOver(
   profile: ModelProfile,
   edits: Readonly<Partial<ProfileDraftFields>>,
