@@ -1,13 +1,22 @@
 import type { Meta, StoryObj } from '@storybook/react-native-web-vite'
+import { useQueryClient } from '@tanstack/react-query'
 import { useCallback, useState, useSyncExternalStore } from 'react'
 import { View } from 'react-native'
 import { expect, fn, screen, userEvent, waitFor, within } from 'storybook/test'
 
+import { Button } from '@/components/ui/button'
+import { Text } from '@/components/ui/text'
 import { TierMark, waitForTier } from '@/hooks/tier-probe'
+import {
+  BranchLeadReadProvider,
+  refreshBranchLead,
+  type BranchLeadReads,
+} from '@/hooks/use-branch-lead'
 import type { StorySettingsSessionPatch } from '@/lib/actions'
 import {
   APP_SETTINGS_DEFAULTS,
   STORY_SETTINGS_DEFAULTS,
+  type Entity,
   type ModelProfile,
   type ProviderInstance,
   type StoryDefinition,
@@ -247,11 +256,25 @@ async function seedWindow(window: number) {
   if (result.status !== 'ok') throw new Error(`App settings seed rejected: ${result.error}`)
 }
 
+const readCharacters = fn<BranchLeadReads['characters']>()
+const LEAD_READS: BranchLeadReads = {
+  characters: (branchId) => readCharacters(branchId),
+  leadlessBranches: async () => 0,
+}
+const ledBy = (id: string) => async () => [{ id, kind: 'character', isLead: 1 } as Entity]
+
 /** The Memory knobs with the line in their summary slot, over a row the commit refreshes. */
-function Panel({ definition = READABLE }: { definition?: StoryDefinitionState }) {
+function Panel({
+  definition = READABLE,
+  branchId = 'br_1',
+}: {
+  definition?: StoryDefinitionState
+  branchId?: string | null
+}) {
   const [reads] = useState(() => stub.reads)
   const [cell] = useState(() => externalCell(STORY_SETTINGS_DEFAULTS))
   const settings = useSyncExternalStore(cell.subscribe, cell.get)
+  const client = useQueryClient()
   const commit = useCallback(
     async (patch: StorySettingsSessionPatch) => {
       await onCommit(patch)
@@ -261,21 +284,27 @@ function Panel({ definition = READABLE }: { definition?: StoryDefinitionState })
   )
   return (
     <HeadroomReadsContext.Provider value={reads}>
-      <StorySettingsSaveSessionProvider onCommit={commit} confirmFlagged={false}>
-        <MemoryKnobsPanel
-          settings={settings}
-          budgetsSummary={(draft) => (
-            <MemoryHeadroomLine
-              branchId="br_1"
-              settings={settings}
-              definition={definition}
-              draft={draft}
-              active
-            />
-          )}
-        />
-        <StorySettingsSaveBar enabled />
-      </StorySettingsSaveSessionProvider>
+      <BranchLeadReadProvider value={LEAD_READS}>
+        <StorySettingsSaveSessionProvider onCommit={commit} confirmFlagged={false}>
+          <MemoryKnobsPanel
+            settings={settings}
+            budgetsSummary={(draft) => (
+              <MemoryHeadroomLine
+                branchId={branchId}
+                settings={settings}
+                definition={definition}
+                draft={draft}
+                active
+              />
+            )}
+          />
+          <StorySettingsSaveBar enabled />
+        </StorySettingsSaveSessionProvider>
+        {/* What a lead write calls once it lands, the menu's picker's among them. */}
+        <Button onPress={() => void refreshBranchLead(client, 'br_1')}>
+          <Text>Lead written</Text>
+        </Button>
+      </BranchLeadReadProvider>
     </HeadroomReadsContext.Provider>
   )
 }
@@ -299,6 +328,7 @@ const meta: Meta<typeof MemoryHeadroomView> = {
     stub = stubReads()
     onCommit.mockReset()
     onCommit.mockResolvedValue(undefined)
+    readCharacters.mockReset().mockImplementation(ledBy('char_kael'))
     await seedWindow(WINDOW)
   },
 }
@@ -494,6 +524,73 @@ export const DefinitionMissing: Story = {
 // A readable mode isn't a readable definition.
 export const DefinitionCorrupt: Story = {
   render: () => <Panel definition={{ status: 'corrupt', mode: 'creative' }} />,
+  play: unreadableDefinitionPlay,
+}
+
+/** A lead write moves none of the line's other triggers, and it changes what a happening costs. */
+export const AnotherLeadReadsBothAgain: Story = {
+  render: () => <Panel />,
+  play: async () => {
+    await land(13_080)
+    const before = remainingLine(5500, 52_400, WINDOW)
+    await waitFor(() => expect(shown()).toBe(before), WAIT)
+    expect(stub.rowReads()).toBe(1)
+
+    readCharacters.mockImplementation(ledBy('char_mira'))
+    await userEvent.click(screen.getByRole('button', { name: 'Lead written' }))
+    await waitFor(() => expect(stub.estimates).toHaveLength(2), WAIT)
+    expect(stub.rowReads()).toBe(2)
+    expect(shown()).toBe(before)
+    await land(14_000)
+    await waitFor(() => expect(shown()).toBe(remainingLine(5500, 51_500, WINDOW)), WAIT)
+  },
+}
+
+let answerLead: (rows: readonly Entity[]) => void = () => {}
+
+/** Read before the lead is known, the first show would estimate once for no lead, then again. */
+export const TheFirstShowWaitsForTheLead: Story = {
+  render: () => <Panel />,
+  beforeEach: () => {
+    readCharacters.mockImplementation(
+      () =>
+        new Promise((answer) => {
+          answerLead = answer
+        }),
+    )
+  },
+  play: async () => {
+    await waitFor(() => expect(readCharacters).toHaveBeenCalledTimes(1), WAIT)
+    // The edit renders after the mount's effects ran, so a read started there has been counted.
+    await replaceText('memory-budget-lore', '2000')
+    await waitFor(() => expect(shown()).toBe(`${totalLine(5700)}${COPY.loading}`), WAIT)
+    expect(stub.estimates).toHaveLength(0)
+    expect(stub.rowReads()).toBe(0)
+
+    answerLead(await ledBy('char_kael')())
+    await land(13_080)
+    await waitFor(() => expect(shown()).toBe(remainingLine(5700, 52_400, WINDOW)), WAIT)
+    expect(stub.estimates).toHaveLength(1)
+    expect(stub.rowReads()).toBe(1)
+  },
+}
+
+/** Without its lead's name the estimate is a little off, which beats none. */
+export const AFailedLeadReadStillEstimates: Story = {
+  render: () => <Panel />,
+  beforeEach: () => {
+    readCharacters.mockRejectedValue(new Error('disk I/O error'))
+  },
+  play: async () => {
+    await land(13_080)
+    await waitFor(() => expect(shown()).toBe(remainingLine(5500, 52_400, WINDOW)), WAIT)
+    expect(stub.estimates).toHaveLength(1)
+  },
+}
+
+/** Its lead is never read, and the line must not wait for it. */
+export const NoCurrentBranchShowsTheFailedNote: Story = {
+  render: () => <Panel branchId={null} />,
   play: unreadableDefinitionPlay,
 }
 
