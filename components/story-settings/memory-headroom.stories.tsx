@@ -548,7 +548,7 @@ export const AnotherLeadReadsBothAgain: Story = {
 
 let answerLead: (rows: readonly Entity[]) => void = () => {}
 
-/** Read before the lead is known, the first show would estimate once for no lead, then again. */
+/** Started before the lead is known, the first show would estimate twice. */
 export const TheFirstShowWaitsForTheLead: Story = {
   render: () => <Panel />,
   beforeEach: () => {
@@ -575,7 +575,7 @@ export const TheFirstShowWaitsForTheLead: Story = {
   },
 }
 
-/** Without its lead's name the estimate is a little off, which beats none. */
+/** The estimate reads the lead itself, so a failed read here mustn't hold it back. */
 export const AFailedLeadReadStillEstimates: Story = {
   render: () => <Panel />,
   beforeEach: () => {

@@ -938,8 +938,9 @@ branch's lead, which the screen's Actions menu reads too.
   prompt names the lead, a happening's knowers are counted with it, and
   a lead set from the Actions menu settles no run), and when the stored
   settings or definition change, as a save on any tab does. The first
-  estimate waits for the lead to be read; a lead that can't be read
-  counts as none. The render fires debounced
+  estimate waits for the lead to be read, so a first show estimates
+  once; a failed read holds nothing back, since the estimate reads the
+  lead itself. The render fires debounced
   (~200 ms) when prompt-affecting draft fields change. No estimate
   starts, from any trigger, while `partialChapterBuffer` or
   `protectedBuffer` is temporarily invalid, and the last figure holds;
