@@ -154,6 +154,13 @@
   },
   "generation": {
     "leadRequired": "This mode or narration needs a lead on this branch. Set one first.",
+    "lead": "Lead character",
+    "leadHint": "Set per branch. A change applies at once, and undo in the reader reverses it.",
+    "leadNone": "No lead",
+    "leadLoading": "Reading this branch's characters…",
+    "leadFailed": "Couldn't read this branch's characters.",
+    "leadRetry": "Try again",
+    "leadNeeded": "This story needs a lead on this branch.",
     "authoringAids": "Authoring aids",
     "suggestions": "Suggestions",
     "suggestionsHint": "Offer tappable next-turn suggestions after each AI reply.",
