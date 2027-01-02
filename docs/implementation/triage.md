@@ -304,7 +304,11 @@ info`; edit the title before the "newer model" prompt comes up; press
   [`tech-stack.md`](../tech-stack.md)'s list of what TanStack Query caches
   leaves out the Diagnostics Hub's and the probe's reads, the collision
   modal's lead stamps, the close modal's entry times, the close review and
-  the Advanced tab's branch line.
+  the Advanced tab's branch line. Found at Slice 7c.2's reviews
+  (2027-01-02), it also leaves out that slice's two reads, a branch's lead
+  and characters (`hooks/use-branch-lead.ts`) and the count of a story's
+  other branches without a lead
+  (`components/story-settings/use-leadless-branch-count.ts`).
 - **Seven reads log a failure unless it was aborted, each in its own
   copy.** `readOrLog` in `components/story-settings/use-branch-line.ts`,
   and the same few lines in six reads under `components/diagnostics/`
@@ -503,3 +507,78 @@ info`; edit the title before the "newer model" prompt comes up; press
   7c.4's closing review (2027-01-01); the lists are older. **Settled
   by** deriving the lists from `TEMPLATE_IDS` as the parity tests do,
   or failure messages that name the list.
+
+- **`ColorPicker`'s custom-colour popover outlives its tab.** Every Story
+  Settings tab stays mounted while hidden, and nothing tells the picker
+  (`components/ui/color-picker.tsx`) that its host has hidden: on web its
+  popover is uncontrolled, and on a phone the Sheet's open state is the
+  picker's own. A tab change that presses nothing outside it, as a link
+  arriving does, leaves it over the next tab, where `Apply` edits the
+  hidden one. It holds for a suggestion category on Generation and the
+  accent on About; App Settings' Appearance uses the same picker. Since
+  Slice 7c.2 the Generation tab closes everything else it opened. Read
+  from the code at that slice's planning (2027-01-01), not run. **Settled
+  by** a prop that closes the picker, passed by all three hosts. Not by
+  `disabled`: a run holds an open popover without closing it, which
+  `authoring-aids-panel.stories.tsx` pins.
+
+- **Three hooks set a lead.** `useLeadWrite`
+  (`components/entity/use-lead-write.ts`), the peek's `useSetLead`
+  (`components/reader/peek/use-set-lead.ts`) and World's `onSetLead`
+  (`app/world/[branchId].tsx`) each call `setBranchLead`, toast a refusal
+  through `leadRejectionText` and log a failure under a kind of its own.
+  Only the first two ignore a second press while one is out, only the
+  first refreshes the lead query and says whether the write landed, and
+  only World toasts a success. Slice 7c.2 left the older two alone as out
+  of scope (2027-01-01). **Settled by** all three on `useLeadWrite`, the
+  success toast staying with the caller.
+
+- **Enter in World's placement picker can take a choice over the place
+  typed.** `components/world/detail/placement-field.tsx:155-175` lists
+  `Top level`, and `Unknown` while it is offered, ahead of the places
+  under a search too, and the list highlights its first row on every
+  non-empty query (`components/ui/use-searchable-list.ts:56-61`). For a
+  place whose name shares text with either label, such as `Hilltop` typed
+  as `top`, `Enter` takes the choice. `EntityPicker`'s none row goes last
+  while a search is active for the same reason. Read in the code, not
+  run. Found at Slice 7c.2's reviews (2027-01-02). **Settled by** the
+  choices going last while anything is typed.
+
+- **The placement picker writes `EntityPickerRow` out again.** Its place
+  row (`components/world/detail/placement-field.tsx:92-104`, with
+  `StatusTag` at `:43-51`) repeats the markup of `EntityPickerRow`
+  (`components/compounds/entity-picker.tsx:59-86`), which is exported
+  since Slice 7c.2. Found at Slice 7c.2's reviews (2027-01-02). **Settled
+  by** the place row rendering `EntityPickerRow`.
+
+- **A picker field's accessible name leaves out its placeholder.**
+  `components/compounds/picker-field.tsx:67-68` names the trigger by its
+  label alone unless a value is shown, and that name replaces the text
+  inside (`:83`, `:100-106`). So a screen reader hears only the field's
+  label while the field shows its placeholder: on the Generation tab's
+  lead field, `No lead` or `Reading this branch's characters…`. Read in
+  the code, not heard. Found at Slice 7c.2's reviews (2027-01-02).
+  **Settled by** the name taking the placeholder while there is no value.
+
+- **A suggestion category's colour swatches overflow its row in a narrow
+  web window.** At 390 px in the web Storybook they run under the row's
+  delete icon and squash the label input. The web row sets the label and
+  the `ColorPicker` side by side at any width
+  (`components/compounds/suggestion-categories-editor.tsx:258-261`,
+  `stacked={false}` at `:334`); only the native row stacks them. Not
+  checked on Android. Found at Slice 7c.2's reviews (2027-01-02).
+  **Settled by** the web row stacking them when narrow.
+
+- **Authoring aids' two confirms don't pass `busy`.** A run that starts
+  while the category delete or the reset confirm is up disables its
+  action (`components/story-settings/authoring-aids-panel.tsx:351`,
+  `:378`), and neither `AlertDialogContent` (`:335`, `:362`) passes
+  `busy`, against
+  [`alert-dialog.md → Busy`](../ui/patterns/alert-dialog.md#busy). That
+  page's "Used by" also leaves out these two, the wizard's replace confirm
+  (`components/wizard/step-world.tsx:252-277`) and the
+  definitional-change dialog
+  (`components/story-settings/definitional-change-dialog.tsx`), among
+  others. Read in the code, not run. Found at Slice 7c.2's reviews
+  (2027-01-02). **Settled by** `busy={disabled}` on the two, and the list
+  brought up to date.
