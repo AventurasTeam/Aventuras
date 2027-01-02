@@ -19,7 +19,7 @@ const PHONE = { viewport: { value: 'phone390' } }
 const SAVE = new RegExp(`^${t('saveBar.save')}`)
 
 const COPY = {
-  intro: t('settings:storyDefaults.intro'),
+  intro: t('settings:storyDefaults.introMemory'),
   limitsHint: t('settings:storyDefaults.limits.hint'),
   loreCreates: t('settings:storyDefaults.limits.loreCreates'),
   loreCreatesCaption: t('settings:storyDefaults.limits.loreCreatesCaption'),

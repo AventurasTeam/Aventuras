@@ -91,7 +91,7 @@ export function StoryDefaultsMemoryPanel({
     <View testID="story-defaults-memory" className="gap-6" onTouchStart={letGo}>
       <View className="gap-6" onLayout={onLayoutAbove}>
         <Text size="sm" variant="muted">
-          {t('settings:storyDefaults.intro')}
+          {t('settings:storyDefaults.introMemory')}
         </Text>
         <ChapterCloseSection {...sectionProps} />
         <PromptContextSection {...sectionProps} />

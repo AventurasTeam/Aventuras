@@ -631,6 +631,7 @@
   },
   "storyDefaults": {
     "intro": "Defaults for new stories. Existing stories keep their own settings.",
+    "introMemory": "Defaults for new stories. Existing stories keep their own settings, but the app-wide limits at the end apply to every story.",
     "budgets": {
       "ofWindow": "Budgets: {{total, number}} tokens of {{window, number}} default narrative window (before scene, history & prompt overhead)"
     },
