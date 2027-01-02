@@ -53,9 +53,15 @@ export type SaveOutcome =
  * How the session reads a commit's throw. `stale-store`: written, only the re-read failed.
  * `unreadable`: written, the stored result no longer parses. `stale-reference`: refused whole
  * because a draft names something gone, or something the row no longer admits; the reloaded
- * store shows why. `failed`: anything else.
+ * store shows why. `refused`: refused whole by a check no section had made, whose reason the
+ * surface shows itself. `failed`: anything else.
  */
-export type CommitErrorKind = 'stale-store' | 'unreadable' | 'stale-reference' | 'failed'
+export type CommitErrorKind =
+  | 'stale-store'
+  | 'unreadable'
+  | 'stale-reference'
+  | 'refused'
+  | 'failed'
 
 /** One dirty section's part of a save. */
 export type SessionPart<TContribution> = { id: string; contribution: TContribution }
@@ -86,7 +92,7 @@ export type SaveSessionProviderProps<TPayload> = {
   /** Commits the merged write. Called at most once per save, never when nothing is dirty. */
   onCommit: (payload: TPayload) => Promise<unknown>
   onSaved?: () => void
-  /** Called for every commit that throws, written or not, except a stale reference (`invalid`). */
+  /** Called for every commit that throws, written or not, except one that reads `invalid`. */
   onSaveFailed?: (error: unknown) => void
   /** Whether a dirty flagged field needs confirming before the commit. Defaults to false. */
   confirmFlagged?: boolean
@@ -147,6 +153,8 @@ export type SectionRegistration<TTab extends string, TContribution> = {
   invalidReason?: string
   /** The flagged fields among this section's dirty ones, for the save-time confirmation. */
   flaggedFields?: readonly FlaggedField[]
+  /** One line the confirmation adds under its fields; it raises none by itself. */
+  confirmNote?: string
   /**
    * Drop this section's local draft so it re-derives from stored values. Fires on Discard, on
    * `discardOwner` for its owner, and after a save for each section whose draft still matches
@@ -429,13 +437,13 @@ export function createSaveSession<TTab extends string, TContribution, TPayload>(
           await onCommit(merge(parts))
         } catch (error) {
           const errorKind = classifyError(error)
-          if (errorKind === 'stale-reference') {
+          if (errorKind === 'stale-reference' || errorKind === 'refused') {
             // The check above, found late: rolled back whole, so nothing failed and a waiting
             // leave stays queued. The reason may publish from the reloaded store after this.
             const { invalid } = computeSessionSnapshot(stateRef.current.sections, tabOrder)
             logger.warn(kind('save_blocked'), {
               sectionId: invalid?.sectionId,
-              cause: 'stale-reference',
+              cause: errorKind,
             })
             ended =
               invalid == null
@@ -677,6 +685,7 @@ export function createSaveSession<TTab extends string, TContribution, TPayload>(
     getDraftSnapshot,
     invalidReason,
     flaggedFields,
+    confirmNote,
     reset,
   }: SectionRegistration<TTab, TContribution>): void {
     const registry = useContext(SectionRegistryContext)
@@ -718,8 +727,9 @@ export function createSaveSession<TTab extends string, TContribution, TPayload>(
         dirtyFields: fieldsRef.current,
         invalidReason: invalidReason || undefined,
         flaggedFields: flaggedRef.current,
+        confirmNote,
       })
-    }, [publish, id, tab, rank, dirtyKey, flaggedKey, invalidReason])
+    }, [publish, id, tab, rank, dirtyKey, flaggedKey, invalidReason, confirmNote])
 
     useEffect(() => () => unpublish(id), [unpublish, id])
   }

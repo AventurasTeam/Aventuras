@@ -10,7 +10,7 @@
 import type { Meta, StoryObj } from '@storybook/react-native-web-vite'
 import { useState, type ComponentProps } from 'react'
 import { View } from 'react-native'
-import { expect, screen, spyOn, userEvent, waitFor, within } from 'storybook/test'
+import { expect, fireEvent, fn, screen, spyOn, userEvent, waitFor, within } from 'storybook/test'
 
 import { TierMark, viewportSettled, waitForTier } from '@/hooks/tier-probe'
 import { themes } from '@/lib/themes'
@@ -560,6 +560,140 @@ export const RadioBranchesStayControlledWhenCleared: Story = {
       warn.mockRestore()
       error.mockRestore()
     }
+  },
+}
+
+const DESCRIBED_OPTIONS: SelectOption[] = [
+  { value: 'brief', label: 'Brief', description: 'A few lines.' },
+  { value: 'even', label: 'Even', description: 'About a page.' },
+  { value: 'long', label: 'Long', description: 'As much as it takes.' },
+]
+const DESCRIBED_CELLS = [
+  ['Brief', 'A few lines.'],
+  ['Even', 'About a page.'],
+  ['Long', 'As much as it takes.'],
+] as const
+
+/** Both lines of every cell in cells of one width, the picked one's in the accent's own text colour. */
+function expectTwoLines(group: HTMLElement, picked: number): void {
+  const cells = within(group).getAllByRole('radio')
+  expect(cells).toHaveLength(3)
+  // Past the divider, the 1 px left border of every cell but the first.
+  const widths = cells.map((cell) => cell.getBoundingClientRect().width - cell.clientLeft)
+  for (const width of widths) expect(width).toBeCloseTo(widths[0]!, 0)
+  for (const [i, [label, line]] of DESCRIBED_CELLS.entries()) {
+    const cell = cells[i]!
+    expect(cell).toHaveAccessibleName(`${label} ${line}`)
+    expect(cell).toHaveAttribute('aria-checked', String(i === picked))
+    const top = within(cell).getByText(label)
+    const under = within(cell).getByText(line)
+    expect(under).toBeVisible()
+    expect(under.getBoundingClientRect().top).toBeGreaterThanOrEqual(
+      top.getBoundingClientRect().bottom,
+    )
+    expect(getComputedStyle(cell).padding).toBe('10px 12px')
+    expect(getComputedStyle(cell).gap).toBe('2px')
+    expect(getComputedStyle(top).fontWeight).toBe('500')
+    expect(getComputedStyle(under).fontWeight).toBe('400')
+    expect(getComputedStyle(top).fontSize).toBe('14px')
+    expect(getComputedStyle(under).fontSize).toBe('12px')
+    const [over, below] = [getComputedStyle(top).color, getComputedStyle(under).color]
+    if (i === picked) {
+      expect(below).toBe(over)
+      expect(getComputedStyle(under).opacity).toBe('0.8')
+    } else {
+      expect(below).not.toBe(over)
+      expect(getComputedStyle(under).opacity).toBe('1')
+    }
+  }
+}
+
+/** A caller that asks for `segment` gets an option's description as its cell's second line. */
+export const SegmentWithDescriptions: Story = {
+  render: () => (
+    <View className="p-4" style={{ width: 400 }}>
+      <Stateful initial="brief" mode="segment" label="Length" options={DESCRIBED_OPTIONS} />
+    </View>
+  ),
+  play: async () => {
+    const group = screen.getByRole('radiogroup', { name: 'Length' })
+    const cell = (label: string) =>
+      within(group).getByRole('radio', { name: new RegExp(`^${label}`) })
+    expectTwoLines(group, 0)
+
+    await userEvent.click(within(group).getByText('About a page.'))
+    await waitFor(() => expectTwoLines(group, 1))
+
+    expect(cell('Even')).toHaveFocus()
+    // Radix picks as the focus lands, and only while the arrow is still down.
+    await userEvent.keyboard('{ArrowRight>}')
+    await waitFor(() => expectTwoLines(group, 2))
+    await userEvent.keyboard('{/ArrowRight}{ArrowLeft>}')
+    await waitFor(() => expectTwoLines(group, 1))
+    await userEvent.keyboard('{/ArrowLeft}')
+  },
+}
+
+const heldPick = fn()
+
+export const SegmentWithDescriptionsDisabled: Story = {
+  render: () => (
+    <View className="p-4" style={{ width: 400 }}>
+      <Select
+        mode="segment"
+        label="Length"
+        options={DESCRIBED_OPTIONS}
+        value="brief"
+        onValueChange={heldPick}
+        disabled
+        disabledReason="A turn is running"
+      />
+    </View>
+  ),
+  play: async () => {
+    const group = screen.getByRole('radiogroup', { name: 'Length' })
+    expect(group.closest('[title]')).toHaveAttribute('title', 'A turn is running')
+    const cells = within(group).getAllByRole('radio')
+    for (const [i, [, line]] of DESCRIBED_CELLS.entries()) {
+      expect(within(cells[i]!).getByText(line)).toBeVisible()
+      expect(cells[i]).toHaveAttribute('aria-disabled', 'true')
+      expect(getComputedStyle(cells[i]!).opacity).toBe('0.5')
+    }
+    await fireEvent.click(cells[1]!)
+    expect(heldPick).not.toHaveBeenCalled()
+  },
+}
+
+/** An option with no description draws its label alone, beside one that has one too. */
+export const SegmentWithoutDescriptions: Story = {
+  render: () => (
+    <View className="items-start gap-4 p-4">
+      <Stateful initial="one" mode="segment" label="Bare" options={SHORT_OPTIONS} />
+      <Stateful initial="one" mode="segment" size="xs" label="Dense" options={SHORT_OPTIONS} />
+      <Stateful
+        initial="one"
+        mode="segment"
+        label="Mixed"
+        options={[DESCRIBED_OPTIONS[0]!, { value: 'one', label: 'One' }]}
+      />
+    </View>
+  ),
+  play: async () => {
+    const bareCell = (group: string, label: string, padding: string) => {
+      const cell = within(screen.getByRole('radiogroup', { name: group })).getByRole('radio', {
+        name: label,
+      })
+      expect(cell.textContent).toBe(label)
+      expect(getComputedStyle(cell).padding).toBe(padding)
+      const text = getComputedStyle(within(cell).getByText(label))
+      expect(text.fontSize).toBe('14px')
+      expect(text.fontWeight).toBe('400')
+    }
+    for (const label of ['One', 'Two', 'Three']) {
+      bareCell('Bare', label, '6px 12px')
+      bareCell('Dense', label, '4px 12px')
+    }
+    bareCell('Mixed', 'One', '6px 12px')
   },
 }
 

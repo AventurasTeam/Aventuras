@@ -80,6 +80,7 @@ function StorySettingsConfirmDialog() {
     <DefinitionalChangeDialog
       open={session.pendingConfirmation}
       fields={session.snapshot.flaggedFields}
+      notes={session.snapshot.confirmNotes}
       saving={session.saving}
       onCancel={() => session.resolveConfirmation('cancel')}
       onConfirm={() => session.resolveConfirmation('save')}

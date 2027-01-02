@@ -3,10 +3,11 @@ import { useSyncExternalStore } from 'react'
 import { View } from 'react-native'
 import { expect, fn, screen, userEvent, waitFor, within } from 'storybook/test'
 
+import { Text } from '@/components/ui/text'
 import { type StorySettingsSessionPatch } from '@/lib/actions'
 import {
   STORY_SETTINGS_DEFAULTS,
-  type StoryDefinition,
+  type StoryMode,
   type StorySettings,
   type SuggestionCategory,
 } from '@/lib/db'
@@ -14,6 +15,7 @@ import { t } from '@/lib/i18n'
 import { appSettingsStore, generationStore, isUserEditBlocked } from '@/lib/stores'
 
 import { AuthoringAidsPanel } from './authoring-aids-panel'
+import type { ComposerModeProblem } from './composer-controls'
 import { externalCell } from './external-cell'
 import { StorySettingsSaveSessionProvider } from './save-session'
 import { StorySettingsDialogs, StorySettingsSaveBar } from './save-session-chrome'
@@ -49,25 +51,22 @@ function settings(overrides: Partial<StorySettings> = {}): StorySettings {
   return { ...STORY_SETTINGS_DEFAULTS, suggestionCategories: CATEGORIES, ...overrides }
 }
 
-const DEFINITION: StoryDefinition = {
-  mode: 'adventure',
-  narration: 'third',
-  genre: { label: 'Noir', promptBody: 'Rain, debt, and bad options.' },
-  tone: { label: 'Bleak', promptBody: 'Nobody gets a clean win.' },
-  setting: 'A harbour city that never dried out.',
-  calendarSystemId: 'gregorian',
-  worldTimeOrigin: { year: 1948 },
-}
-
 type HarnessProps = {
   settings: StorySettings
-  definition: StoryDefinition | null
+  mode: StoryMode | ComposerModeProblem
+  active?: boolean
   onCommit: (patch: StorySettingsSessionPatch) => Promise<unknown>
   /** Stands in for the route's `storyHasTurns` read. */
   confirmFlagged?: boolean
 }
 
-function Harness({ settings: storySettings, definition, onCommit, confirmFlagged }: HarnessProps) {
+function Harness({
+  settings: storySettings,
+  mode,
+  active = true,
+  onCommit,
+  confirmFlagged,
+}: HarnessProps) {
   const blocked = generationStore.useGeneration((s) => isUserEditBlocked(s.txState))
   const disabledReason = blocked ? t('generationGate.inFlight') : undefined
   return (
@@ -78,7 +77,8 @@ function Harness({ settings: storySettings, definition, onCommit, confirmFlagged
       >
         <AuthoringAidsPanel
           settings={storySettings}
-          definition={definition}
+          mode={mode}
+          active={active}
           disabled={blocked}
           disabledReason={disabledReason}
         />
@@ -94,6 +94,22 @@ const row = externalCell(settings())
 
 function RowHarness(props: Omit<HarnessProps, 'settings'>) {
   return <Harness {...props} settings={useSyncExternalStore(row.subscribe, row.get)} />
+}
+
+/** What the tab around the panel hands it, for the stories in which that changes. */
+const tab = externalCell<Required<Pick<HarnessProps, 'mode' | 'active'>>>({
+  mode: 'adventure',
+  active: true,
+})
+
+function TabHarness(props: Omit<HarnessProps, 'mode' | 'active'>) {
+  const { mode, active } = useSyncExternalStore(tab.subscribe, tab.get)
+  return (
+    <>
+      <Harness {...props} mode={mode} active={active} />
+      <Text testID="tab-active">{String(active)}</Text>
+    </>
+  )
 }
 
 const COPY = {
@@ -178,6 +194,7 @@ const meta: Meta<typeof Harness> = {
     appSettingsStore.__reset()
     generationStore.__reset()
     row.set(settings())
+    tab.set({ mode: 'adventure', active: true })
   },
 }
 
@@ -185,13 +202,13 @@ export default meta
 type Story = StoryObj<typeof Harness>
 
 export const Default: Story = {
-  args: { settings: settings(), definition: DEFINITION, onCommit: fn() },
+  args: { settings: settings(), mode: 'adventure', onCommit: fn() },
 }
 
 export const MasterToggleOff: Story = {
   args: {
     settings: settings({ suggestionsEnabled: false }),
-    definition: DEFINITION,
+    mode: 'adventure',
     onCommit: fn(),
   },
 }
@@ -209,7 +226,7 @@ export const LabelCollision: Story = {
         { ...CATEGORIES[1]!, id: 'cat-combat-dup', label: 'COMBAT' },
       ],
     }),
-    definition: DEFINITION,
+    mode: 'adventure',
     onCommit: fn(),
   },
   play: async () => {
@@ -229,7 +246,7 @@ export const LabelCollision: Story = {
 }
 
 export const NoModeRecorded: Story = {
-  args: { settings: settings(), definition: null, onCommit: fn() },
+  args: { settings: settings(), mode: 'missing', onCommit: fn() },
   play: async () => {
     expect(screen.getByRole('switch', { name: COPY.composerModes })).toHaveAttribute(
       'aria-disabled',
@@ -249,16 +266,9 @@ export const NoModeRecorded: Story = {
   },
 }
 
-// `definition` is a $type cast over stored JSON, so a mode off the enum is a
-// reachable runtime value that TypeScript reports as impossible. Reset must
-// disable on it — enabled, its palette lookup returns undefined and the confirm
-// handler throws where no boundary catches it.
+// Reset must be off here: with no palette under the mode, its confirm would have nothing to copy.
 export const UnrecognizedMode: Story = {
-  args: {
-    settings: settings(),
-    definition: { ...DEFINITION, mode: 'sandbox' as StoryDefinition['mode'] },
-    onCommit: fn(),
-  },
+  args: { settings: settings(), mode: 'unrecognized', onCommit: fn() },
   play: async () => {
     expect(screen.getByRole('switch', { name: COPY.composerModes })).toHaveAttribute(
       'aria-disabled',
@@ -271,14 +281,14 @@ export const UnrecognizedMode: Story = {
 
     expect(await screen.findByRole('button', { name: COPY.reset })).toBeDisabled()
     expect(screen.getByText(COPY.resetUnrecognized)).toBeInTheDocument()
-    // The null-definition copy would misreport this as "no mode recorded yet".
+    // The missing mode's copy would misreport this as "no mode recorded yet".
     expect(screen.queryByText(COPY.resetUnavailable)).not.toBeInTheDocument()
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
   },
 }
 
 export const MasterToggleGatesTheSection: Story = {
-  args: { settings: settings(), definition: DEFINITION, onCommit: fn() },
+  args: { settings: settings(), mode: 'adventure', onCommit: fn() },
   play: async () => {
     await userEvent.click(screen.getByRole('switch', { name: COPY.suggestions }))
 
@@ -299,7 +309,7 @@ export const MasterToggleGatesTheSection: Story = {
 }
 
 export const HardGateDisablesDirtyAuthoringSession: Story = {
-  args: { settings: settings(), definition: DEFINITION, onCommit: fn() },
+  args: { settings: settings(), mode: 'adventure', onCommit: fn() },
   play: async ({ args }) => {
     await userEvent.click(screen.getByRole('button', { name: COPY.increment }))
     await findSaveBar()
@@ -340,7 +350,7 @@ export const HardGateDisablesDirtyAuthoringSession: Story = {
 }
 
 export const StepperStepsAndGoesInertWhenOff: Story = {
-  args: { settings: settings(), definition: DEFINITION, onCommit: fn() },
+  args: { settings: settings(), mode: 'adventure', onCommit: fn() },
   play: async () => {
     expect(stepperValue()).toBe('3')
 
@@ -364,7 +374,7 @@ export const StepperStepsAndGoesInertWhenOff: Story = {
 }
 
 export const DeleteCancelKeepsTheRow: Story = {
-  args: { settings: settings(), definition: DEFINITION, onCommit: fn() },
+  args: { settings: settings(), mode: 'adventure', onCommit: fn() },
   play: async ({ args }) => {
     await userEvent.click(screen.getByTestId('suggestion-category-delete-cat-combat'))
 
@@ -382,7 +392,7 @@ export const DeleteCancelKeepsTheRow: Story = {
 }
 
 export const DeleteConfirmRemovesTheRow: Story = {
-  args: { settings: settings(), definition: DEFINITION, onCommit: fn() },
+  args: { settings: settings(), mode: 'adventure', onCommit: fn() },
   play: async ({ args }) => {
     await userEvent.click(screen.getByTestId('suggestion-category-delete-cat-combat'))
     await screen.findByRole('alertdialog')
@@ -400,7 +410,7 @@ export const DeleteConfirmRemovesTheRow: Story = {
 }
 
 export const ResetCancelLeavesTheDraft: Story = {
-  args: { settings: settings(), definition: DEFINITION, onCommit: fn() },
+  args: { settings: settings(), mode: 'adventure', onCommit: fn() },
   play: async ({ args }) => {
     await userEvent.click(screen.getByRole('button', { name: COPY.menu }))
     await userEvent.click(await screen.findByRole('button', { name: COPY.reset }))
@@ -420,7 +430,7 @@ export const ResetCancelLeavesTheDraft: Story = {
 }
 
 export const ResetConfirmSwapsInTheModeDefaults: Story = {
-  args: { settings: settings(), definition: DEFINITION, onCommit: fn() },
+  args: { settings: settings(), mode: 'adventure', onCommit: fn() },
   play: async ({ args }) => {
     await userEvent.click(screen.getByRole('button', { name: COPY.menu }))
     await userEvent.click(await screen.findByRole('button', { name: COPY.reset }))
@@ -439,8 +449,110 @@ export const ResetConfirmSwapsInTheModeDefaults: Story = {
   },
 }
 
+async function resetToDefaults(): Promise<void> {
+  await userEvent.click(screen.getByRole('button', { name: COPY.menu }))
+  await userEvent.click(await screen.findByRole('button', { name: COPY.reset }))
+  await userEvent.click(await screen.findByTestId('confirm-reset-categories'))
+}
+
+// `cat_action` is in both modes' palettes, so these two name a category only one of them has.
+export const ResetTakesTheCreativePalette: Story = {
+  args: { settings: settings(), mode: 'creative', onCommit: fn() },
+  play: async () => {
+    await resetToDefaults()
+
+    await waitFor(() =>
+      expect(screen.getByTestId('suggestion-category-label-cat_twist')).toBeInTheDocument(),
+    )
+    expect(screen.queryByTestId('suggestion-category-label-cat_move')).not.toBeInTheDocument()
+  },
+}
+
+export const AModeSwitchMovesTheGatesAndReseedsNothing: Story = {
+  args: {
+    settings: settings({ composerModesEnabled: true }),
+    mode: 'creative',
+    onCommit: fn(async () => {}),
+  },
+  render: (args) => <TabHarness {...args} />,
+  beforeEach: () => tab.set({ mode: 'creative', active: true }),
+  play: async () => {
+    expect(await screen.findByRole('switch', { name: COPY.composerModes })).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    )
+
+    tab.set({ mode: 'adventure', active: true })
+
+    await waitFor(() =>
+      expect(screen.getByRole('switch', { name: COPY.composerModes })).not.toHaveAttribute(
+        'aria-disabled',
+        'true',
+      ),
+    )
+    expect(screen.getByRole('radio', { name: COPY.wrapFirst })).not.toHaveAttribute(
+      'aria-disabled',
+      'true',
+    )
+    expect(screen.getByRole('switch', { name: COPY.composerModes })).toHaveAttribute(
+      'aria-checked',
+      'true',
+    )
+    expect(screen.getByRole('radio', { name: COPY.wrapThird })).toBeChecked()
+    expect(screen.getByTestId('suggestion-category-label-cat-combat')).toBeInTheDocument()
+    expectSessionClean()
+
+    await resetToDefaults()
+    await waitFor(() =>
+      expect(screen.getByTestId('suggestion-category-label-cat_move')).toBeInTheDocument(),
+    )
+    expect(screen.queryByTestId('suggestion-category-label-cat_twist')).not.toBeInTheDocument()
+  },
+}
+
+// Every tab's panel stays mounted, so an overlay left up would stand over another tab.
+export const HidingTheTabClosesTheMenuAndBothConfirms: Story = {
+  args: { settings: settings(), mode: 'adventure', onCommit: fn() },
+  render: (args) => <TabHarness {...args} />,
+  play: async () => {
+    const hide = () => tab.set({ mode: 'adventure', active: false })
+    const show = async () => {
+      tab.set({ mode: 'adventure', active: true })
+      await waitFor(() => expect(screen.getByTestId('tab-active')).toHaveTextContent('true'))
+    }
+    const hiddenThenShown = async () => {
+      await screen.findByRole('alertdialog')
+      hide()
+      await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument())
+      await show()
+      // The menu's button is disabled while either confirm is open.
+      await waitFor(() => expect(screen.getByRole('button', { name: COPY.menu })).toBeEnabled())
+      expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+    }
+
+    await userEvent.click(screen.getByRole('button', { name: COPY.menu }))
+    await screen.findByRole('button', { name: COPY.reset })
+    hide()
+    await waitFor(() =>
+      expect(screen.queryByRole('button', { name: COPY.reset })).not.toBeInTheDocument(),
+    )
+    await show()
+    expect(screen.queryByRole('button', { name: COPY.reset })).not.toBeInTheDocument()
+
+    await userEvent.click(screen.getByTestId('suggestion-category-delete-cat-combat'))
+    await hiddenThenShown()
+
+    await userEvent.click(screen.getByRole('button', { name: COPY.menu }))
+    await userEvent.click(await screen.findByRole('button', { name: COPY.reset }))
+    await hiddenThenShown()
+
+    expect(screen.getByTestId('suggestion-category-label-cat-combat')).toBeInTheDocument()
+    expectSessionClean()
+  },
+}
+
 export const TypedCollisionBlocksSave: Story = {
-  args: { settings: settings(), definition: DEFINITION, onCommit: fn() },
+  args: { settings: settings(), mode: 'adventure', onCommit: fn() },
   play: async () => {
     const label = screen.getByTestId('suggestion-category-label-cat-banter')
     await userEvent.clear(label)
@@ -458,7 +570,7 @@ export const TypedCollisionBlocksSave: Story = {
 export const ComposerModesGatedInCreativeMode: Story = {
   args: {
     settings: settings({ composerModesEnabled: true }),
-    definition: { ...DEFINITION, mode: 'creative' },
+    mode: 'creative',
     onCommit: fn(async () => {}),
   },
   play: async () => {
@@ -480,7 +592,7 @@ export const ComposerModesGatedInCreativeMode: Story = {
 export const ComposerModesToggleSavesWithoutAsking: Story = {
   args: {
     settings: settings({ composerModesEnabled: false }),
-    definition: DEFINITION,
+    mode: 'adventure',
     onCommit: fn(async () => {}),
     confirmFlagged: true,
   },
@@ -501,7 +613,7 @@ export const ComposerModesToggleSavesWithoutAsking: Story = {
 export const WrapPovAsksForConfirmationOnAStoryWithTurns: Story = {
   args: {
     settings: settings({ composerModesEnabled: true }),
-    definition: DEFINITION,
+    mode: 'adventure',
     onCommit: fn(async () => {}),
     confirmFlagged: true,
   },
@@ -533,7 +645,7 @@ export const WrapPovAsksForConfirmationOnAStoryWithTurns: Story = {
 export const WrapPovSavesWithoutAskingOnAnEmptyStory: Story = {
   args: {
     settings: settings({ composerModesEnabled: true }),
-    definition: DEFINITION,
+    mode: 'adventure',
     onCommit: fn(async () => {}),
     confirmFlagged: false,
   },
@@ -552,7 +664,7 @@ export const WrapPovSavesWithoutAskingOnAnEmptyStory: Story = {
 export const DiscardResetsTheComposerFields: Story = {
   args: {
     settings: settings({ composerModesEnabled: true, suggestionsEnabled: false }),
-    definition: DEFINITION,
+    mode: 'adventure',
     onCommit: fn(async () => {}),
   },
   play: async ({ args }) => {
@@ -586,7 +698,7 @@ export const DiscardResetsTheComposerFields: Story = {
 export const HardGateFreezesTheComposerFields: Story = {
   args: {
     settings: settings({ composerModesEnabled: true }),
-    definition: DEFINITION,
+    mode: 'adventure',
     onCommit: fn(async () => {}),
   },
   play: async () => {
@@ -612,7 +724,7 @@ export const HardGateFreezesTheComposerFields: Story = {
 export const WrapPovFollowsTheComposerModesToggle: Story = {
   args: {
     settings: settings({ composerModesEnabled: false, suggestionsEnabled: false }),
-    definition: DEFINITION,
+    mode: 'adventure',
     onCommit: fn(async () => {}),
   },
   play: async () => {
@@ -646,7 +758,7 @@ export const WrapPovFollowsTheComposerModesToggle: Story = {
 export const WrapPovStaysEditableForSuggestions: Story = {
   args: {
     settings: settings({ composerModesEnabled: false, suggestionsEnabled: true }),
-    definition: DEFINITION,
+    mode: 'adventure',
     onCommit: fn(async () => {}),
   },
   play: async () => {
@@ -677,7 +789,7 @@ export const WrapPovStaysEditableForSuggestions: Story = {
 export const WrapPovEditSurvivesTurningModesOff: Story = {
   args: {
     settings: settings({ composerModesEnabled: true, suggestionsEnabled: false }),
-    definition: DEFINITION,
+    mode: 'adventure',
     onCommit: fn(async () => {}),
     confirmFlagged: true,
   },
@@ -708,7 +820,7 @@ export const WrapPovEditSurvivesTurningModesOff: Story = {
 // only the composer keys, so writing the stored suggestion values back in place of
 // the user's edits satisfies all of them while discarding the edits.
 export const SaveWritesTheSuggestionKeysEdited: Story = {
-  args: { settings: settings(), definition: DEFINITION, onCommit: fn(async () => {}) },
+  args: { settings: settings(), mode: 'adventure', onCommit: fn(async () => {}) },
   play: async ({ args }) => {
     const label = screen.getByTestId('suggestion-category-label-cat-banter')
     await userEvent.clear(label)
@@ -765,7 +877,7 @@ const RENAMED = CATEGORIES.map((row) =>
 
 // A second Story Settings screen of the story can be open under or over this one.
 export const AnotherScreensSaveShowsThrough: Story = {
-  args: { settings: settings(), definition: DEFINITION, onCommit: fn(async () => {}) },
+  args: { settings: settings(), mode: 'adventure', onCommit: fn(async () => {}) },
   render: (args) => <RowHarness {...args} />,
   play: async () => {
     expect(screen.getByTestId('suggestion-category-label-cat-banter')).toHaveValue('Banter')
@@ -798,7 +910,7 @@ export const AnotherScreensSaveShowsThrough: Story = {
 }
 
 export const SaveLeavesWhatAnotherScreenSaved: Story = {
-  args: { settings: settings(), definition: DEFINITION, onCommit: fn(async () => {}) },
+  args: { settings: settings(), mode: 'adventure', onCommit: fn(async () => {}) },
   render: (args) => <RowHarness {...args} />,
   play: async ({ args }) => {
     await userEvent.click(screen.getByRole('button', { name: COPY.increment }))
@@ -818,7 +930,7 @@ export const SaveLeavesWhatAnotherScreenSaved: Story = {
 
 // The space alone saves as the stored label, so it reads clean; dropping it there would eat it.
 export const LabelKeepsATypedSpace: Story = {
-  args: { settings: settings(), definition: DEFINITION, onCommit: fn(async () => {}) },
+  args: { settings: settings(), mode: 'adventure', onCommit: fn(async () => {}) },
   play: async () => {
     const label = screen.getByTestId('suggestion-category-label-cat-banter')
     await userEvent.type(label, ' ')

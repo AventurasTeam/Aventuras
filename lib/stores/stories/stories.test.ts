@@ -1,10 +1,15 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { STORY_SETTINGS_DEFAULTS, stories, storySettingsSchema } from '@/lib/db'
+import {
+  STORY_SETTINGS_DEFAULTS,
+  stories,
+  storyDefinitionSchema,
+  storySettingsSchema,
+} from '@/lib/db'
 import { createTestDb } from '@/lib/db/__tests__/test-db'
 import { logger } from '@/lib/diagnostics'
 
-import { rehydrateStories, storiesStore } from './stories'
+import { rehydrateStories, storiesStore, type SavedStoryColumns } from './stories'
 
 // The read→apply round-trip is covered by the action tests (insert → action → store reflects it);
 // here we test the in-memory-only surface.
@@ -64,7 +69,16 @@ describe('storiesStore.applySaved', () => {
       description: null,
       favorite: 1,
       settings: { ...STORY_SETTINGS_DEFAULTS, probe_mode_active: true },
-    }
+      definition: {
+        mode: 'creative',
+        narration: 'third',
+        genre: { label: 'Noir', promptBody: 'rain and regret' },
+        tone: { label: '', promptBody: '' },
+        setting: '',
+        calendarSystemId: 'gregorian',
+        worldTimeOrigin: { year: 0 },
+      },
+    } satisfies SavedStoryColumns
 
     storiesStore.applySaved('story_saved', saved)
 
@@ -102,8 +116,9 @@ describe('rehydrateStories', () => {
     const rows = storiesStore.getStories().rows
     expect(rows.map((row) => row.id).sort()).toEqual(['story_bad', 'story_ok'])
     const bad = rows.find((row) => row.id === 'story_bad')
-    expect(bad?.definition).toBeNull()
-    // Read as a blob that fails its schema, as Story Settings shows a corrupt one; not as none.
+    // Each reads as a blob that fails its schema, as Story Settings shows a corrupt one; not as none.
+    expect(bad?.definition).not.toBeNull()
+    expect(storyDefinitionSchema.safeParse(bad?.definition).success).toBe(false)
     expect(bad?.settings).not.toBeNull()
     expect(storySettingsSchema.safeParse(bad?.settings).success).toBe(false)
     expect(rows.find((row) => row.id === 'story_ok')?.settings).toEqual(STORY_SETTINGS_DEFAULTS)

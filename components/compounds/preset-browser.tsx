@@ -1,5 +1,5 @@
 import { BookMarked } from 'lucide-react-native'
-import { useMemo, useState, type Ref } from 'react'
+import { useEffect, useMemo, useState, type Ref } from 'react'
 import { View } from 'react-native'
 
 import { IconAction } from '@/components/ui/icon-action'
@@ -19,11 +19,12 @@ export type PresetBrowserProps = {
   /** Accessible name for the trigger and the overlay heading. */
   ariaLabel: string
   onPick: (preset: WizardPreset) => void
+  /** Turning true closes an open list. */
+  disabled?: boolean
+  disabledReason?: string
 }
 
-// Bodies are multi-paragraph, and the row renders them with the paragraph breaks
-// collapsed to single spaces — so a phrase the user reads as one line is two lines
-// in the source. Match what is rendered, not what is stored.
+// Match what renders, not what is stored: the row collapses a body's paragraph breaks to spaces.
 function normalize(text: string): string {
   return oneLine(text).toLowerCase()
 }
@@ -40,8 +41,19 @@ function matches(preset: WizardPreset, query: string): boolean {
   )
 }
 
-export function PresetBrowser({ presets, ariaLabel, onPick }: PresetBrowserProps) {
+export function PresetBrowser({
+  presets,
+  ariaLabel,
+  onPick,
+  disabled = false,
+  disabledReason,
+}: PresetBrowserProps) {
   const [query, setQuery] = useState('')
+  const [open, setOpen] = useState(false)
+
+  useEffect(() => {
+    if (disabled) setOpen(false)
+  }, [disabled])
 
   const sections = useMemo<Section<WizardPreset>[]>(
     () => [
@@ -60,6 +72,8 @@ export function PresetBrowser({ presets, ariaLabel, onPick }: PresetBrowserProps
         icon={BookMarked}
         label={ariaLabel}
         onPress={p.onPress}
+        disabled={disabled}
+        disabledReason={disabledReason}
       />
     )
   }
@@ -85,6 +99,8 @@ export function PresetBrowser({ presets, ariaLabel, onPick }: PresetBrowserProps
   return (
     <SearchableOverlayList<WizardPreset>
       searchPlacement="in-overlay"
+      open={open}
+      onOpenChange={setOpen}
       ariaLabel={ariaLabel}
       searchPlaceholder={t('wizard:world.presets.search')}
       sections={sections}

@@ -326,11 +326,28 @@ Houses four groupings, each with its own sub-section:
      fields in the definitional-change confirmation modal). Both the
      composer gates and `Reset to mode defaults` read the **in-session
      draft `mode`**, so switching `creative → adventure` immediately
-     unlocks the `Wrap POV` control right below `mode` on this tab
+     unlocks the `Wrap POV` control further down this tab
      (displaying its current value for explicit review) and aims
      `Reset to mode defaults` at the draft mode.
 
+On a draft story a line at the top of the tab reads `Drafts finish in
+the wizard; mode, narration, lead and story content can't change here.`
+and those fields render disabled. Authoring aids stay editable.
+
+Where the stored definition is missing or can't be read, mode, narration
+and Story content aren't drawn. In their place a line says which it is:
+`This story has no definition stored, so its mode, narration and content
+can't be edited here.` or `This story's definition can't be read, so its
+mode, narration and content can't be edited here.` The lead field stays,
+without `No lead`, and so do Authoring aids, gated by the stored mode
+when that much is readable.
+
 ### Orthogonal axes
+
+Mode and narration are segments whose cells have two lines: the option,
+and under it the words
+[Wizard Step 1](../wizard/wizard.md#step-1--frame) gives the same value.
+The two screens share that copy, so a change to it changes both.
 
 - **mode** — `Adventure | Creative` segment.
 - **lead** — character picker for the lead on this branch. It writes
@@ -344,6 +361,12 @@ Houses four groupings, each with its own sub-section:
   `No lead`, which unsets it. Under the field, while the draft needs a
   lead and the branch has none, a line says the story needs a lead on
   this branch.
+  - **While it reads and writes.** Until the branch's characters are
+    first read, the field is disabled and says
+    `Reading this branch's characters…`. When a read fails,
+    `Couldn't read this branch's characters.` and `Try again` take the
+    field's place. While a pick is being written the field is dimmed and
+    shows the lead it had; another pick meanwhile is ignored.
   - **A save is refused only when it makes the story need a lead.**
     When a mode or narration change is what makes the story need one
     and the current branch has none, Save is refused with copy
@@ -385,12 +408,21 @@ Spanish. Use a multilingual model, such as EmbeddingGemma.`, with the
 
 ### Story content
 
-Each field renders a preset picker (Select-primitive variant) at the
-top with the prose-body editor below. Selecting a preset copies its
-`displayName` into `label` and its `promptBody` into the editor —
-selection is fire-and-forget (no preset id stored on the story);
-post-selection edits are user-owned. Skipping the preset picker is
-allowed — user can author label + prose from scratch.
+Genre and tone each render the wizard's
+[preset browser](../wizard/wizard.md#genre--tone--preset--prose-hybrid)
+beside the label input, with the prose-body editor below. Picking a
+preset copies its `displayName` into `label` and its `promptBody` into
+the editor: fire-and-forget, with no preset id stored on the story, so
+the control shows none as picked. Post-selection edits are user-owned.
+Skipping the presets is allowed — user can author label + prose from
+scratch.
+
+A pick asks before it replaces text the user typed and hasn't saved,
+with the wizard's `Replace genre with "…"?` confirm: one comes up when
+the field differs from what is stored, isn't blank and isn't a preset's
+own text. Discard brings back the stored text, never what was typed
+since. Over saved text, or from one preset to the next, a pick applies
+at once.
 
 - **genre** — `{ label, promptBody }`. Library-card overline reads
   `definition.genre.label`.
@@ -1302,10 +1334,11 @@ outside the session. A write that lands but can't be read back is
 saved, not failed, here as in App Settings: a stale store warns
 `Saved, but the app couldn't re-read your stories. Restart it if something looks out of date.`,
 while the tab shows what was saved and the open story goes on with the
-saved settings; and
+saved settings and definition; and
 settings that no longer parse toast
 `Saved, but this story's settings can no longer be read. Reset them from your library to keep editing.`
-as an error, since editing can't go on until they're reset.
+as an error, since editing can't go on until they're reset. A definition
+saved with them still reaches the open story.
 
 ## Top-bar
 
@@ -1388,10 +1421,9 @@ anywhere` to break long monospace strings cleanly when 2-col
   segment on the About tab).
 - **Definitional-change confirmations** stay Modal at every tier
   per the layout binding table.
-- **Genre / tone preset+prose hybrid rows wrap on narrow tiers.**
-  The preset dropdown and label input sit side-by-side in the
-  input column when room allows; below ~440 px combined they wrap
-  to stack (preset on top, label below). The prose textarea
+- **Genre / tone preset+prose hybrid rows keep one line at every
+  width.** The label input takes the input column's width and the preset
+  browser's button ends the line, as in the wizard. The prose textarea
   underneath always takes full input-column width.
 - **Accent color picker** wraps on narrow tiers as part of the
   [ColorPicker primitive](../../patterns/color-picker.md)'s own

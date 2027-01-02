@@ -1,6 +1,13 @@
 import { and, asc, eq } from 'drizzle-orm'
 
-import { branches, entities, stories, type DbCtx } from '@/lib/db'
+import {
+  branches,
+  entities,
+  readableJson,
+  stories,
+  type DbCtx,
+  type StoryDefinition,
+} from '@/lib/db'
 import { logger } from '@/lib/diagnostics'
 import { generateId } from '@/lib/ids'
 import { generationStore, isUserEditBlocked } from '@/lib/stores'
@@ -50,8 +57,9 @@ function refuse<Code extends LeadRejectionCode>(
 }
 
 /**
- * Runs a branch's lead writers one at a time: each reads the flag before its group takes the row
- * locks. Not reentrant; taken after a tail's metadata lock and before any branch or row lock.
+ * Runs a branch's lead writers, and the definition saves that count on its lead, one at a time. Each
+ * reads the flag before it commits, and a save holds the lock until it has settled. Not reentrant;
+ * taken after a tail's metadata lock, and before a story's save turn or any branch or row lock.
  */
 export function withBranchLeadLock<Result>(
   branchId: string,
@@ -62,7 +70,11 @@ export function withBranchLeadLock<Result>(
 
 async function storyOf(branchId: string, ctx: DbCtx) {
   const [owner] = await ctx.db
-    .select({ status: stories.status, definition: stories.definition })
+    .select({
+      status: stories.status,
+      // The column's own mapper throws on text that isn't JSON, and a set needs the status alone.
+      definition: readableJson<StoryDefinition>(stories.definition),
+    })
     .from(branches)
     .innerJoin(stories, eq(stories.id, branches.storyId))
     .where(eq(branches.id, branchId))
@@ -140,7 +152,7 @@ export function unsetBranchLead(branchId: string, ctx: DbCtx): Promise<UnsetLead
   return withBranchLeadLock(branchId, async () => {
     const story = await storyOf(branchId, ctx)
     if (story.status === 'draft') return refuse(branchId, null, LEAD_REJECTION.draftStory)
-    // A story with no stored definition can't say it needs none, so the lead stays.
+    // A story with no readable definition can't say it needs none, so the lead stays.
     const { definition } = story
     if (definition == null || needsLead(definition.mode, definition.narration))
       return refuse(branchId, null, LEAD_REJECTION.needsLead)

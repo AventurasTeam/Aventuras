@@ -20,7 +20,6 @@ import { Text } from '@/components/ui/text'
 import {
   DEFAULT_SUGGESTION_CATEGORIES,
   isStoryMode,
-  type StoryDefinition,
   type StoryMode,
   type StorySettings,
 } from '@/lib/db'
@@ -78,15 +77,18 @@ const MIN_CATEGORIES = 1
 
 type AuthoringAidsPanelProps = {
   settings: StorySettings
-  /** `stories.definition` is a separate nullable column; null disables Reset. */
-  definition: StoryDefinition | null
+  /** The mode as the tab's draft has it, unsaved changes included. */
+  mode: StoryMode | ComposerModeProblem
+  /** The tab is shown and the screen focused; the menu and both confirms close when it turns false. */
+  active: boolean
   disabled?: boolean
   disabledReason?: string
 }
 
 export function AuthoringAidsPanel({
   settings,
-  definition,
+  mode,
+  active,
   disabled = false,
   disabledReason,
 }: AuthoringAidsPanelProps) {
@@ -146,7 +148,7 @@ export function AuthoringAidsPanel({
     tab: 'generation',
     dirtyFields,
     invalidReason,
-    flaggedFields: wrapPovDirty ? flaggedFieldsFor(['composerWrapPov']) : undefined,
+    flaggedFields: wrapPovDirty ? flaggedFieldsFor([{ key: 'composerWrapPov' }]) : undefined,
     // The fields held, never a diff vs `settings`: it is re-read after the store refresh.
     getPatch: () =>
       pickKeys<AidsPatch>(
@@ -156,20 +158,20 @@ export function AuthoringAidsPanel({
     reset,
   })
 
-  // Checked, not just typed: `definition` reaches the store as a `$type` cast
-  // over stored JSON, so an off-enum mode would index the palettes to undefined
-  // and throw on `.length` inside the confirm handler — where no error boundary
-  // catches it and the user just sees the dialog close with nothing changed.
-  const rawMode = definition?.mode
-  const mode: StoryMode | ComposerModeProblem =
-    definition == null ? 'missing' : isStoryMode(rawMode) ? rawMode : 'unrecognized'
   const storyMode = isStoryMode(mode) ? mode : null
   const modeProblem = isStoryMode(mode) ? null : mode
 
   useEffect(() => {
-    if (modeProblem !== 'unrecognized') return
-    logger.error('action_layer.unrecognized_story_mode', { mode: String(rawMode) })
-  }, [modeProblem, rawMode])
+    if (modeProblem === 'unrecognized') logger.error('action_layer.unrecognized_story_mode')
+  }, [modeProblem])
+
+  // Every tab's panel stays mounted: left up, these would stand over another tab and edit this one.
+  useEffect(() => {
+    if (active) return
+    menuTriggerRef.current?.close()
+    setPendingDeleteId(null)
+    setResetConfirmOpen(false)
+  }, [active])
 
   const confirmReset = () => {
     if (disabled) return

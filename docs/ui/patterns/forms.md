@@ -241,14 +241,17 @@ One primitive, three render modes. Component used everywhere a
 ### Render modes
 
 - **`segment`** — horizontal bordered button group. Best for ≤3
-  options, label-only. A label that wraps grows the row rather than
-  clipping, since labels can carry user data (a name).
+  options. A label that wraps grows the row rather than clipping, since
+  labels can carry user data (a name). A caller that asks for `segment`
+  may give an option a `description`, drawn as a smaller second line in
+  its cell, as on
+  [Wizard Step 1](../screens/wizard/wizard.md#step-1--frame).
 - **`dropdown`** — collapsed picker. Best for ≥4 options, or any
   cardinality where horizontal space is scarce (chrome carve-out
   below).
 - **`radio`** — vertical list with explanatory copy per option.
-  Triggered by content shape, not cardinality — when each option
-  carries a `description` the segment/dropdown can't surface.
+  Triggered by content shape, not cardinality — when options carry a
+  `description` and the caller names no mode.
 
 ### Auto-derivation cascade
 

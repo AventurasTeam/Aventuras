@@ -23,6 +23,13 @@ export function needsLead(
   return mode === 'adventure' || narration === 'first' || narration === 'second'
 }
 
+type LeadAxes = Pick<StoryDefinition, 'mode' | 'narration'>
+
+/** Whether going from `before` to `after` is what makes the story need a lead. */
+export function startsNeedingLead(before: LeadAxes, after: LeadAxes): boolean {
+  return !needsLead(before.mode, before.narration) && needsLead(after.mode, after.narration)
+}
+
 function flaggedCharacters(entities: ReadonlyMap<string, Entity>, branchId: string): Entity[] {
   const flagged: Entity[] = []
   for (const row of entities.values())

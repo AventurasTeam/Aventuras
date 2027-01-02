@@ -22,6 +22,7 @@ import { HeadroomReadsContext, type HeadroomReads } from './headroom-reads'
 import { MemoryHeadroomLine, MemoryHeadroomView } from './memory-headroom'
 import type { BudgetRowsWarning, MemoryHeadroomState } from './memory-headroom-state'
 import { MemoryKnobsPanel } from './memory-knobs-panel'
+import type { StoryDefinitionState } from './panel-data'
 import { StorySettingsSaveSessionProvider } from './save-session'
 import { StorySettingsSaveBar } from './save-session-chrome'
 
@@ -184,6 +185,7 @@ const DEFINITION: StoryDefinition = {
   calendarSystemId: 'earth-gregorian',
   worldTimeOrigin: { year: 1 },
 }
+const READABLE: StoryDefinitionState = { status: 'ok', definition: DEFINITION }
 
 const NO_ROWS: RowCosts = { entities: [], lore: [], happenings: [], threads: [], chapters: [] }
 const row = (name: string, tokens: number): RowCost => ({
@@ -246,7 +248,7 @@ async function seedWindow(window: number) {
 }
 
 /** The Memory knobs with the line in their summary slot, over a row the commit refreshes. */
-function Panel({ definition = DEFINITION }: { definition?: StoryDefinition | null }) {
+function Panel({ definition = READABLE }: { definition?: StoryDefinitionState }) {
   const [reads] = useState(() => stub.reads)
   const [cell] = useState(() => externalCell(STORY_SETTINGS_DEFAULTS))
   const settings = useSyncExternalStore(cell.subscribe, cell.get)
@@ -470,7 +472,7 @@ export const DefinitionOk: Story = {
     await land(13_080)
     await waitFor(() => expect(shown()).toBe(remainingLine(5500, 52_400, WINDOW)), WAIT)
     expect(stub.estimates).toHaveLength(1)
-    expect(stub.estimates[0]!.definition).toEqual(DEFINITION)
+    expect(stub.estimates[0]!.definition).toBe(DEFINITION)
   },
 }
 
@@ -485,14 +487,13 @@ async function unreadableDefinitionPlay() {
 }
 
 export const DefinitionMissing: Story = {
-  render: () => <Panel definition={null} />,
+  render: () => <Panel definition={{ status: 'missing' }} />,
   play: unreadableDefinitionPlay,
 }
 
-const CORRUPT = { ...DEFINITION, mode: 'epic' } as unknown as StoryDefinition
-
+// A readable mode isn't a readable definition.
 export const DefinitionCorrupt: Story = {
-  render: () => <Panel definition={CORRUPT} />,
+  render: () => <Panel definition={{ status: 'corrupt', mode: 'creative' }} />,
   play: unreadableDefinitionPlay,
 }
 

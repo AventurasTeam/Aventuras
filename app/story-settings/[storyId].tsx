@@ -4,6 +4,7 @@ import {
   type NavigationProp,
   type ParamListBase,
 } from '@react-navigation/native'
+import { useQueryClient } from '@tanstack/react-query'
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router'
 import { useCallback, useEffect, useMemo, useState, type ReactElement } from 'react'
 import { View } from 'react-native'
@@ -17,8 +18,8 @@ import { ScreenShell } from '@/components/shells/screen-shell'
 import { SettingsShell } from '@/components/shells/settings-shell'
 import { AboutPanel } from '@/components/story-settings/about-panel'
 import { AdvancedPanel } from '@/components/story-settings/advanced-panel'
-import { AuthoringAidsPanel } from '@/components/story-settings/authoring-aids-panel'
 import { ClassifierStatusBlock } from '@/components/story-settings/classifier-status-block'
+import { GenerationPanel } from '@/components/story-settings/generation-panel'
 import { storyPillPhase, useStoryGenerationGate } from '@/components/story-settings/generation-run'
 import { toastLandedWrite } from '@/components/story-settings/landed-write-toast'
 import { MemoryHeadroomLine } from '@/components/story-settings/memory-headroom'
@@ -31,6 +32,7 @@ import {
 } from '@/components/story-settings/panel-data'
 import { PiggybackRecord } from '@/components/story-settings/piggyback-record'
 import { ProbeSection } from '@/components/story-settings/probe-section'
+import { saveRejectionError } from '@/components/story-settings/save-rejection'
 import {
   StorySettingsSaveSessionProvider,
   useStorySettingsSaveSession,
@@ -74,16 +76,17 @@ const ctx = { db, runInTransaction }
 export default function StorySettingsRoute() {
   const params = useLocalSearchParams<{ storyId?: string | string[] }>()
   const storyId = singleParam(params.storyId)
+  const client = useQueryClient()
   // All three are in the provider's `save` dep chain; inline arrows would give
   // every consumer a new context identity on each render.
   const onCommit = useCallback(
     async (patch: StorySettingsSessionPatch) => {
       if (storyId == null) return Promise.reject(new Error('Story not found'))
       const result = await saveStorySettingsSession(storyId, patch, ctx)
-      if (result.status === 'rejected') throw new Error(result.reason)
+      if (result.status === 'rejected') throw saveRejectionError(result.reason, client)
       return result.settings
     },
-    [storyId],
+    [storyId, client],
   )
   const onSaved = useCallback(() => toast.success(t('storySettings:save.saved')), [])
   const onSaveFailed = useCallback(
@@ -135,12 +138,18 @@ export default function StorySettingsRoute() {
       onSaveFailed={onSaveFailed}
       confirmFlagged={hasTurns}
     >
-      <StorySettingsSurface storyId={storyId} />
+      <StorySettingsSurface storyId={storyId} hasTurns={hasTurns} />
     </StorySettingsSaveSessionProvider>
   )
 }
 
-function StorySettingsSurface({ storyId }: { storyId: string | undefined }) {
+function StorySettingsSurface({
+  storyId,
+  hasTurns,
+}: {
+  storyId: string | undefined
+  hasTurns: boolean
+}) {
   const router = useRouter()
   const navigation = useNavigation<NavigationProp<ParamListBase>>()
   const surfaceNavigate = useSurfaceNavigate()
@@ -189,6 +198,7 @@ function StorySettingsSurface({ storyId }: { storyId: string | undefined }) {
   const currentBranchId = row?.currentBranchId ?? null
   // Every tab's panel stays mounted, and an overlay outlives its screen's focus.
   const advancedShown = activeTab === 'advanced' && isFocused
+  const generationShown = activeTab === 'generation' && isFocused
   const branchLine = useBranchLine({
     storyId,
     branchId: currentBranchId,
@@ -259,16 +269,21 @@ function StorySettingsSurface({ storyId }: { storyId: string | undefined }) {
           return (
             <AboutPanel
               story={data.story}
-              definition={data.definition}
+              definition={data.definition.status === 'ok' ? data.definition.definition : null}
               disabled={editBlocked}
               disabledReason={disabledReason}
             />
           )
-        if (id === 'generation')
+        if (id === 'generation' && storyId != null)
           return (
-            <AuthoringAidsPanel
+            <GenerationPanel
+              storyId={storyId}
+              branchId={currentBranchId}
               settings={data.settings}
               definition={data.definition}
+              storyStatus={data.story.status}
+              hasTurns={hasTurns}
+              active={generationShown}
               disabled={editBlocked}
               disabledReason={disabledReason}
             />

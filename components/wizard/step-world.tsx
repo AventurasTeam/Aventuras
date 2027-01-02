@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { View } from 'react-native'
 
+import { PresetBrowser } from '@/components/compounds/preset-browser'
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -22,7 +23,6 @@ import { GENRE_PRESETS, presetValue, TONE_PRESETS } from '@/lib/wizard'
 import { AiAssist } from './ai-assist'
 import { nameKey } from './ai-assist-logic'
 import { LoreList } from './lore-list'
-import { PresetBrowser } from './preset-browser'
 import {
   invalidLoreRowIds,
   labeledPatch,

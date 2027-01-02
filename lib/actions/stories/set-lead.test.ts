@@ -1,4 +1,4 @@
-import { and, asc, eq } from 'drizzle-orm'
+import { and, asc, eq, sql } from 'drizzle-orm'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import {
@@ -382,6 +382,19 @@ describe('setBranchLead', () => {
     expect(await deltaRows()).toEqual([])
     expect(await flagged('br_1')).toEqual(['char_kael'])
     expect(undoRedoStore.__branches()).toEqual(['br_1'])
+  })
+
+  it('sets over a stored definition that is not JSON, which an unset refuses', async () => {
+    await ctx.db
+      .update(stories)
+      .set({ definition: sql`'not json {'` })
+      .where(eq(stories.id, 'story_1'))
+
+    expect(await unsetBranchLead('br_1', ctx)).toEqual({ status: 'rejected', code: 'needs-lead' })
+    expect(await flagged('br_1')).toEqual(['char_kael'])
+
+    expect(await setBranchLead('br_1', 'char_mira', ctx)).toEqual({ status: 'ok' })
+    expect(await flagged('br_1')).toEqual(['char_mira'])
   })
 
   it('refuses a draft story and writes nothing', async () => {

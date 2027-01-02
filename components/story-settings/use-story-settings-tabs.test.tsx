@@ -683,7 +683,7 @@ describe('params that trail the hook', () => {
           setParams,
           isPhone: false,
           session: {
-            snapshot: { dirtyFields: [], flaggedFields: [] },
+            snapshot: { dirtyFields: [], flaggedFields: [], confirmNotes: [] },
             requestLeave: (proceed) => leave(proceed),
           },
         }),

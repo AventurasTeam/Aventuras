@@ -82,6 +82,7 @@ export {
   needsLead,
   resolveLead,
   resolveLeadLogged,
+  startsNeedingLead,
 } from './lead'
 export type { LeadLabel, LeadMark } from './lead'
 export {

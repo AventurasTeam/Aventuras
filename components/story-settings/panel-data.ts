@@ -1,10 +1,23 @@
 import {
+  isStoryMode,
+  storyDefinitionSchema,
   storySettingsSchema,
   type Story,
   type StoryDefinition,
   type StoryInfo,
+  type StoryMode,
   type StorySettings,
 } from '@/lib/db'
+
+/**
+ * The stored definition, parsed. It is a nullable column of its own behind a `$type` cast, so
+ * settings that parse say nothing about it.
+ */
+export type StoryDefinitionState =
+  | { status: 'ok'; definition: StoryDefinition }
+  | { status: 'missing' }
+  /** `mode` is the stored one when that much is readable. */
+  | { status: 'corrupt'; mode: StoryMode | null }
 
 /**
  * What a tab panel is given to render. `stories.settings` is nullable and the
@@ -24,21 +37,24 @@ export type StorySettingsPanelData =
    * a draft from it would build patches the save can only refuse.
    */
   | { status: 'corrupt' }
-  /**
-   * `definition` is a separate nullable column, not part of `settings`, and
-   * nothing on the write path guarantees a settings-bearing row has one — so
-   * panels keying off `definition.mode` must handle its absence.
-   */
   | {
       status: 'ready'
       settings: StorySettings
-      definition: StoryDefinition | null
+      definition: StoryDefinitionState
       /** The library-shaped columns the About tab edits. */
       story: StoryInfo
     }
 
 /** Whether the story-rows read has landed; a failed read is not an absent story. */
 export type StoryRowsHydration = 'pending' | 'ok' | 'failed'
+
+function definitionStateOf(stored: Story['definition']): StoryDefinitionState {
+  if (stored == null) return { status: 'missing' }
+  const parsed = storyDefinitionSchema.safeParse(stored)
+  if (parsed.success) return { status: 'ok', definition: parsed.data }
+  const mode: unknown = stored.mode
+  return { status: 'corrupt', mode: isStoryMode(mode) ? mode : null }
+}
 
 /**
  * Resolves the row into what a panel may render. The settings parse lives here
@@ -62,7 +78,7 @@ export function storySettingsPanelData(
   return {
     status: 'ready',
     settings: stored.data,
-    definition: row.definition ?? null,
+    definition: definitionStateOf(row.definition),
     story: {
       title: row.title,
       description: row.description,

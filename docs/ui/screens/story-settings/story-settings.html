@@ -110,6 +110,8 @@
   .segment > .seg { padding: 6px 14px; font-size: 12px; color: var(--ink-muted); cursor: pointer; background: var(--bg-region); }
   .segment > .seg.active { background: var(--ink); color: #fff; }
   .segment > .seg + .seg { border-left: 1px solid var(--line); }
+  .segment.two-line > .seg { text-align: center; }
+  .segment > .seg .seg-sub { display: block; margin-top: 2px; font-size: 10px; opacity: 0.75; }
   .favorite-star { font-size: 18px; color: var(--ink-faint); cursor: pointer; flex-shrink: 0; line-height: 1; margin-top: 2px; }
   .favorite-star.on { color: #d8b04a; }
   .radio-row { display: flex; flex-direction: column; gap: 10px; padding-top: 6px; }
@@ -486,16 +488,14 @@
         </div>
 
         <div class="tab-section">
-          <div class="tab-section-title">Orthogonal axes</div>
+          <div class="tab-section-title">How the story is told</div>
         </div>
 
         <div class="field-row">
-          <div class="field-label">mode
-            <span class="hint">adventure = you play a character<br>creative = you direct the story</span>
-          </div>
-          <div class="radio-row">
-            <div class="radio-opt active"><span class="radio-dot"></span><div class="radio-text"><div class="radio-label">Adventure</div><div class="radio-desc">you play a character; AI narrates around your actions</div></div></div>
-            <div class="radio-opt"><span class="radio-dot"></span><div class="radio-text"><div class="radio-label">Creative</div><div class="radio-desc">you direct the story; AI fills the prose</div></div></div>
+          <div class="field-label">mode</div>
+          <div class="segment two-line" title="2 options &middot; the field asks for segment by name; left to the Select primitive rule, options with a description are a radio list">
+            <span class="seg active">Adventure<span class="seg-sub">You play a character. AI runs the world.</span></span>
+            <span class="seg">Creative<span class="seg-sub">You direct or write. AI continues the story.</span></span>
           </div>
         </div>
 
@@ -510,13 +510,11 @@
         </div>
 
         <div class="field-row">
-          <div class="field-label">narration
-            <span class="hint">person the AI writes in; shapes composer mode wrapping</span>
-          </div>
-          <div class="radio-row">
-            <div class="radio-opt active"><span class="radio-dot"></span><div class="radio-text"><div class="radio-label">First-person</div><div class="radio-desc">&ldquo;I reach&hellip;&rdquo;</div></div></div>
-            <div class="radio-opt"><span class="radio-dot"></span><div class="radio-text"><div class="radio-label">Second-person</div><div class="radio-desc">&ldquo;You reach&hellip;&rdquo;</div></div></div>
-            <div class="radio-opt"><span class="radio-dot"></span><div class="radio-text"><div class="radio-label">Third-person</div><div class="radio-desc">&ldquo;Aria reaches&hellip;&rdquo;</div></div></div>
+          <div class="field-label">narration</div>
+          <div class="segment two-line" title="3 options &middot; the field asks for segment by name; left to the Select primitive rule, options with a description are a radio list">
+            <span class="seg active">1st<span class="seg-sub">&ldquo;I drew&hellip;&rdquo;</span></span>
+            <span class="seg">2nd<span class="seg-sub">&ldquo;You drew&hellip;&rdquo;</span></span>
+            <span class="seg">3rd<span class="seg-sub">&ldquo;Aria drew&hellip;&rdquo;</span></span>
           </div>
         </div>
 
@@ -543,31 +541,25 @@
 
         <div class="field-row">
           <div class="field-label">genre
-            <span class="hint">label + prose body<br>preset+prose hybrid</span>
+            <span class="hint">label + prose body<br>preset+prose hybrid<br>a pick over typed, unsaved text asks first</span>
           </div>
           <div style="display: flex; flex-direction: column; gap: 6px;">
-            <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
-              <div class="input-select" style="flex: 1 1 200px; min-width: 0;">
-                <span>Noir grimdark <span style="font-size: 10px; color: var(--ink-muted); margin-left: 6px;">(preset)</span></span>
-                <span style="color: var(--ink-faint);">&#9662;</span>
-              </div>
-              <input class="input-text" style="flex: 1 1 160px; min-width: 0;" value="Dark Fantasy" placeholder="label (overline)">
+            <div style="display: flex; gap: 8px; align-items: center;">
+              <input class="input-text" style="flex: 1; min-width: 0;" value="Dark Fantasy" placeholder="label (overline)">
+              <div class="icon-btn" title="Browse genre presets">&#128278;</div>
             </div>
-            <textarea class="input-textarea" placeholder="Substantial prose injected into generation context. Selecting a preset above overwrites this with the preset's body; you can edit freely.">Dark fantasy in the late-feudal mode &mdash; small mercies in a kingdom that has run out of grace. Magic exists but is rare, transactional, and morally compromised. The prose leans cold; violence is ordinary.</textarea>
+            <textarea class="input-textarea" placeholder="Substantial prose injected into generation context. Picking a preset overwrites this with the preset's body; you can edit freely.">Dark fantasy in the late-feudal mode &mdash; small mercies in a kingdom that has run out of grace. Magic exists but is rare, transactional, and morally compromised. The prose leans cold; violence is ordinary.</textarea>
           </div>
         </div>
 
         <div class="field-row">
           <div class="field-label">tone
-            <span class="hint">label + prose body<br>preset+prose hybrid</span>
+            <span class="hint">label + prose body<br>preset+prose hybrid<br>a pick over typed, unsaved text asks first</span>
           </div>
           <div style="display: flex; flex-direction: column; gap: 6px;">
-            <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
-              <div class="input-select" style="flex: 1 1 200px; min-width: 0;">
-                <span>Sparse / weighty <span style="font-size: 10px; color: var(--ink-muted); margin-left: 6px;">(preset)</span></span>
-                <span style="color: var(--ink-faint);">&#9662;</span>
-              </div>
-              <input class="input-text" style="flex: 1 1 160px; min-width: 0;" value="Sparse / weighty" placeholder="label">
+            <div style="display: flex; gap: 8px; align-items: center;">
+              <input class="input-text" style="flex: 1; min-width: 0;" value="Sparse / weighty" placeholder="label">
+              <div class="icon-btn" title="Browse tone presets">&#128278;</div>
             </div>
             <textarea class="input-textarea" placeholder="Substantial prose injected into generation context.">Sparse, weighty prose. Present tense. Dialogue sparse and clipped. Long passages of internal monologue between sparse external action. The narrator notices light, weather, and silence.</textarea>
           </div>

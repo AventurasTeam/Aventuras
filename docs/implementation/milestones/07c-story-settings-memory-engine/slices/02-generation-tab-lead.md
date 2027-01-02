@@ -464,14 +464,15 @@ behind a wrapper that holds its contribution and its merge
   while a save is out stays one. Labels and prose are trimmed on save, as
   the wizard trims them, so an edit of outer spaces alone reads clean.
 - **Mode and narration** are `Select` segments: `Adventure | Creative`,
-  `1st | 2nd | 3rd`.
+  `1st | 2nd | 3rd`, each cell with the wizard's line for that value
+  under its label.
 - **Genre and tone** each render a preset picker, a label input and the
   prose textarea; the picker is `PresetBrowser`
   (`components/wizard/preset-browser.tsx:17-22,43`), moved to
   `components/compounds/` and given `disabled` with its reason, over
   `GENRE_PRESETS` and `TONE_PRESETS`. A pick writes
   `presetValue(preset)` (`lib/wizard/presets.ts:20-22`) into the draft.
-  The preset and label row wraps to two rows at narrow width.
+  The label and the preset button share one line at every width.
   **Setting** is prose only. No AI assist.
 - **A pick asks before it replaces typed, unsaved text.** The wizard's
   `Replace genre with "…"?` confirm comes up when the field differs from
@@ -514,8 +515,9 @@ behind a wrapper that holds its contribution and its merge
   the stored definition doesn't need a lead, whatever the draft says,
   since the unset refuses otherwise (`set-lead.ts:144-146`). It is the
   first row of the picker's list, as World's placement picker lists its
-  choices (`components/world/detail/placement-field.tsx`), and the field
-  has no `×`.
+  choices (`components/world/detail/placement-field.tsx`), and the last
+  while a search is typed ([Implementation notes](#implementation-notes)).
+  The field has no `×`.
 - **`useLeadWrite(branchId)`** in `components/entity/use-lead-write.ts`,
   shared with the picker host:
   `{ pending: boolean; set: (entityId: string) => Promise<boolean>; unset: () => Promise<boolean> }`,
@@ -902,9 +904,9 @@ R2's, R3's and R6.7's own text landed with the canon pass (C9,
     with `corrupt` and a readable adventure mode (a missing `genre`), the
     composer modes toggle is enabled and Reset aims at adventure.
 26. Same file: picking a genre preset puts its display name in the label
-    and its body in the prose; at phone width the preset and label row
-    wraps; with the run gate held every field is disabled with the
-    reason.
+    and its body in the prose; the label and the preset button share one
+    line, at phone width too; with the run gate held every field is
+    disabled with the reason.
 27. Same file: the lead field lists active characters and a retired
     current lead with its status tag, and no staged or retired
     character that isn't the lead; `No lead` is offered on a stored
@@ -1137,9 +1139,8 @@ R2's, R3's and R6.7's own text landed with the canon pass (C9,
   null definition if planning wants one, a branch's lead flag cleared)
   beside `flagSeededLead`, and a `setLead` row locator in
   `e2e/locators/chrome.ts`.
-- **Device.** Optional and non-blocking: the picker as a Sheet and the
-  wrapped preset row on the slot emulator, recorded in Implementation
-  notes.
+- **Device.** The picker as a Sheet and the preset row on the slot
+  emulator, and the picker's dialog at a tablet's width.
 
 ## Open questions
 
@@ -1155,4 +1156,67 @@ second.
 
 ## Implementation notes
 
-_Populated at finish: notable deviations from the plan and resolved developer decisions._
+Two stacked pull requests: the definition save and the Generation tab,
+then `Set lead character…` with its picker.
+
+### Developer decisions
+
+- **`SearchableOverlayList` gains a centered form (D1),** for the root
+  lead picker. Off phone the list opens only as a popover on its trigger,
+  and a host at the app's root has none.
+- **A preset pick asks before it replaces typed, unsaved text (D2),**
+  where this doc first said it wouldn't. Discard brings back what is
+  stored, never what was typed since the last save.
+- **Two stacked pull requests from the start (D3).**
+- **Creative's line is "You direct or write. AI continues the story.",**
+  in the wizard and on the Generation tab: a creative turn is a direction
+  or prose, as
+  [principles.md](../../../../ui/principles.md#mode-lead-and-narration--three-orthogonal-concepts)
+  has it, and the wizard's line named prose alone.
+
+### Provisional, for the developer to confirm
+
+- **`No lead` is the list's first row while nothing is typed and the last
+  while a search is.** The list highlights its first row on every query,
+  so typing `lea` and pressing Enter would take `No lead` and clear the
+  lead, where the user typed Lea's name. World's placement picker has the
+  same trap and stays as it is ([triage](../../../triage.md#inbox)). The
+  alternative: first always.
+- **Mode and narration explain themselves with the wizard's own lines,**
+  one under each cell's label, through the wizard's locale keys. The
+  wireframe had a hint for each that this doc gave no copy for. `Select`
+  draws the second line, and the wizard's first step draws its cells
+  through it too. The alternative: a hint under each field, with copy of
+  its own.
+
+- **Genre's and tone's preset button ends the label's line at every
+  width,** as in the wizard. Canon and criterion 26 put it on a line of
+  its own below 440 px, a rule made for a wide dropdown; it is an icon
+  button now. Android never wrapped, since Yoga
+  [drops the basis](../../../lessons-learned/yoga-drops-a-lone-flexible-childs-basis.md)
+  the wrap went by. The alternative: a line of its own below 440 px on
+  both, which takes two more classes on the row.
+
+### Deviations
+
+- **The lead query always reads again (`staleTime: 0`).** Its key repeats:
+  World sets one lead, then another, then the first again. With the app's
+  default the field then showed the read cached under that key, which a
+  later write had already passed. A random run against a real database
+  found it, not a test. A query keyed on a signature of the store needs the
+  same.
+- **The replace confirm passes `busy`,** or a run that starts under it
+  disables Replace and drops the focus out of the dialog.
+
+### For later slices
+
+- **The lead's lock comes before a story's save turn.** A definition save
+  takes `withBranchLeadLock`, then `storySettings:<storyId>`. Nothing may
+  take the lead's lock inside a save's turn.
+- **A save checks the lead of the branch that was current as it started.**
+  A branch switch that overlaps the save can leave the new branch without
+  the lead the story now needs, as a switch to a leadless sibling does:
+  its next turn refuses.
+- [Slice 7c.9](./09-story-defaults.md) merged first, so Authoring aids
+  hands its `mode` to `ComposerControls`, where `ComposerModeProblem` is
+  declared (criterion 47).

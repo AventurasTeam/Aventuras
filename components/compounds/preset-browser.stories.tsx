@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-native-web-vite'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { View } from 'react-native'
 import { expect, fn, screen, userEvent, waitFor } from 'storybook/test'
 
@@ -8,9 +8,7 @@ import { GENRE_PRESETS, TONE_PRESETS, type WizardPreset } from '@/lib/wizard'
 
 import { PresetBrowser } from './preset-browser'
 
-// PresetBrowser is a pure list-and-pick surface — no async, no state beyond
-// open/closed — so fixtures lean on the real GENRE_PRESETS catalog rather
-// than a hand-authored stand-in, exercising the actual 10-row shape.
+// Fixtures are the real preset catalogs, so the plays exercise the actual row shape.
 
 type DemoProps = {
   presets: readonly WizardPreset[]
@@ -38,7 +36,7 @@ function Demo({ presets, ariaLabel, onPick }: DemoProps) {
 }
 
 const meta: Meta<typeof PresetBrowser> = {
-  title: 'Compounds/Wizard/PresetBrowser',
+  title: 'Compounds/PresetBrowser',
   component: PresetBrowser,
   parameters: { layout: 'centered' },
 }
@@ -96,10 +94,8 @@ export const TwoInstancesAreAddressableByDistinctNames: Story = {
     </View>
   ),
   play: async () => {
-    // Two triggers side by side (Step 3 renders one per field): a
-    // screen-reader user must be able to tell which field a pick will
-    // overwrite, so each needs a distinct accessible name. getByRole throws
-    // on an ambiguous match, so a shared name fails right here.
+    // getByRole throws on an ambiguous match: each trigger needs its own name, or a screen-reader
+    // user can't tell which field a pick overwrites.
     const genreTrigger = screen.getByRole('button', { name: 'Browse genre presets' })
     const toneTrigger = screen.getByRole('button', { name: 'Browse tone presets' })
 
@@ -147,9 +143,8 @@ export const SearchFiltersToMatchesOnNameAndTagline: Story = {
   },
 }
 
-// The row renders a clamped promptBody lead, so a phrase visible in the list has to
-// be findable — searching name and tagline alone empties the list on what the user
-// is looking straight at.
+// The row shows a clamped promptBody lead, so search must match it too, or typing a phrase
+// visible in the list empties it.
 export const SearchFindsAPhraseOnlyInThePromptBody: Story = {
   render: () => <Demo presets={GENRE_PRESETS} ariaLabel="Browse genre presets" onPick={fn()} />,
   play: async () => {
@@ -174,9 +169,8 @@ export const SearchFindsAPhraseOnlyInThePromptBody: Story = {
   },
 }
 
-// The row collapses the body's paragraph breaks to spaces, so a phrase the user
-// reads as one run of words spans a newline in the source. Matching the raw body
-// would empty the list on a phrase they can see.
+// Rows collapse paragraph breaks to spaces: matching the raw body would miss a visible phrase
+// that spans a newline in the source.
 export const SearchFindsAPhraseAcrossAParagraphBreak: Story = {
   render: () => <Demo presets={GENRE_PRESETS} ariaLabel="Browse genre presets" onPick={fn()} />,
   play: async () => {
@@ -223,9 +217,8 @@ export const SearchWithNoMatchesShowsEmptyState: Story = {
   },
 }
 
-// useTier() reads the real browser window width, not a wrapper's — resize
-// the Storybook preview below 640px to see the trigger open a bottom Sheet
-// instead of a Popover (mirrors AiAssist's PhoneSheetNote).
+// useTier() reads the window width, not a wrapper's: shrink the preview below 640px to get the
+// bottom Sheet instead of the Popover.
 export const PhoneSheetNote: Story = {
   render: () => (
     <View style={{ width: 360 }} className="gap-2 rounded-md bg-bg-base p-4">
@@ -236,4 +229,73 @@ export const PhoneSheetNote: Story = {
       <Demo presets={GENRE_PRESETS} ariaLabel="Browse genre presets" onPick={fn()} />
     </View>
   ),
+}
+
+const GATED = 'Generation is in flight. Cancel to edit.'
+
+export const Disabled: Story = {
+  render: () => (
+    <View className="w-96 rounded-md bg-bg-base p-6">
+      <PresetBrowser
+        presets={GENRE_PRESETS}
+        ariaLabel="Browse genre presets"
+        onPick={fn()}
+        disabled
+        disabledReason={GATED}
+      />
+    </View>
+  ),
+  play: async () => {
+    // An icon button's name is its reason while it is disabled.
+    const trigger = screen.getByRole('button', { name: GATED })
+    expect(trigger).toBeDisabled()
+    expect(screen.getByTitle(GATED)).toBeInTheDocument()
+    await userEvent.click(trigger, { pointerEventsCheck: 0 })
+    expect(screen.queryByRole('dialog', { name: 'Browse genre presets' })).not.toBeInTheDocument()
+  },
+}
+
+// F2 flips `disabled` with no click, which would close the popover from outside and hide whether
+// the prop did.
+function DisableToggleDemo() {
+  const [disabled, setDisabled] = useState(false)
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'F2') setDisabled((prev) => !prev)
+    }
+    document.addEventListener('keydown', onKeyDown, true)
+    return () => document.removeEventListener('keydown', onKeyDown, true)
+  }, [])
+  return (
+    <View className="w-96 rounded-md bg-bg-base p-6">
+      <PresetBrowser
+        presets={GENRE_PRESETS}
+        ariaLabel="Browse genre presets"
+        onPick={() => undefined}
+        disabled={disabled}
+        disabledReason={disabled ? GATED : undefined}
+      />
+    </View>
+  )
+}
+
+export const ClosesWhenDisabled: Story = {
+  render: () => <DisableToggleDemo />,
+  play: async () => {
+    const list = () => screen.queryByRole('dialog', { name: 'Browse genre presets' })
+    const trigger = screen.getByRole('button', { name: 'Browse genre presets' })
+    await userEvent.click(trigger)
+    await screen.findByRole('dialog', { name: 'Browse genre presets' })
+
+    await userEvent.keyboard('{F2}')
+    await waitFor(() => expect(list()).not.toBeInTheDocument())
+    expect(trigger).toBeDisabled()
+
+    // Enabled again, the list stays shut until it is pressed.
+    await userEvent.keyboard('{F2}')
+    await waitFor(() => expect(trigger).toBeEnabled())
+    expect(list()).not.toBeInTheDocument()
+    await userEvent.click(trigger)
+    expect(await screen.findByRole('dialog', { name: 'Browse genre presets' })).toBeVisible()
+  },
 }

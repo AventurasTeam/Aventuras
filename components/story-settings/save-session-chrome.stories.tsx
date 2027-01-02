@@ -22,6 +22,8 @@ const DUP_LABELS_ON_TAB = t('storySettings:save.invalidOnTab', {
   reason: 'dup labels',
 })
 
+const OTHER_BRANCHES = '2 other branches have no lead. Each needs one before its next turn.'
+
 /**
  * `useStorySettingsSection` fixture: visible controls in place of a real settings field, so
  * a play function can drive the surface dirty, invalid or flagged without touching state.
@@ -37,7 +39,8 @@ function FixtureSection() {
     tab: 'generation',
     dirtyFields: state.dirtyFields,
     invalidReason: state.invalidReason,
-    flaggedFields: state.flagged ? flaggedFieldsFor(['composerWrapPov']) : undefined,
+    flaggedFields: state.flagged ? flaggedFieldsFor([{ key: 'composerWrapPov' }]) : undefined,
+    confirmNote: state.flagged ? OTHER_BRANCHES : undefined,
     getPatch: (): Partial<StorySettings> =>
       state.invalidReason != null
         ? { suggestionCategories: [] }
@@ -403,6 +406,16 @@ export const FlaggedFieldAsksBeforeCommit: Story = {
     await userEvent.click(screen.getByTestId('confirm-save-anyway'))
     await waitFor(() => expect(args.onCommit).toHaveBeenCalledTimes(1))
     await waitFor(() => expect(screen.queryByTestId('save-bar')).not.toBeInTheDocument())
+  },
+}
+
+export const TheConfirmationShowsASectionsNote: Story = {
+  args: { onCommit: fn(async () => {}), onProceed: fn(), confirmFlagged: true },
+  play: async () => {
+    await userEvent.click(await screen.findByRole('button', { name: 'Make flagged' }))
+    const bar = await screen.findByTestId('save-bar')
+    await userEvent.click(within(bar).getByRole('button', { name: /^Save/ }))
+    expect(await screen.findByRole('alertdialog')).toHaveTextContent(OTHER_BRANCHES)
   },
 }
 

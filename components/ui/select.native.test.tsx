@@ -412,3 +412,27 @@ describe("a native phone Select's touch floor", () => {
     for (const cell of drawn.cells) expect(heightsOf(cell)).toEqual([])
   })
 })
+
+describe('a native segment cell with a description', () => {
+  // A label of its own would be all TalkBack and VoiceOver read of the cell.
+  it('is named by both its lines', () => {
+    render(
+      <Select
+        mode="segment"
+        options={[
+          { value: 'brief', label: 'Brief', description: 'A few lines.' },
+          { value: 'long', label: 'Long', description: 'As much as it takes.' },
+        ]}
+        value="brief"
+        onValueChange={() => {}}
+      />,
+    )
+
+    expect(drawn.cells.map((cell) => cell['aria-label'] ?? cell.accessibilityLabel)).toEqual([
+      undefined,
+      undefined,
+    ])
+    for (const line of ['Brief', 'A few lines.', 'Long', 'As much as it takes.'])
+      expect(screen.getByText(line)).toBeTruthy()
+  })
+})

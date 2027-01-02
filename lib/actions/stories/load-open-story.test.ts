@@ -20,6 +20,7 @@ import {
   type CloseReport,
   type NewChapter,
   type StoryDefinition,
+  type StoryMode,
   type StorySettings,
 } from '@/lib/db'
 import { createTestDb } from '@/lib/db/__tests__/test-db'
@@ -495,16 +496,22 @@ describe('loadOpenStory over the open story', () => {
     ...STORY_SETTINGS,
     classifierCadence,
   })
-  const holding = (storyId: string, cadence: number) => ({
+  const definitionAt = (mode: StoryMode): StoryDefinition => ({ ...STORY_DEFINITION, mode })
+  const holding = (storyId: string, cadence: number, mode: StoryMode = 'adventure') => ({
     storyId,
     branchId: 'br_old',
-    definition: STORY_DEFINITION,
+    definition: definitionAt(mode),
     settings: settingsAt(cadence),
   })
   const saveLands = (cadence: number) =>
     currentStoryStore.set({
       ...currentStoryStore.getCurrentStory()!,
       settings: settingsAt(cadence),
+    })
+  const definitionSaveLands = (mode: StoryMode) =>
+    currentStoryStore.set({
+      ...currentStoryStore.getCurrentStory()!,
+      definition: definitionAt(mode),
     })
 
   // `during` runs at the check after the entries read, so the settings are already read.
@@ -542,5 +549,32 @@ describe('loadOpenStory over the open story', () => {
   it("takes nothing from another story's save during the read", async () => {
     const open = await load(() => saveLands(3), holding('story_2', 5))
     expect(open).toMatchObject({ storyId: 'story_1', settings: { classifierCadence: 8 } })
+  })
+
+  it('keeps the definition a save published during the read, beside the settings it read', async () => {
+    const open = await load(() => definitionSaveLands('creative'), holding('story_1', 5))
+    expect(open).toMatchObject({
+      branchId: 'br_1',
+      definition: { mode: 'creative' },
+      settings: { classifierCadence: 8 },
+    })
+  })
+
+  it('reads the stored definition when a save handed over the settings alone', async () => {
+    const open = await load(() => saveLands(3), holding('story_1', 8, 'creative'))
+    expect(open).toMatchObject({
+      definition: { mode: 'adventure' },
+      settings: { classifierCadence: 3 },
+    })
+  })
+
+  it('reads the stored definition over an open story that no save touched', async () => {
+    const open = await load(undefined, holding('story_1', 8, 'creative'))
+    expect(open?.definition.mode).toBe('adventure')
+  })
+
+  it("takes no definition from another story's save during the read", async () => {
+    const open = await load(() => definitionSaveLands('creative'), holding('story_2', 8))
+    expect(open).toMatchObject({ storyId: 'story_1', definition: { mode: 'adventure' } })
   })
 })

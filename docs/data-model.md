@@ -1603,7 +1603,7 @@ after a delete. Readers
 of past turns mark where the lead changes
 ([`architecture.md → System and user halves`](./architecture.md#system-and-user-halves)).
 
-**Readers.** Three reads return the branch's flagged character, or
+**Readers.** Four reads return the branch's flagged character, or
 null with none or two. `resolveLead` (`lib/world/lead.ts`) reads the
 entity map the caller holds and logs nothing; the render paths use it,
 and so do Story Settings' headroom estimate and row prices, which run
@@ -1614,9 +1614,14 @@ part calls read through it and hand the lead to templates as `lead`,
 null when the branch has none
 ([`architecture.md → System and user halves`](./architecture.md#system-and-user-halves)).
 `readBranchLead` (`lib/db`) reads the table for a caller with no
-store, the turn actions and the chapter close (its tasks' lead reads
-and `read_turns`, through `readCloseLead`), and logs a double as
+store, the turn actions, the chapter close (its tasks' lead reads
+and `read_turns`, through `readCloseLead`) and a Story Settings save's
+needs-a-lead check, and logs a double as
 `action_layer.branch_lead_double`.
+`useBranchLead` (`hooks/use-branch-lead.ts`) reads the branch's
+characters from the table for a surface whose story may not be open,
+gives null with none or two flagged, and logs nothing for a double (a
+redo shows both for a moment).
 A fork copies entity rows, and its rewind restores the flag as of the
 fork entry ([Branch model](#branch-model)), so the branch-copy manifest
 needs no row of its own.

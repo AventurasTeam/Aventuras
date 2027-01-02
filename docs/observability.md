@@ -598,6 +598,19 @@ convention, and the expectation that subsystems route through
   `piggyback_record_read_failed` (warn, the same file: the read of the
   branch's newest replies behind the tab's piggyback record failed, with
   the same two fields; the record says so, as the status does),
+  `branch_lead_read_failed` (warn, `hooks/use-branch-lead.ts`: the read
+  of a branch's characters, its lead among them, failed, with `branchId`
+  and `error`; the lead reads as unknown until a read lands, except that
+  a retry can show the last one read while it is out),
+  `leadless_branches_read_failed` (warn,
+  `components/story-settings/use-leadless-branch-count.ts`: the count of
+  a story's other branches without a lead failed, with `storyId` and
+  `error`; the save's confirm then says nothing of them),
+  `lead_write_failed` (error, `components/entity/use-lead-write.ts`:
+  setting or clearing a branch's lead threw rather than returning a
+  refusal, or was pressed with no branch to write, with `branchId`,
+  `entityId` (null when clearing) and `error`; the user sees the failed
+  toast),
   `run_classifier_now_refused` (warn,
   `components/story-settings/use-run-classifier-now.ts`: a pass started
   by hand from Story Settings was refused at its start, with `branchId`

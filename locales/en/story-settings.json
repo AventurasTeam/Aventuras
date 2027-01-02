@@ -31,8 +31,15 @@
     "saveAnyway": "Save anyway",
     "fieldSeparator": ": ",
     "consequence": {
+      "mode": {
+        "adventure": "Reframes the user's relationship to the story going forward. Existing entries stay; new generation will treat you as a character.",
+        "creative": "Reframes the user's relationship to the story going forward. Existing entries stay; new generation will treat you as a director."
+      },
+      "narration": "Changes the AI's prose voice from the next turn forward. Existing entries are unchanged.",
       "composerWrapPov": "Affects how new user input in Do / Say / Think modes is rendered, and the person suggestions are written in. Existing entries stay as-saved."
-    }
+    },
+    "otherBranchesNoLead_one": "{{count, number}} other branch has no lead. It needs one before its next turn.",
+    "otherBranchesNoLead_other": "{{count, number}} other branches have no lead. Each needs one before its next turn."
   },
   "missingStory": "This story could not be loaded.",
   "advanced": {
@@ -148,6 +155,37 @@
     }
   },
   "generation": {
+    "leadRequired": "This mode or narration needs a lead on this branch. Set one first.",
+    "lead": "Lead character",
+    "leadHint": "Set per branch. A change applies at once, and undo in the reader reverses it.",
+    "leadNone": "No lead",
+    "leadLoading": "Reading this branch's characters…",
+    "leadFailed": "Couldn't read this branch's characters.",
+    "leadRetry": "Try again",
+    "leadNeeded": "This story needs a lead on this branch.",
+    "draftNotice": "Drafts finish in the wizard; mode, narration, lead and story content can't change here.",
+    "flaggedNotice": "Saving a change to mode, narration or wrap point of view asks first, since the story is under way.",
+    "definitionMissing": "This story has no definition stored, so its mode, narration and content can't be edited here.",
+    "definitionCorrupt": "This story's definition can't be read, so its mode, narration and content can't be edited here.",
+    "axes": "How the story is told",
+    "mode": "Mode",
+    "modeOption": {
+      "adventure": "Adventure",
+      "creative": "Creative"
+    },
+    "narration": "Narration",
+    "narrationOption": {
+      "first": "1st",
+      "second": "2nd",
+      "third": "3rd"
+    },
+    "content": "Story content",
+    "contentNotice": "Edits to genre, tone and setting propagate from the next turn forward. They replace the current text — undo doesn't reach story settings.",
+    "genre": "Genre",
+    "genreBody": "Genre description",
+    "tone": "Tone",
+    "toneBody": "Tone description",
+    "setting": "Setting",
     "authoringAids": "Authoring aids",
     "suggestions": "Suggestions",
     "suggestionsHint": "Offer tappable next-turn suggestions after each AI reply.",
@@ -169,7 +207,7 @@
     "deleteConfirm": "Delete",
     "composerModes": "Composer modes",
     "composerModesHint": "Offer Do / Say / Think / Free wrapping in the composer.",
-    "composerModesCreative": "Composer modes are hidden in creative mode — you write prose directly.",
+    "composerModesCreative": "Composer modes are hidden in creative mode — you write directions or prose directly.",
     "composerModesUnavailable": {
       "missing": "Composer modes are adventure-only, and this story has no mode recorded yet.",
       "unrecognized": "Composer modes are adventure-only, and this story's mode isn't one this version recognises."
@@ -188,6 +226,11 @@
       "duplicate-label": "Two categories share a label"
     },
     "field": {
+      "mode": "mode",
+      "narration": "narration",
+      "genre": "genre",
+      "tone": "tone",
+      "setting": "setting",
       "suggestions": "suggestions",
       "suggestionCount": "suggestion count",
       "suggestionCategories": "suggestion categories",

@@ -12,21 +12,24 @@ import {
   StorySettingsUnreadableError,
   type StorySettingsSessionPatch,
 } from '@/lib/actions'
-import type { StoryInfoPatch, StorySettings } from '@/lib/db'
+import type { StoryDefinition, StoryInfoPatch, StorySettings } from '@/lib/db'
 import { logger } from '@/lib/diagnostics'
 
 import { type FlaggedField } from './save-session-state'
 import { storySettingsTabOrder, type StorySettingsTabId } from './tabs'
 
-// Node (vitest) leaves __DEV__ undefined, so the check runs there too.
-const DEV_CHECKS = typeof __DEV__ === 'undefined' || __DEV__
+// Read per call: vitest leaves __DEV__ undefined, so the checks run there, and a test can stub
+// it false to reach the production branch.
+function inDev(): boolean {
+  return typeof __DEV__ === 'undefined' || __DEV__
+}
 
 /** `devChecks` is an injectable seam: production takes the logging branch, never the throw. */
 export function reportKeyCollision(
   owners: Map<string, string>,
   id: string,
   patch: Record<string, unknown>,
-  devChecks: boolean = DEV_CHECKS,
+  devChecks: boolean = inDev(),
 ): void {
   for (const key of Object.keys(patch)) {
     const owner = owners.get(key)
@@ -44,7 +47,19 @@ export function reportKeyCollision(
   }
 }
 
-type SectionDraft = { settings: Partial<StorySettings>; columns: StoryInfoPatch }
+type SectionDraft = {
+  settings: Partial<StorySettings>
+  columns: StoryInfoPatch
+  definition: Partial<StoryDefinition>
+}
+
+/** The save was refused whole, and the route has shown why: the session reads it as invalid. */
+export class StorySettingsInvalidSaveError extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = 'StorySettingsInvalidSaveError'
+  }
+}
 
 // `stories` carries no delta, so the save is one write; a key is absent when no section set it.
 function mergeSectionDrafts(
@@ -52,23 +67,29 @@ function mergeSectionDrafts(
 ): StorySettingsSessionPatch {
   let settings: Partial<StorySettings> = {}
   let columns: StoryInfoPatch = {}
+  let definition: Partial<StoryDefinition> = {}
   const settingsOwners = new Map<string, string>()
   const columnOwners = new Map<string, string>()
+  const definitionOwners = new Map<string, string>()
   for (const { id, contribution } of parts) {
     reportKeyCollision(settingsOwners, id, contribution.settings)
     reportKeyCollision(columnOwners, id, contribution.columns)
+    reportKeyCollision(definitionOwners, id, contribution.definition)
     settings = { ...settings, ...contribution.settings }
     columns = { ...columns, ...contribution.columns }
+    definition = { ...definition, ...contribution.definition }
   }
   return {
     ...(Object.keys(settings).length > 0 ? { settings } : {}),
     ...(Object.keys(columns).length > 0 ? { columns } : {}),
+    ...(Object.keys(definition).length > 0 ? { definition } : {}),
   }
 }
 
 function classifyCommitError(error: unknown): CommitErrorKind {
   if (error instanceof StorySettingsStaleStoreError) return 'stale-store'
   if (error instanceof StorySettingsUnreadableError) return 'unreadable'
+  if (error instanceof StorySettingsInvalidSaveError) return 'refused'
   return 'failed'
 }
 
@@ -123,6 +144,8 @@ type SectionRegistration = {
   id: string
   /** Owning tab. Its rail position drives this section's save-bar label order. */
   tab: StorySettingsTabId
+  /** Order among the tab's sections, lowest first; absent reads as 0, and ties fall to `id`. */
+  rank?: number
   /**
    * User-recognizable labels, e.g. `['suggestions', 'suggestion count']`.
    * Empty means clean, which also gates whether the save merges this section.
@@ -150,6 +173,11 @@ type SectionRegistration = {
    */
   getColumnPatch?: () => StoryInfoPatch
   /**
+   * This section's `stories.definition` keys, written in the same transaction. Same contract as
+   * `getPatch`. Omit when the section edits none.
+   */
+  getDefinitionPatch?: () => Partial<StoryDefinition>
+  /**
    * Non-null while this section is dirty but cannot be written — a
    * user-facing reason (e.g. "Two categories share a label"). The provider
    * refuses the save; the surface renders this beside the dirty-field list.
@@ -161,6 +189,8 @@ type SectionRegistration = {
    * has turns, a save listing any raises the confirmation modal first.
    */
   flaggedFields?: readonly FlaggedField[]
+  /** One line the confirmation adds under its fields; it raises none by itself. */
+  confirmNote?: string
   /**
    * Drop this section's local draft so it re-derives from the `settings` prop. Fires on Discard,
    * and after a save for each section whose draft still matches what was written.
@@ -178,11 +208,16 @@ type SectionRegistration = {
 export function useStorySettingsSection({
   getPatch,
   getColumnPatch,
+  getDefinitionPatch,
   ...registration
 }: SectionRegistration): void {
   useCoreSection({
     ...registration,
-    getContribution: () => ({ settings: getPatch(), columns: getColumnPatch?.() ?? {} }),
+    getContribution: () => ({
+      settings: getPatch(),
+      columns: getColumnPatch?.() ?? {},
+      definition: getDefinitionPatch?.() ?? {},
+    }),
   })
 }
 

@@ -7,8 +7,9 @@ import type { SuggestionCategoriesEditor } from '@/components/compounds/suggesti
 import type { Stepper } from '@/components/ui/stepper'
 import type { StorySettingsSessionPatch } from '@/lib/actions'
 import { STORY_SETTINGS_DEFAULTS, type StorySettings, type SuggestionCategory } from '@/lib/db'
+import { logger } from '@/lib/diagnostics'
 
-import { AuthoringAidsPanel } from './authoring-aids-panel'
+import { AuthoringAidsPanel, type AuthoringAidsPanelProps } from './authoring-aids-panel'
 import { externalCell } from './external-cell'
 import {
   StorySettingsSaveSessionProvider,
@@ -69,7 +70,7 @@ function category(id: string, label: string, order: number): SuggestionCategory 
 /** The stored palette, `first` naming its first category. */
 const palette = (first: string) => [category('a', first, 0), category('b', 'Fight', 1)]
 
-function mountPanel() {
+function mountPanel(mode: AuthoringAidsPanelProps['mode'] = 'missing') {
   const cell = externalCell<StorySettings>({
     ...STORY_SETTINGS_DEFAULTS,
     suggestionCategories: palette('Banter'),
@@ -80,7 +81,7 @@ function mountPanel() {
   const held: { current: SaveSessionApi | null } = { current: null }
   function Panel() {
     const settings = useSyncExternalStore(cell.subscribe, cell.get)
-    return <AuthoringAidsPanel settings={settings} definition={null} />
+    return <AuthoringAidsPanel settings={settings} mode={mode} active />
   }
   function Capture() {
     held.current = useStorySettingsSaveSession()
@@ -109,7 +110,10 @@ function mountPanel() {
   }
 }
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  vi.restoreAllMocks()
+})
 
 // The space alone saves as the stored label, so the panel reads clean over it.
 describe('a space typed in a category label', () => {
@@ -154,5 +158,22 @@ describe('a space typed in a category label', () => {
 
     expect(labels()).toEqual(['Banter ', 'Fight'])
     expect(session.dirtyFields()).toEqual(['suggestion categories'])
+  })
+})
+
+describe('the unrecognised mode log', () => {
+  it('is written once, with no mode in it', () => {
+    const error = vi.spyOn(logger, 'error').mockImplementation(() => {})
+    const session = mountPanel('unrecognized')
+    session.setCount(2)
+
+    expect(error.mock.calls).toEqual([['action_layer.unrecognized_story_mode']])
+  })
+
+  it.each(['missing', 'adventure', 'creative'] as const)('is not written for %s', (mode) => {
+    const error = vi.spyOn(logger, 'error').mockImplementation(() => {})
+    mountPanel(mode)
+
+    expect(error).not.toHaveBeenCalled()
   })
 })

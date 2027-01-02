@@ -20,7 +20,9 @@ export type OpenFailureKind = 'definition-corrupt' | 'settings-corrupt'
 export type OpenFailure = { storyId: string; kind: OpenFailureKind }
 
 /** What a Story Settings save writes to a story's row. */
-export type SavedStoryColumns = Partial<Pick<StoryRow, 'settings' | 'updatedAt' | keyof StoryInfo>>
+export type SavedStoryColumns = Partial<
+  Pick<StoryRow, 'settings' | 'definition' | 'updatedAt' | keyof StoryInfo>
+>
 
 type StoriesSnapshot = {
   rows: readonly StoryRow[]
@@ -85,8 +87,8 @@ type Db = BaseSQLiteDatabase<'async' | 'sync', unknown, typeof dbSchema>
 
 const storyRowColumns = {
   ...getTableColumns(stories),
-  definition: readableJson<StoryDefinition>(stories.definition),
-  // Fails the schema as any corrupt blob does; NULL would read as a draft not yet given settings.
+  // Both fail their schema as any corrupt blob does; NULL would read as nothing stored yet.
+  definition: readableJson<StoryDefinition>(stories.definition, sql`'{}'`),
   settings: readableJson<StorySettings>(stories.settings, sql`'{}'`),
   // Tags have no recovery to badge: a malformed list reads as none, logged below.
   tags: sql`CASE WHEN json_valid(${stories.tags}) THEN ${stories.tags} ELSE '[]' END`.mapWith(

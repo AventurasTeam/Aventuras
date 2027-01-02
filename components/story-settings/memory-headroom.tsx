@@ -1,11 +1,11 @@
-import { useMemo, type ReactElement } from 'react'
+import type { ReactElement } from 'react'
 import { View } from 'react-native'
 
 import type { ModelRef } from '@/components/compounds/provider-model-picker'
 import { InlineLink } from '@/components/ui/inline-link'
 import { Tag } from '@/components/ui/tag'
 import { Text } from '@/components/ui/text'
-import { storyDefinitionSchema, type StorySettings } from '@/lib/db'
+import type { StorySettings } from '@/lib/db'
 import { t } from '@/lib/i18n'
 
 import type {
@@ -14,6 +14,7 @@ import type {
   MissingBaseline,
 } from './memory-headroom-state'
 import type { MemoryKnobsDraft } from './memory-knobs'
+import type { StoryDefinitionState } from './panel-data'
 import { useSetWindowPush } from './set-window'
 import { useMemoryHeadroom } from './use-memory-headroom'
 
@@ -192,8 +193,7 @@ export function MemoryHeadroomView({
 export type MemoryHeadroomLineProps = {
   branchId: string | null
   settings: StorySettings
-  /** As stored: a cast over a JSON column, so it may be missing or unreadable. */
-  definition: unknown
+  definition: StoryDefinitionState
   draft: MemoryKnobsDraft
   /** The Memory tab is shown on a focused screen; nothing is read otherwise. */
   active: boolean
@@ -203,16 +203,15 @@ export type MemoryHeadroomLineProps = {
 export function MemoryHeadroomLine({
   branchId,
   settings,
-  definition: stored,
+  definition,
   draft,
   active,
 }: MemoryHeadroomLineProps): ReactElement | null {
-  // One object per stored value: the hook reads again on a definition it hasn't seen.
-  const definition = useMemo(() => storyDefinitionSchema.safeParse(stored).data ?? null, [stored])
   const { state, rowsWarnings } = useMemoryHeadroom({
     branchId,
     settings,
-    definition,
+    // The object itself: the hook reads again on a definition it hasn't seen.
+    definition: definition.status === 'ok' ? definition.definition : null,
     draft,
     active,
   })

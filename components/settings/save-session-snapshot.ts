@@ -11,6 +11,8 @@ export type SectionDirtyState<TTab extends string> = {
   invalidReason?: string
   /** The flagged fields among this section's dirty ones. */
   flaggedFields?: readonly FlaggedField[]
+  /** One line the save-time confirmation adds under its fields. */
+  confirmNote?: string
 }
 
 /**
@@ -27,9 +29,15 @@ export type SaveSessionSnapshot<TTab extends string> = {
   readonly invalid?: { readonly reason: string; readonly sectionId: string; readonly tab: TTab }
   /** Dirty flagged fields across every section, in rail order. Empty when none. */
   readonly flaggedFields: readonly FlaggedField[]
+  /** The dirty sections' confirm notes, in rail order. Empty when none. */
+  readonly confirmNotes: readonly string[]
 }
 
-const CLEAN_SNAPSHOT: SaveSessionSnapshot<never> = { dirtyFields: [], flaggedFields: [] }
+const CLEAN_SNAPSHOT: SaveSessionSnapshot<never> = {
+  dirtyFields: [],
+  flaggedFields: [],
+  confirmNotes: [],
+}
 
 function sameFields(a: readonly string[], b: readonly string[]): boolean {
   return a.length === b.length && a.every((field, i) => field === b[i])
@@ -77,13 +85,15 @@ export function computeSessionSnapshot<TTab extends string>(
   const dirtyFields = dirty.flatMap((section) => section.dirtyFields)
   if (dirtyFields.length === 0) return CLEAN_SNAPSHOT
   const flaggedFields = dirty.flatMap((section) => section.flaggedFields ?? [])
+  const confirmNotes = dirty.flatMap((section) => section.confirmNote ?? [])
   // Gated on the section being dirty: the save skips clean sections entirely,
   // so an invalid draft the user never touched must not refuse the write.
   const invalid = dirty.find((section) => section.invalidReason != null)
-  if (invalid?.invalidReason == null) return { dirtyFields, flaggedFields }
+  if (invalid?.invalidReason == null) return { dirtyFields, flaggedFields, confirmNotes }
   return {
     dirtyFields,
     flaggedFields,
+    confirmNotes,
     invalid: { reason: invalid.invalidReason, sectionId: invalid.id, tab: invalid.tab },
   }
 }
@@ -101,6 +111,7 @@ export function upsertSection<TTab extends string>(
     current.tab === next.tab &&
     current.rank === next.rank &&
     current.invalidReason === next.invalidReason &&
+    current.confirmNote === next.confirmNote &&
     sameFields(current.dirtyFields, next.dirtyFields) &&
     sameFlagged(current.flaggedFields, next.flaggedFields)
   ) {
