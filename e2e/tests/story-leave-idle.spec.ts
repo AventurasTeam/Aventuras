@@ -96,7 +96,8 @@ test.describe('what the user typed, when their story goes idle under the leave d
     const other = await currentBranchId(app.window, OTHER_STORY)
     await app.window.waitForURL(new RegExp(`/reader-composer/${other}`))
     await expect(storyLeave.dialog(app.window)).toBeHidden()
-    await expect(reader.composer(app.window)).toBeVisible({ timeout: 20_000 })
+    // Both readers stand in the document until the left story's screens have gone.
+    await expect(reader.composer(app.window)).toHaveCount(1, { timeout: 20_000 })
   }
 
   test('a Send whose memory update fails there keeps its text on the entry', async () => {
