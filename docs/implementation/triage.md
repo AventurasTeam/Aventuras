@@ -331,6 +331,47 @@ info`; edit the title before the "newer model" prompt comes up; press
   wait and leaves the hold as it was. **Settled by** a hold that a stuck
   call can't keep, or by accepting it.
 
+- **A suggestion category's row doesn't fit a narrow desktop window.** At
+  390 px on web the label field is squeezed to 26 px, and the colour
+  swatches run past the card's right edge, under the delete icon.
+  `SuggestionCategoriesEditor`
+  (`components/compounds/suggestion-categories-editor.tsx`) picks its row
+  by platform (`Platform.OS !== 'web'`), not by width, so a desktop
+  window at phone width, which the app allows down to 360 px, gets the
+  wide row; a phone gets its own. Story Settings · Generation has shown it
+  since the editor shipped, and App Settings · Composer mounts it too.
+  Seen in Storybook at Slice 7c.9's planning (2027-01-01). **Settled by**
+  choosing the row by the container's width.
+
+- **A close whose steps were all cut off can still say the model may not
+  support tool calling.** A step whose reply is cut off or filtered twice
+  ends `stopped` with no calls, and `runCloseTask`
+  (`lib/pipeline/definitions/close-agent/run-task.ts`) returns there,
+  before `noteToolCall`, having counted the step as sent. When every step
+  of a close ends so, its Review shows the no-tool note beside
+  `Stopped early`, and can blame a model that did call a tool in the cut
+  reply. Read in the code, not run. Found at Slice 7c.9 (2027-01-02).
+  **Settled by** the note needing a reply that came back whole, with
+  [chapter-close.md → Tool calling](../memory/chapter-close.md#tool-calling)
+  saying so.
+
+- **Small things beside Slice 7c.9's code.** `suggestionCount` in
+  `lib/db/stories/story-config-schema.ts` has no `.int()`, so 2.5 parses.
+  `fullChapterHint` in `locales/en/story-settings.json` prints its token
+  count with no number format: `24000`, on a tab whose budgets' line reads
+  `5,500 tokens`. The default-embedder card's heading
+  (`components/compounds/embedder-default-card.tsx`) is level 2 and
+  smaller among the Memory tab's level 3 headings, so a screen reader puts
+  App-wide limits under it. At phone width the save bar
+  (`components/compounds/save-bar.tsx`) cuts its list of unsaved fields to
+  an ellipsis (seen at 390 px on web). And
+  `lib/stores/__tests__/saved-settings-lint.test.ts`, "flags
+  storiesStore.applySaved outside its save", once ran past its 5 s limit
+  under load and passes alone. Found at Slice 7c.9 (2027-01-02).
+  **Settled by** `.int()`, `{{tokens, number}}`, a level 3 heading, a save
+  bar that keeps the list readable at that width, and a longer limit for
+  the lint test.
+
 - **A content edit moves a cut-off turn to "fell back" in the piggyback
   record.** The edit removes `metadata.cutOff`
   (`lib/actions/story-entries/operational.ts`), and the record reads a
@@ -356,18 +397,16 @@ info`; edit the title before the "newer model" prompt comes up; press
   by** the start refusing while the story's settings are flagged
   unreadable, or the session telling a queued leave how its Save ended.
 
-- **Two wireframes lag the Memory tab's spec.**
+- **`story-settings.html` lags the Memory tab's spec.**
   [`story-settings.html`](../ui/screens/story-settings/story-settings.html)
-  and the Story Defaults of
-  [`app-settings.html`](../ui/screens/app-settings/app-settings.html)
-  count the classifier cadence in turns, where the spec and the field
-  count entries. Their Prompt context has one `recent buffer` row and no
+  counts the classifier cadence in turns, where the spec and the field
+  count entries. Its Prompt context has one `recent buffer` row and no
   protected buffer row, which
   [story-settings.md → Prompt context](../ui/screens/story-settings/story-settings.md#prompt-context)
-  specifies beside the partial chapter buffer. `app-settings.html` has
-  no `classifier context` row there either, and Slice 7c.9 builds from
-  it. Found at Slice 7c.3 (2027-01-01). **Settled by** redrawing those
-  rows.
+  specifies beside the partial chapter buffer. Found at Slice 7c.3
+  (2027-01-01). The same rows of
+  [`app-settings.html`](../ui/screens/app-settings/app-settings.html)
+  are redrawn, to copy from. **Settled by** redrawing them.
 
 - **Fourteen hook and component tests wait a fixed 20 or 30 ms for a
   read.** `settle`, `flush` or `idle` is such a timer in

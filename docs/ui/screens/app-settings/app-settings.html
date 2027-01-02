@@ -1193,29 +1193,45 @@
           </div>
 
           <div class="tab-section"><div class="tab-section-title">Story Defaults &middot; Prompt context</div></div>
-          <div class="field-row">
-            <div class="field-label">recent buffer
-              <span class="hint">entries injected verbatim</span>
-            </div>
-            <input class="input-text" value="10" />
-          </div>
           <div class="switch-row" role="switch" aria-checked="false">
             <div class="switch-row-text">
               <div class="switch-row-label">full chapter in buffer</div>
-              <div class="switch-row-hint">always include the current chapter verbatim, in addition to recent buffer</div>
+              <div class="switch-row-hint">send the whole current chapter verbatim; the partial chapter buffer is then ignored</div>
             </div>
             <span class="toggle off"></span>
+          </div>
+          <div class="field-row">
+            <div class="field-label">partial chapter buffer
+              <span class="hint">entries of the current chapter sent while the full chapter is off</span>
+            </div>
+            <div><input class="input-text" value="10" style="width: 90px;" /> <span style="font-size: 10px; color: var(--ink-faint);">entries</span></div>
+          </div>
+          <div class="field-row">
+            <div class="field-label">protected buffer
+              <span class="hint">floor of recent entries; a fresh chapter fills from earlier ones to reach it</span>
+            </div>
+            <div><input class="input-text" value="10" style="width: 90px;" /> <span style="font-size: 10px; color: var(--ink-faint);">entries</span></div>
+          </div>
+          <div class="field-row">
+            <div class="field-label">classifier context
+              <span class="hint">trailing entries the per-turn fallback classifier sees &middot; minimum 2</span>
+            </div>
+            <div>
+              <span style="font-size: 11px; color: var(--ink-muted);">last</span>
+              <input class="input-text" value="4" style="width: 60px;" />
+              <span style="font-size: 11px; color: var(--ink-muted); margin-left: 4px;">entries</span>
+            </div>
           </div>
 
           <div class="tab-section"><div class="tab-section-title">Story Defaults &middot; Classifier</div></div>
           <div class="field-row">
             <div class="field-label">cadence
-              <span class="hint">turns between background classifier runs</span>
+              <span class="hint">entries between background classifier runs</span>
             </div>
             <div>
               <span style="font-size: 11px; color: var(--ink-muted);">every</span>
-              <input class="input-text" value="10" style="width: 60px;" />
-              <span style="font-size: 11px; color: var(--ink-muted); margin-left: 4px;">turns</span>
+              <input class="input-text" value="5" style="width: 60px;" />
+              <span style="font-size: 11px; color: var(--ink-muted); margin-left: 4px;">entries</span>
             </div>
           </div>
           <div class="switch-row" role="switch" aria-checked="false">
@@ -1593,7 +1609,7 @@
             </div>
           </div>
           <div style="font-size: 11px; color: var(--ink-faint); margin-top: 8px;">
-            Section overflow: <em>Reset to bundled defaults</em> (confirmation-gated; discards user edits for this mode).
+            Section overflow: <em>Reset to bundled defaults</em> (confirmation-gated; fills this mode's list, saved with the tab).
           </div>
         </div>
 

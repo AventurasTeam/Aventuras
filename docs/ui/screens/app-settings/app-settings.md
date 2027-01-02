@@ -1212,9 +1212,14 @@ Per-category row carries drag handle, enable toggle, label input,
 textarea, delete button. `+ Add category` at the bottom.
 
 Reset action: `Reset to bundled defaults` in the section's overflow.
-Confirmation-gated; overwrites the current tab's list with the
-shipped curated values bundled in code. Discards any user-added or
-user-edited entries for that mode.
+Confirmation-gated; fills the shown mode's draft with the shipped
+curated values bundled in code, in place of any user-added or
+user-edited entries. The other mode's draft stays as it is, and nothing
+is written until Save commits the tab.
+
+A list may be empty here, where a story's needs at least one row. Empty
+reads as not configured: a new story of that mode takes the bundled
+set, and the tab says so while the list is empty.
 
 Edits here change defaults for **new stories only** — the
 copy-at-creation rule means existing stories own their snapshot and
