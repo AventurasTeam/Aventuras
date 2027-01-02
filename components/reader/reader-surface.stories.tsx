@@ -4822,6 +4822,45 @@ export const SliceCompensationKeepsTheReplyEngaged: Story = {
   },
 }
 
+/** A scroll event read behind the turn's own row doesn't count that row, so the reply follows. */
+export const SliceLateScrollEventKeepsTheReplyEngaged: Story = {
+  render: (args) => <SliceHostHarness {...args} />,
+  play: async () => {
+    const scroller = scrollerOf('s71')
+    await settleLanding(scroller)
+    // In one task: the row is in the document before the scroll's event is sent.
+    scroller.scrollTop -= 10
+    press('Append a turn')
+    await frames(2)
+    expect(isShown('s121')).toBe(true)
+    expect(distanceFromBottom(scroller)).toBeGreaterThan(80)
+    press('Next chunk')
+    await screen.findByText(REPLY_TEXT)
+    press('Next chunk')
+    await waitFor(() => expect(distanceFromBottom(scroller)).toBeLessThanOrEqual(1), SLICE_WAIT)
+  },
+}
+
+/** A stream starting behind another screen doesn't pull down a reader who had scrolled up. */
+export const SliceStreamBehindAnotherScreenHolds: Story = {
+  render: (args) => <SliceHostHarness {...args} />,
+  play: async () => {
+    const scroller = scrollerOf('s71')
+    await settleLanding(scroller)
+    await scrollToDistance(scroller, 500)
+    const box = scroller.parentElement?.parentElement
+    if (box == null) throw new Error('no reader box')
+    box.style.display = 'none'
+    press('Append a turn')
+    press('Next chunk')
+    await screen.findByText(REPLY_TEXT)
+    box.style.display = ''
+    // Past the rest that catches a following reader up once it shows again.
+    await new Promise((resolve) => setTimeout(resolve, 400))
+    expect(distanceFromBottom(scroller)).toBeGreaterThan(500)
+  },
+}
+
 /** A viewport shrinking right after a trim's compensation still re-pins a reader at the bottom. */
 export const SliceTrimThenShrinkStaysAtTheBottom: Story = {
   args: { onTrim: fn(async () => {}) },

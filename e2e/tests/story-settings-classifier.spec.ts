@@ -189,9 +189,6 @@ test.describe.serial('story settings — the classifier panel and the piggyback 
     expect(cut.metadata).not.toHaveProperty('cutOff')
 
     expect(await passOutcomes(), 'no turn chained a pass').toEqual([])
-    // The reader can start a stream disengaged and leave that reply below the fold. End is pressed
-    // on a button: in a text field it only moves the caret.
-    await chrome.back(page).press('End')
     // The link two tests on must move the reader to be seen landing.
     await expect(reader.row(page, cut.id)).toBeInViewport()
     await expect(reader.row(page, malformed.id)).not.toBeInViewport()

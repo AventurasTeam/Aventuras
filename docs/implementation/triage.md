@@ -289,20 +289,6 @@ info`; edit the title before the "newer model" prompt comes up; press
   `components/story-settings/`. None misbehaves. Found at Slice 7c.3's
   review (2027-01-01). **Settled by** one helper for each.
 
-- **A reply can stream below the fold for a reader at the bottom.** A new
-  stream is judged by `lastDistance`, the last scroll event's reading,
-  not live geometry (`onStreamUpdate`, `lib/reader-scroll/arbiter.ts`),
-  against "At bottom → engaged"
-  ([reader-composer.md → Autoscroll](../ui/screens/reader-composer/reader-composer.md#autoscroll)).
-  Two E2E runs with the code instrumented: in every missed turn the live
-  distance as the card mounted was 80 px, within the tolerance, and
-  `lastDistance` was 142 px, so the stream started disengaged. Judging
-  by live geometry is not a safe fix: turns that were followed read 80
-  to 286 px live at the mount. Nor does 142 px always cause a miss: 4 of
-  7 turns that started disengaged at it were still followed. Found at
-  Slice 7c.3 (2027-01-01). **Settled by** judging a stream by where the
-  reader stood before the turn's own rows, or canon accepting the miss.
-
 - **A new prompt variable or close template trips hand-kept test lists
   that don't say what to do.** Adding a close task's template fails
   `system-half-stability.test.ts` with an assertion that `closeTurns`

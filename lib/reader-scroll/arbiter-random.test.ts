@@ -1,0 +1,248 @@
+import { describe, expect, it } from 'vitest'
+
+import { createScrollArbiter, REST_MS, type ScrollWriteOwner } from './arbiter'
+
+const WALKS = 1_500
+const TURNS = 4
+const FRAME_MS = 16
+const REST_FRAMES = Math.ceil(REST_MS / FRAME_MS)
+const ENGAGE_PX = 80
+
+function random(seed: number): () => number {
+  let state = seed
+  return () => {
+    state = (state + 0x6d2b79f5) >>> 0
+    let t = Math.imul(state ^ (state >>> 15), 1 | state)
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
+}
+
+/**
+ * The surface reduced to heights: a commit reads the reader before it changes them, a scroll event
+ * comes a frame after its move, and growth or a loss of height moves scrollTop as a browser does.
+ * `stand` is the plain answer, kept without waiting for an event: how far off the bottom the reader
+ * was when they last moved, or less if the bottom has come nearer by the next change.
+ */
+function openReader() {
+  const a = createScrollArbiter()
+  let rows = 5_000
+  let card: number | null = null
+  let client = 600
+  let observedClient = client
+  let top = 0
+  let stand = 0
+  let eventDue = false
+  let stableFrames = 0
+  let lastHeight = -1
+  let quietFrames = 0
+  let frames = 0
+
+  const height = () => Math.max(client, rows + (card ?? 0))
+  const distance = () => height() - client - top
+  const moveTo = (next: number) => {
+    const before = top
+    top = Math.min(Math.max(0, next), height() - client)
+    if (top === before) return false
+    eventDue = true
+    return true
+  }
+  const layout = () => {
+    if (moveTo(top)) stand = distance()
+  }
+  const write = (next: number, owner: ScrollWriteOwner) => {
+    if (!moveTo(next)) return
+    a.recordProgrammaticWrite(top, owner)
+    if (owner !== 'anchor') stand = distance()
+  }
+
+  const assertBottom = () => {
+    if (!a.bottomPinActive) return
+    write(height(), 'bottomPin')
+    stableFrames = height() === lastHeight ? stableFrames + 1 : 0
+    lastHeight = height()
+    if (stableFrames >= 10) a.onBottomPinStopped()
+  }
+  const startPin = () => {
+    a.onBottomPinStarted()
+    stableFrames = 0
+    lastHeight = -1
+    assertBottom()
+  }
+  const follow = () => {
+    write(height(), 'autoscroll')
+    a.autoscrollApplied(0)
+  }
+
+  const commit = (change: () => void = () => {}) => {
+    layout()
+    stand = Math.min(stand, distance())
+    a.onBeforeCommit({ scrollTop: top, distanceFromBottomPx: distance() })
+    change()
+    layout()
+  }
+  const streamCommit = (change: () => void) => {
+    commit(change)
+    const action = a.onStreamUpdate({
+      streaming: card != null,
+      hasNewer: false,
+      reachedTail: false,
+      leftTail: false,
+      now: 1e9 + frames * FRAME_MS,
+      scrollTop: top,
+    })
+    if (action === 'startBottomPin') startPin()
+    if (action === 'autoscrollWrite') follow()
+  }
+
+  const frame = () => {
+    frames += 1
+    quietFrames += 1
+    layout()
+    if (eventDue) {
+      eventDue = false
+      const { armScrollQuiesce } = a.onScroll({
+        scrollTop: top,
+        distanceFromBottomPx: distance(),
+      })
+      if (armScrollQuiesce) quietFrames = 0
+    }
+    if (quietFrames === REST_FRAMES) {
+      a.onScrollQuiesced()
+      const plan = a.planRestFlush({
+        laidOut: true,
+        scrollTop: top,
+        distanceFromBottomPx: distance(),
+        hasNewer: false,
+        hasFocusedEditor: false,
+      })
+      if (plan.kind === 'startBottomPin') startPin()
+      if (plan.kind === 'proceed' && plan.catchUpAutoscroll) follow()
+    }
+    assertBottom()
+    layout()
+    const before = observedClient
+    observedClient = client
+    if (client >= before) return
+    const action = a.onViewportShrink({
+      hasFocusedEditor: false,
+      hasNewer: false,
+      distanceBeforePx: height() - top - before,
+      scrollTop: top,
+    })
+    if (action === 'startBottomPin') startPin()
+  }
+
+  return {
+    a,
+    distance,
+    frame,
+    /** As of now: a loss of height not laid out yet moves the reader first. */
+    get stand() {
+      layout()
+      return stand
+    },
+    get top() {
+      return top
+    },
+    resize: (deltaPx: number) => {
+      client += deltaPx
+    },
+    wheel: (deltaPx: number) => {
+      a.onWheel({ timeStamp: frames * FRAME_MS, deltaY: deltaPx })
+      a.onBottomPinStopped()
+      layout()
+      if (moveTo(top + deltaPx)) stand = distance()
+    },
+    appendRow: (px: number) => commit(() => (rows += px)),
+    /** Rows loaded above in the same commit: the anchor rule holds the reader's row in place. */
+    appendRowAndPrepend: (px: number, abovePx: number) =>
+      commit(() => {
+        rows += px + abovePx
+        write(top + abovePx, 'anchor')
+      }),
+    removeTail: (px: number) => commit(() => (rows -= px)),
+    extendToTail: (px: number) => {
+      commit(() => (rows += px))
+      a.onHasNewerChange(false)
+      stand = distance()
+      commit()
+    },
+    stream: (px: number) => streamCommit(() => (card = (card ?? 0) + px)),
+    endStream: () => {
+      // The committed reply is taller than its card: its footer comes with it.
+      streamCommit(() => {
+        rows += (card ?? 0) + 28
+        card = null
+      })
+      stand = distance()
+      // The run's end opens the turn controls again.
+      commit()
+    },
+    settle: () => {
+      for (let i = 0; i < 2 * REST_FRAMES + 12; i += 1) frame()
+    },
+  }
+}
+
+describe('a stream starts by where the reader stood', () => {
+  it(`agrees with a plain model over ${WALKS} random walks`, () => {
+    const seen = { engaged: 0, disengaged: 0, followed: 0, held: 0 }
+    for (let seed = 1; seed <= WALKS; seed += 1) {
+      const chance = random(seed)
+      const pick = <T>(xs: readonly T[]): T => xs[Math.floor(chance() * xs.length)]
+      const r = openReader()
+      const idle = (max: number) => {
+        for (let n = Math.floor(chance() * (max + 1)); n > 0; n -= 1) r.frame()
+      }
+      r.wheel(10_000)
+      r.settle()
+
+      for (let turn = 1; turn <= TURNS; turn += 1) {
+        const where = `walk ${seed}, turn ${turn}`
+        if (chance() < 0.4) r.wheel(pick([-30, -70, -90, -400, 60, 2_000]))
+        r.frame()
+        idle(14)
+        if (chance() < 0.15) r.extendToTail(3_000)
+        if (chance() < 0.15) r.removeTail(pick([120, 900]))
+        idle(2)
+
+        // The strip and the composer change height around a Send.
+        r.resize(pick([0, 0, 20, 100]))
+        idle(2)
+        r.resize(pick([0, -8, 62, -62]))
+        idle(3)
+        const ownRow = pick([142, 170, 900])
+        if (chance() < 0.2) r.appendRowAndPrepend(ownRow, 700)
+        else r.appendRow(ownRow)
+        idle(3)
+        if (chance() < 0.15) r.wheel(pick([-40, -300, 500]))
+        idle(1)
+
+        const expected = r.stand <= ENGAGE_PX ? 'engaged' : 'disengaged'
+        r.stream(pick([80, 82, 110]))
+        expect(r.a.autoscrollState, `${where}: the stream's start`).toBe(expected)
+        seen[expected] += 1
+
+        const stoodAt = r.top
+        const nudge = chance() < 0.25 ? Math.floor(chance() * 20) : -1
+        for (let n = 0; n < 20; n += 1) {
+          if (n === nudge) r.wheel(-50)
+          r.stream(Math.floor(chance() * 90))
+          idle(3)
+        }
+        r.endStream()
+        r.settle()
+        if (nudge >= 0) continue
+        if (expected === 'engaged') {
+          expect(r.distance(), `${where}: followed to the end`).toBeLessThanOrEqual(1)
+          seen.followed += 1
+        } else {
+          expect(r.top, `${where}: left where they stood`).toBe(stoodAt)
+          seen.held += 1
+        }
+      }
+    }
+    expect(Math.min(...Object.values(seen)), JSON.stringify(seen)).toBeGreaterThan(300)
+  })
+})

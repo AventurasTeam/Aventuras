@@ -72,6 +72,8 @@ export type ScrollArbiter = {
 
   recordProgrammaticWrite(scrollTop: number, owner: ScrollWriteOwner): void
   autoscrollApplied(distanceFromBottomPx: number): void
+  /** Where the reader stands, read just before each commit that changes the content. */
+  onBeforeCommit(reading: { scrollTop: number; distanceFromBottomPx: number }): void
   onScroll(reading: { scrollTop: number; distanceFromBottomPx: number }): ScrollEventOutcome
   onScrollQuiesced(): void
 
@@ -156,7 +158,11 @@ export function createScrollArbiter(): ScrollArbiter {
   let pendingBottom = false
   let bottomPinActive = false
   let streamActive = false
+  // Measured where the reader last moved, in the document they moved in: a scroll event comes a
+  // frame late, so by itself it would count the turn's own rows.
   let lastDistance = 0
+  // Null once the bottom it was measured against is gone: the next reading counts afresh.
+  let lastDistanceTop: number | null = null
   let pendingJumpAt = Number.NEGATIVE_INFINITY
 
   const isContactActive = () => activeTouches > 0 || scrollbarDragActive
@@ -179,6 +185,12 @@ export function createScrollArbiter(): ScrollArbiter {
   const interruptAutoscroll = () => {
     clearDeferred()
     autoscroll.userInterrupted()
+  }
+
+  const readPosition = (scrollTop: number, distanceFromBottomPx: number) => {
+    const moved = lastDistanceTop == null || Math.abs(scrollTop - lastDistanceTop) >= 1
+    lastDistance = moved ? distanceFromBottomPx : Math.min(lastDistance, distanceFromBottomPx)
+    if (moved) lastDistanceTop = scrollTop
   }
 
   return {
@@ -218,10 +230,16 @@ export function createScrollArbiter(): ScrollArbiter {
 
     recordProgrammaticWrite(scrollTop, owner) {
       pendingWrite = { scrollTop, owner }
+      // The anchor rule keeps the reader in place: scrollTop moves, where they stand doesn't.
+      if (owner === 'anchor' && lastDistanceTop != null) lastDistanceTop = scrollTop
     },
 
     autoscrollApplied(distanceFromBottomPx) {
       autoscroll.autoscrollApplied({ distanceFromBottomPx })
+    },
+
+    onBeforeCommit({ scrollTop, distanceFromBottomPx }) {
+      readPosition(scrollTop, distanceFromBottomPx)
     },
 
     onScroll({ scrollTop, distanceFromBottomPx }) {
@@ -237,7 +255,7 @@ export function createScrollArbiter(): ScrollArbiter {
             syncJumpButton: !ownsViewport(),
           }
         }
-        lastDistance = distanceFromBottomPx
+        readPosition(scrollTop, distanceFromBottomPx)
         return {
           isEcho: true,
           echoOwner: expected.owner,
@@ -248,11 +266,11 @@ export function createScrollArbiter(): ScrollArbiter {
       }
 
       scrollQuiescent = false
-      lastDistance = distanceFromBottomPx
+      readPosition(scrollTop, distanceFromBottomPx)
       if (landingState === 'running') {
         autoscroll.userInterrupted()
       } else if (!smoothJumpCatchUp) {
-        autoscroll.userScrolled({ distanceFromBottomPx })
+        autoscroll.userScrolled({ distanceFromBottomPx: lastDistance })
       }
       return {
         isEcho: false,
@@ -342,9 +360,11 @@ export function createScrollArbiter(): ScrollArbiter {
       pendingBottom = false
       bottomPinActive = false
       pendingWrite = null
+      lastDistanceTop = null
     },
 
     onHasNewerChange(hasNewer) {
+      lastDistanceTop = null
       if (hasNewer) {
         pendingRepin = null
         smoothJumpCatchUp = false
@@ -414,6 +434,7 @@ export function createScrollArbiter(): ScrollArbiter {
       if (!streaming) {
         if (streamActive) {
           streamActive = false
+          lastDistanceTop = null
           const wasSmoothJump = smoothJumpCatchUp
           const engaged = autoscroll.state === 'engaged' || wasSmoothJump
           smoothJumpCatchUp = false

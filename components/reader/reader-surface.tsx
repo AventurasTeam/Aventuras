@@ -633,10 +633,18 @@ export function ReaderSurface({
   // Live observed content height (kept current by ResizeObserver on contentRef, pre-adoption
   // sampling, and the final post-commit effect) so chapter breaks read the exact pre-break height.
   const liveContentHeightRef = useRef<number | null>(null)
-  const syncLiveContentHeight = useCallback(() => {
+  const samplePreCommit = useCallback(() => {
     const el = scrollRef.current
-    liveContentHeightRef.current =
-      el != null && el.getClientRects().length > 0 ? el.scrollHeight : null
+    // A hidden reader measures 0, which would read as at the bottom.
+    if (el == null || el.getClientRects().length === 0) {
+      liveContentHeightRef.current = null
+      return
+    }
+    liveContentHeightRef.current = el.scrollHeight
+    arbiterRef.current.onBeforeCommit({
+      scrollTop: el.scrollTop,
+      distanceFromBottomPx: computeScrollMetrics(el).distanceFromBottomPx,
+    })
   }, [])
 
   // The anchor rule's hold loop; every other writer that moves the reader stops it.
@@ -657,10 +665,10 @@ export function ReaderSurface({
     if (!heldRef.current) return false
     heldRef.current = false
     sourceRef.current = incomingRef.current
-    syncLiveContentHeight()
+    samplePreCommit()
     setShown(incomingRef.current)
     return true
-  }, [syncLiveContentHeight])
+  }, [samplePreCommit])
 
   // Bottom pin: late layout (font swaps, image decode) can still grow content
   // after a scrollTop write, so re-assert per frame until the scroll height
@@ -936,9 +944,9 @@ export function ReaderSurface({
     }
     sourceRef.current = incoming
     heldRef.current = false
-    // The row the reader is on and its live content height, before the change moves anything.
+    // The row the reader is on, where they stand and the content height, before anything moves.
     recordAnchor()
-    syncLiveContentHeight()
+    samplePreCommit()
     const current = shownRef.current
     const landing = landingRef.current
     const pendingBottom = pendingBottomRef.current
@@ -968,7 +976,7 @@ export function ReaderSurface({
         ? sliceFieldsOf(current, incoming)
         : composeHeld(current, incoming, anchorId)),
     })
-  }, [incoming, armRest, recordAnchor, syncLiveContentHeight])
+  }, [incoming, armRest, recordAnchor, samplePreCommit])
 
   const landAtBottom = useCallback(() => {
     startBottomPin()
