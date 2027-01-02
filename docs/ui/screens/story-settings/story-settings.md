@@ -330,6 +330,18 @@ Houses four groupings, each with its own sub-section:
      (displaying its current value for explicit review) and aims
      `Reset to mode defaults` at the draft mode.
 
+On a draft story a line at the top of the tab reads `Drafts finish in
+the wizard; mode, narration, lead and story content can't change here.`
+and those fields render disabled. Authoring aids stay editable.
+
+Where the stored definition is missing or can't be read, mode, narration
+and Story content aren't drawn. In their place a line says which it is:
+`This story has no definition stored, so its mode, narration and content
+can't be edited here.` or `This story's definition can't be read, so its
+mode, narration and content can't be edited here.` The lead field stays,
+without `No lead`, and so do Authoring aids, gated by the stored mode
+when that much is readable.
+
 ### Orthogonal axes
 
 Mode and narration are segments whose cells have two lines: the option,
@@ -349,6 +361,12 @@ The two screens share that copy, so a change to it changes both.
   `No lead`, which unsets it. Under the field, while the draft needs a
   lead and the branch has none, a line says the story needs a lead on
   this branch.
+  - **While it reads and writes.** Until the branch's characters are
+    first read, the field is disabled and says
+    `Reading this branch's characters…`. When a read fails,
+    `Couldn't read this branch's characters.` and `Try again` take the
+    field's place. While a pick is being written the field is dimmed and
+    shows the lead it had; another pick meanwhile is ignored.
   - **A save is refused only when it makes the story need a lead.**
     When a mode or narration change is what makes the story need one
     and the current branch has none, Save is refused with copy
