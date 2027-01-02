@@ -582,3 +582,43 @@ info`; edit the title before the "newer model" prompt comes up; press
   others. Read in the code, not run. Found at Slice 7c.2's reviews
   (2027-01-02). **Settled by** `busy={disabled}` on the two, and the list
   brought up to date.
+
+- **The embedder's nine settings keys stand in two lists.**
+  `EMBEDDER_KEYS` (`lib/actions/stories/update-story-settings.ts:86`) is
+  typed so that a new `embedding_swap_*` key must join it.
+  `ENGINE_OWNED_KEYS` (`lib/actions/stories/reset-settings.ts:28`) holds
+  the same nine as a plain set and would miss one without a word. Nothing
+  is lost today: a reset writes only the keys it builds, and it builds no
+  swap key. Found at Slice 7c.2's reviews (2027-01-02). **Settled by** one
+  exported list that both read, the typed one.
+
+- **The lead field loses keyboard focus after a `Try again` that works.**
+  While the read has failed, `LeadField`
+  (`components/story-settings/lead-field.tsx:44-57`) draws the message and
+  the button in the field's place, so once the read is back the pressed
+  button is gone and, on web, the focus with it: the next `Tab` starts
+  from the top of the page. Read in the code, not run. Found at Slice
+  7c.2's reviews (2027-01-02). **Settled by** `useReclaimLostFocus`
+  (`components/ui/focus-hand-off.ts`) on a region that stays mounted
+  around both.
+
+- **A second pick in the lead field while a write is out is dropped
+  without a word.** The field is dimmed then, not disabled, so that it
+  keeps the focus the closing list hands back
+  (`components/story-settings/lead-field.tsx:65-67`), and it can still be
+  opened. A pick closes the list and `useLeadWrite`
+  (`components/entity/use-lead-write.ts:54`) ignores it, with no toast.
+  Only a slow write leaves the time for it. Read in the code, not run.
+  Found at Slice 7c.2's reviews (2027-01-02). **Settled by** the list not
+  opening while the field is dimmed, or the last pick being written once
+  the first has landed.
+
+- **The preset replace confirm stands twice.** The wizard's
+  (`components/wizard/step-world.tsx:104-112`, `:252-277`) and the
+  Generation tab's (`ReplaceConfirm` and `replaceTitle` in
+  `components/story-settings/generation-panel.tsx:418-470`) have the same
+  copy, the same title for each field and the same plain confirm button;
+  only the tab's holds during a run. The tab's file is over 500 lines.
+  When to ask differs between the two and stays with each. Found at Slice
+  7c.2's reviews (2027-01-02). **Settled by** one confirm beside
+  `PresetBrowser` in `components/compounds/`, used by both.
