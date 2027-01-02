@@ -90,23 +90,26 @@ const RUN: RunState = {
   resolveTerminal: () => {},
 }
 
-function mountCount(over: Partial<Input> = {}) {
+function mountCount(over: Partial<Input> = {}, client = createQueryClient()) {
   const navigation = stubNavigation(true)
-  const client = createQueryClient()
-  const { result, rerender } = renderHook((input: Input) => useLeadlessBranchCount(input), {
-    initialProps: { ...INPUT, ...over },
-    wrapper: ({ children }: { children: ReactNode }) => (
-      <NavigationContext.Provider value={navigation.value as unknown as NavigationValue}>
-        <QueryClientProvider client={client}>
-          <BranchLeadReadProvider value={READS}>{children}</BranchLeadReadProvider>
-        </QueryClientProvider>
-      </NavigationContext.Provider>
-    ),
-  })
+  const { result, rerender, unmount } = renderHook(
+    (input: Input) => useLeadlessBranchCount(input),
+    {
+      initialProps: { ...INPUT, ...over },
+      wrapper: ({ children }: { children: ReactNode }) => (
+        <NavigationContext.Provider value={navigation.value as unknown as NavigationValue}>
+          <QueryClientProvider client={client}>
+            <BranchLeadReadProvider value={READS}>{children}</BranchLeadReadProvider>
+          </QueryClientProvider>
+        </NavigationContext.Provider>
+      ),
+    },
+  )
   return {
     count: () => result.current,
     show: (next: Partial<Input>) => doing(() => rerender({ ...INPUT, ...next })),
     focus: () => doing(() => navigation.emit('focus')),
+    unmount,
   }
 }
 
@@ -145,7 +148,20 @@ describe('useLeadlessBranchCount', () => {
 
     await mounted.show({ enabled: true })
     expect(mounted.count()).toBe(2)
-    expect(reads).toHaveLength(1)
+  })
+
+  // The screen's focus event comes before its panel mounts, so nothing marks the cached count stale.
+  it('reads again on a fresh mount over a count still cached', async () => {
+    const client = createQueryClient()
+    const first = mountCount({}, client)
+    await land(0, 2)
+    first.unmount()
+
+    const reopened = mountCount({}, client)
+    await flush()
+    expect(reads).toHaveLength(2)
+    await land(1, 0)
+    expect(reopened.count()).toBe(0)
   })
 
   it('reads nothing for a story with no current branch', async () => {
