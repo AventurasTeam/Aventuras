@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 
-import { counterLabel } from './embed-window-label'
+import { t } from '@/lib/i18n'
+
+import { counterLabel, type CounterVariant } from './embed-window-label'
 
 const at = (tokens: number | null, over: boolean, exact: boolean, window: number | null = 512) => ({
   tokens,
@@ -61,5 +63,21 @@ describe('counterLabel — query variant', () => {
 
   it('defaults to the document wording when no variant is given', () => {
     expect(counterLabel(at(600, true, true))?.key).toBe('embedder:inputWindow.over')
+  })
+})
+
+describe('the counter strings', () => {
+  it.each<[string, number, boolean, boolean, CounterVariant, string]>([
+    ['a count', 7900, false, true, 'document', '7,900 / 8,192 tokens'],
+    ['an estimate', 7900, false, false, 'document', '~7,900 / 8,192 tokens'],
+    ['a stored text over the window', 12_345, true, true, 'document', '12,345 / 8,192 tokens — '],
+    ['its estimate', 12_345, true, false, 'document', '~12,345 / 8,192 tokens — '],
+    ['a query over the window', 12_345, true, true, 'query', '12,345 / 8,192 tokens — '],
+    ["a query's estimate", 12_345, true, false, 'query', '~12,345 / 8,192 tokens — '],
+  ])('group the figures of %s', (_what, tokens, over, exact, variant, figures) => {
+    const label = counterLabel(at(tokens, over, exact, 8192), variant)
+    if (label === null) throw new Error('nothing to say')
+    const shown = t(label.key, label.values)
+    expect(shown.slice(0, figures.length)).toBe(figures)
   })
 })
