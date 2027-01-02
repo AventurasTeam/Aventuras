@@ -320,6 +320,8 @@ test.describe("story settings — the lead from the Actions menu's picker", () =
 
     await expect.poll(() => leadNames(page, SABLE_BRANCH), { timeout: 15_000 }).toEqual(['Sable'])
     await expect(chrome.leadPicker(page)).toBeHidden()
+    await storySettings.generationTab(page).click()
+    await expect(storySettings.leadField(page)).toHaveAccessibleName(/Sable/)
     expect(await lastOpenedAt(page)).toBe(openedAt)
 
     await chrome.back(page).click()

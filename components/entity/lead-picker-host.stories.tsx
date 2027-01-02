@@ -127,6 +127,21 @@ export const ListsTheActiveCastAndMarksTheLead: Story = {
   },
 }
 
+// The host stays mounted past a close and filters by its own copy of the query.
+export const ReopensOnTheWholeCastAfterASearch: Story = {
+  play: async () => {
+    await waitForTier('desktop')
+    const { picker } = await openRows()
+    await userEvent.type(within(picker).getByRole('combobox'), 'mi')
+    await waitFor(() => expect(textOf(within(picker).getAllByRole('option'))).toEqual(['Mira']))
+    await userEvent.keyboard('{Escape}')
+    await pickerGone()
+
+    const { rows } = await openRows()
+    expect(textOf(rows)).toEqual(['Kael', 'Kael', 'Mira'])
+  },
+}
+
 export const ARetiredLeadIsStillListed: Story = {
   beforeEach: () =>
     seed(
