@@ -28,13 +28,17 @@ export type HeldEditsRules<T extends object> = {
   savesSame?: (key: keyof T, edits: Readonly<Partial<T>>, stored: T) => boolean
 }
 
+/** As last rendered; `unsaved` stands still while a Save is out, so it names what that Save writes. */
+type Seen<T extends object> = { stored: T; saving: boolean; unsaved: readonly (keyof T)[] }
+
 /**
  * A section's draft that holds only what was edited, so another save of these fields shows
  * through, and a Save of `edits` doesn't write the old ones back. Pass a stable `stored`, and
  * whether the screen's session has a save out. An edit is dropped once it is `same` as what is
  * stored, which judges the draft as typed: by what it would save, a trailing space would vanish
  * under the caret. One that only `savesSame` reads clean, so it goes when the stored value under it
- * changes: kept, it would undo that change.
+ * changes: kept, it would undo that change. A field put back under the Save that writes it stays
+ * until that Save ends: once it has landed, the old value is an edit.
  */
 export function useHeldEditsCore<T extends object>(
   stored: T,
@@ -42,15 +46,21 @@ export function useHeldEditsCore<T extends object>(
   { same = deepEqual, savesSame }: HeldEditsRules<T> = {},
 ): HeldEdits<T> {
   const [edits, setEdits] = useState<Partial<T>>({})
-  const [seen, setSeen] = useState(stored)
+  const [seen, setSeen] = useState<Seen<T>>({ stored, saving, unsaved: [] })
+  const savesSameAs = (key: keyof T, over: T) => savesSame?.(key, edits, over) === true
+  const lapsed = (key: keyof T) => {
+    const putBack = same(edits[key], stored[key])
+    // `seen.saving` too: what the Save wrote can show in the render that ends it.
+    if ((saving || seen.saving) && seen.unsaved.includes(key)) return !saving && putBack
+    return putBack || (savesSameAs(key, seen.stored) && !savesSameAs(key, stored))
+  }
   const held = Object.keys(edits) as (keyof T)[]
-  const outlived = (key: keyof T) =>
-    savesSame !== undefined && savesSame(key, edits, seen) && !savesSame(key, edits, stored)
-  const unsaved = held.filter((key) => !same(edits[key], stored[key]) && !outlived(key))
-  // Held through a save: a value put back while the write is out is an edit once it lands.
-  if (!saving && unsaved.length < held.length) setEdits(pickKeys(edits, unsaved))
-  // Followed through a save too, or what that save wrote would count as changed after it.
-  if (seen !== stored) setSeen(stored)
+  const kept = held.filter((key) => !lapsed(key))
+  if (kept.length < held.length) setEdits(pickKeys(edits, kept))
+  const unsaved = saving ? seen.unsaved : kept.filter((key) => !savesSameAs(key, stored))
+  if (seen.stored !== stored || seen.saving !== saving || !deepEqual(seen.unsaved, unsaved)) {
+    setSeen({ stored, saving, unsaved })
+  }
   const draft = useMemo(() => ({ ...stored, ...edits }), [stored, edits])
   return {
     draft,

@@ -227,21 +227,6 @@ info`; edit the title before the "newer model" prompt comes up; press
   `Number.isSafeInteger`, a true comment, a save bar that keeps the list
   readable at that width, and a longer limit for the lint test.
 
-- **A space typed after a category's name can undo a saved rename, after a
-  Save whose re-read failed.** In App Settings · Composer rename Action to
-  Hit and Save; the write lands, its re-read fails, and the toast asks for
-  a restart. Instead, type a space after the Action still shown, which
-  counts as no edit, go to Memory, change a knob and Save. That re-read
-  works, and the space now reads as an unsaved edit of a hidden tab: the
-  next Save writes Action over Hit, and a dev build stops with "dirty at
-  once". `useHeldEditsCore` (`components/settings/use-held-edits.ts`)
-  drops an edit that saves the same once the stored value under it moves,
-  but not while a Save is out, and by then it has taken the moved value for
-  the one it knew. The rule came with Story Settings' panels (#1074), which
-  share the hook. Found by a random run at Slice 7c.9's review
-  (2027-01-02). **Settled by** the hook telling an edit made before the
-  Save from a value put back while it is out, which it must keep.
-
 - **Deleting a suggestion category by keyboard drops the focus.** On web,
   press Enter on a row's trash button and again on `Delete`: the button
   goes with its row, focus falls to the page, and the next Tab starts from

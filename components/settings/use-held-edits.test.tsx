@@ -26,6 +26,9 @@ function mount(rules?: HeldEditsRules<Fields>) {
     /** A save of these fields lands: another's, or this section's own. */
     store: (change: Partial<Fields>) => rerender({ stored: { ...props.stored, ...change } }),
     saving: (saving: boolean) => rerender({ saving }),
+    /** What a save wrote shows in the render that ends it. */
+    storeAsSaveEnds: (change: Partial<Fields>) =>
+      rerender({ stored: { ...props.stored, ...change }, saving: false }),
   }
 }
 
@@ -136,6 +139,20 @@ describe('useHeldEditsCore — while a save is out', () => {
     expect(fields.held().edits).toEqual({ count: 3 })
     expect(fields.held().draft.count).toBe(3)
   })
+
+  it('follows a field the save does not write, once it is put back', () => {
+    const fields = mount()
+    fields.edit({ title: 'Cove' })
+    fields.saving(true)
+    fields.edit({ count: 7 })
+    fields.edit({ count: 3 })
+
+    fields.store({ title: 'Cove', count: 5 })
+    fields.saving(false)
+
+    expect(fields.held().edits).toEqual({})
+    expect(fields.held().draft.count).toBe(5)
+  })
 })
 
 // A name's outer spaces aren't saved, so an edit can differ as typed and save what is stored.
@@ -175,5 +192,55 @@ describe('useHeldEditsCore — an edit that saves what is stored', () => {
     fields.saving(false)
 
     expect(fields.held().edits).toEqual({ title: 'Harbor ' })
+  })
+
+  it('stays when that save ends in the render that shows what it wrote', () => {
+    const fields = mount(TRIMS_THE_TITLE)
+    fields.edit({ title: 'Cove' })
+    fields.saving(true)
+    fields.edit({ title: 'Harbor ' })
+
+    fields.storeAsSaveEnds({ title: 'Cove' })
+
+    expect(fields.held().edits).toEqual({ title: 'Harbor ' })
+  })
+
+  it('goes when a save of something else, begun after it, shows its value moved', () => {
+    const fields = mount(TRIMS_THE_TITLE)
+    fields.edit({ title: 'Harbor ' })
+    fields.saving(true)
+
+    fields.store({ title: 'Cove' })
+    fields.saving(false)
+
+    expect(fields.held().edits).toEqual({})
+    expect(fields.held().draft.title).toBe('Cove')
+  })
+
+  it('goes too when typed under that save', () => {
+    const fields = mount(TRIMS_THE_TITLE)
+    fields.edit({ count: 7 })
+    fields.saving(true)
+    fields.edit({ title: 'Harbor ' })
+
+    fields.store({ title: 'Cove', count: 7 })
+    fields.saving(false)
+
+    expect(fields.held().edits).toEqual({})
+  })
+
+  it('goes with a later save, once the save it was typed under has written nothing', () => {
+    const fields = mount(TRIMS_THE_TITLE)
+    fields.edit({ title: 'Cove' })
+    fields.saving(true)
+    fields.edit({ title: 'Harbor ' })
+    fields.saving(false)
+    expect(fields.held().edits).toEqual({ title: 'Harbor ' })
+
+    fields.saving(true)
+    fields.store({ title: 'Cove' })
+    fields.saving(false)
+
+    expect(fields.held().edits).toEqual({})
   })
 })
