@@ -11,7 +11,7 @@ import {
 import { editsToSave } from '@/components/settings/use-held-edits'
 import type { ModelProfile, ProviderInstance } from '@/lib/db'
 
-import type { HeldCard } from './use-card-edits'
+import type { CardEdits } from './use-card-edits'
 import { useProfileDrafts } from './use-profile-drafts'
 import { useProviderDrafts } from './use-provider-drafts'
 
@@ -34,11 +34,11 @@ afterEach(cleanup)
 const walk = (fields: string[], mount: HeldEditsWalk['mount']) =>
   failedWalks(RUNS, { fields, mount, savesAs: (value) => value.trim() })
 
-type Drafts<TCard, TDraft, TFields extends object> = {
-  held: ReadonlyMap<string, HeldCard<TCard, TFields>>
+type Drafts<TCard, TDraft, TFields extends object> = Pick<
+  CardEdits<TCard, TFields>,
+  'held' | 'edit' | 'resetDraft'
+> & {
   draftFor: (card: TCard) => TDraft
-  setDraft: (card: TCard, next: TDraft) => void
-  resetDraft: (cardId: string) => void
 }
 
 /** One card's drafts as a walk drives them, over `cardOf` each render's stored values. */
@@ -58,8 +58,7 @@ function mountCard<TCard extends { id: string }, TDraft, TFields extends object>
         const held = drafts().held.get(card.id)
         return held === undefined ? {} : (editsToSave(held) as Values)
       },
-      edit: (field, value) =>
-        drafts().setDraft(card, { ...drafts().draftFor(card), [field]: value }),
+      edit: (field, value) => drafts().edit(card, { [field]: value } as Partial<TFields>),
       reset: () => drafts().resetDraft(card.id),
       render: (next, saving) => {
         session.saving = saving

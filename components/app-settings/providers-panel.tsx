@@ -453,7 +453,7 @@ export function ProvidersPanel({
               key={provider.id}
               provider={provider}
               draft={drafts.draftFor(provider)}
-              onDraftChange={(next) => drafts.setDraft(provider, next)}
+              onDraftChange={(change) => drafts.edit(provider, change)}
               batchLimitDraft={batchLimits.draftFor(provider)}
               onBatchLimitDraftChange={(raw) => batchLimits.setDraft(provider, raw)}
               isDefault={provider.id === defaultProviderId}

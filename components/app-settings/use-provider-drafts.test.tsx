@@ -94,7 +94,7 @@ function mount(onCommit = vi.fn(async (_ops: AppSettingsOp[]) => {})) {
 
 function edit(provider: ProviderInstance, change: Partial<ProviderCardDraft>): ProviderCardDraft {
   const next = { ...probe().drafts.draftFor(provider), ...change }
-  act(() => probe().drafts.setDraft(provider, next))
+  act(() => probe().drafts.edit(provider, change))
   return next
 }
 
@@ -351,15 +351,33 @@ describe('a provider card over a store that moves', () => {
   it('holds two fields changed before the card redraws', () => {
     mount()
     const { drafts } = probe()
-    const drawn = drafts.draftFor(LOCAL)
     act(() => {
-      drafts.setDraft(LOCAL, { ...drawn, displayName: 'Local 2' })
-      drafts.setDraft(LOCAL, { ...drawn, endpoint: 'http://localhost:9/v1' })
+      drafts.edit(LOCAL, { displayName: 'Local 2' })
+      drafts.edit(LOCAL, { endpoint: 'http://localhost:9/v1' })
     })
 
     expect(probe().session.snapshot.dirtyFields).toEqual([
       providerFieldLabel('displayName', LOCAL.displayName),
       providerFieldLabel('endpoint', LOCAL.displayName),
     ])
+  })
+
+  // On Android two keys can land before the card redraws: a letter, and its backspace.
+  it('takes the last of two keys in one field before the card redraws', () => {
+    mount()
+    const twoKeys = (first: string, second: string) => {
+      const { drafts } = probe()
+      act(() => {
+        drafts.edit(LOCAL, { displayName: first })
+        drafts.edit(LOCAL, { displayName: second })
+      })
+      return probe().drafts.draftFor(LOCAL).displayName
+    }
+
+    expect(twoKeys('Local llama.cppp', 'Local llama.cpp')).toBe('Local llama.cpp')
+    expect(probe().session.snapshot.dirtyFields).toEqual([])
+
+    edit(LOCAL, { displayName: 'Local 2' })
+    expect(twoKeys('Local 22', 'Local 2')).toBe('Local 2')
   })
 })

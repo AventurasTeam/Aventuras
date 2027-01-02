@@ -4,6 +4,7 @@ import {
   settingsPatch,
   type DraftInvalidReason,
   type ModelSettingsDraft,
+  type ModelSettingsDraftField,
 } from '@/components/compounds/model-settings-draft'
 import type { ModelRef } from '@/components/compounds/provider-model-picker'
 import type { AppSettingsOp, ProfilePatch } from '@/lib/actions'
@@ -20,7 +21,7 @@ import { deepEqual } from '@/lib/deep-equal'
 
 export type ProfileCardDraft = { name: string; description: string; form: ModelSettingsDraft }
 
-export type ProfileDraftField = 'name' | 'description' | 'model' | keyof ModelSettings
+export type ProfileDraftField = 'name' | 'description' | ModelSettingsDraftField
 
 type DraftedSettings = ModelSettingsDraft['settings']
 
@@ -78,16 +79,24 @@ const UNSET_SETTINGS = {
   closeTools: undefined,
 } as const satisfies Record<keyof DraftedSettings, undefined>
 
+function formFieldsOf({
+  model,
+  settings,
+  customJsonText,
+}: ModelSettingsDraft): Omit<ProfileDraftFields, 'name' | 'description'> {
+  return { model, ...UNSET_SETTINGS, ...settings, customJson: customJsonText }
+}
+
 export function profileFieldsOf({ name, description, form }: ProfileCardDraft): ProfileDraftFields {
-  const { model, settings, customJsonText } = form
-  return {
-    name,
-    description,
-    model,
-    ...UNSET_SETTINGS,
-    ...settings,
-    customJson: customJsonText,
-  }
+  return { name, description, ...formFieldsOf(form) }
+}
+
+/** The one field of the card's draft that the model form's change is to. */
+export function profileFormChange(
+  form: ModelSettingsDraft,
+  field: ModelSettingsDraftField,
+): Partial<ProfileDraftFields> {
+  return { [field]: formFieldsOf(form)[field] }
 }
 
 export function profileDraftFromFields({

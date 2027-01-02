@@ -2,12 +2,17 @@
 import { act, cleanup, render } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import type { ModelSettingsDraft } from '@/components/compounds/model-settings-draft'
 import type { AppSettingsOp } from '@/lib/actions'
 import { APP_SETTINGS_DEFAULTS, type ModelProfile, type ProviderInstance } from '@/lib/db'
 import { appSettingsStore, hydrateAppSettings, resetAllStores } from '@/lib/stores'
 
 import { ProfileDraftSection } from './profile-draft-section'
-import { profileCardDraftOf, type ProfileCardDraft } from './profiles-panel-state'
+import {
+  profileCardDraftOf,
+  profileFormChange,
+  type ProfileDraftFields,
+} from './profiles-panel-state'
 import {
   AppSettingsSaveSessionProvider,
   useAppSettingsSaveSession,
@@ -111,21 +116,9 @@ function mount(onCommit = vi.fn(async (_ops: AppSettingsOp[]) => {})) {
   return onCommit
 }
 
-function edit(
-  profile: ModelProfile,
-  change: (draft: ProfileCardDraft) => ProfileCardDraft,
-): ProfileCardDraft {
-  const next = change(probe().drafts.draftFor(profile))
-  act(() => probe().drafts.setDraft(profile, next))
-  return next
+function edit(profile: ModelProfile, change: Partial<ProfileDraftFields>): void {
+  act(() => probe().drafts.edit(profile, change))
 }
-
-const withTemperature =
-  (temperature: number) =>
-  (draft: ProfileCardDraft): ProfileCardDraft => ({
-    ...draft,
-    form: { ...draft.form, settings: { ...draft.form.settings, temperature } },
-  })
 
 beforeEach(async () => {
   latest = null
@@ -146,7 +139,7 @@ describe('useProfileDrafts with its sections', () => {
 
   it('holds an edit and lists each changed field under the profile name', () => {
     mount()
-    edit(FAST, (draft) => withTemperature(0.4)({ ...draft, name: 'Fast' }))
+    edit(FAST, { name: 'Fast', temperature: 0.4 })
     expect(probe().drafts.held.get(FAST.id)?.lastSeen).toEqual(FAST)
     expect(probe().session.snapshot.dirtyFields).toEqual([
       'Fast tasks profile name',
@@ -157,16 +150,13 @@ describe('useProfileDrafts with its sections', () => {
 
   it('reads a field named like its profile apart from the name', () => {
     mount()
-    edit(HEAVY, (draft) => ({
-      ...draft,
-      form: { ...draft.form, settings: { ...draft.form.settings, reasoning: 'low' } },
-    }))
+    edit(HEAVY, { reasoning: 'low' })
     expect(probe().session.snapshot.dirtyFields).toEqual(['Heavy reasoning profile reasoning'])
   })
 
   it('names its profile in a fault reason, so the bar says which card it means', () => {
     mount()
-    edit(HEAVY, (draft) => ({ ...draft, name: ' fast TASKS' }))
+    edit(HEAVY, { name: ' fast TASKS' })
     expect(probe().session.snapshot.invalid?.reason).toBe(
       'Heavy reasoning: Another profile already has this name.',
     )
@@ -174,8 +164,8 @@ describe('useProfileDrafts with its sections', () => {
 
   it('refuses two cards drafted to one name, though no stored profile has it', () => {
     mount()
-    edit(FAST, (draft) => ({ ...draft, name: 'Quick' }))
-    edit(HEAVY, (draft) => ({ ...draft, name: ' quick ' }))
+    edit(FAST, { name: 'Quick' })
+    edit(HEAVY, { name: ' quick ' })
     expect(probe().session.snapshot.invalid?.reason).toBe(
       'Fast tasks: Another profile already has this name.',
     )
@@ -183,8 +173,8 @@ describe('useProfileDrafts with its sections', () => {
 
   it('lets two cards swap names: the names saved stay unique', async () => {
     const onCommit = mount()
-    edit(FAST, (draft) => ({ ...draft, name: 'Heavy reasoning' }))
-    edit(HEAVY, (draft) => ({ ...draft, name: 'fast tasks' }))
+    edit(FAST, { name: 'Heavy reasoning' })
+    edit(HEAVY, { name: 'fast tasks' })
     expect(probe().session.snapshot.invalid?.reason).toBeUndefined()
     await act(async () => {
       await probe().session.save()
@@ -202,7 +192,7 @@ describe('useProfileDrafts with its sections', () => {
 
   it('keeps a dirty draft whose profile left the store: invalid, named, cleared by Discard', async () => {
     const onCommit = mount()
-    edit(HEAVY, withTemperature(0.3))
+    edit(HEAVY, { temperature: 0.3 })
     await storeProfiles([NARRATIVE, FAST])
 
     expect(probe().drafts.held.has(HEAVY.id)).toBe(true)
@@ -224,7 +214,7 @@ describe('useProfileDrafts with its sections', () => {
 
   it('drops a dirty draft and its section on dropDraft, so a delete made here leaves nothing', async () => {
     mount()
-    edit(HEAVY, withTemperature(0.3))
+    edit(HEAVY, { temperature: 0.3 })
     act(() => probe().drafts.dropDraft(HEAVY.id))
     expect(probe().drafts.held.has(HEAVY.id)).toBe(false)
     expect(probe().session.snapshot.dirtyFields).toEqual([])
@@ -235,7 +225,7 @@ describe('useProfileDrafts with its sections', () => {
 
   it('drops a clean held draft once its profile leaves the store', async () => {
     mount()
-    edit(HEAVY, (draft) => ({ ...draft, name: 'Heavy reasoning ' }))
+    edit(HEAVY, { name: 'Heavy reasoning ' })
     expect(probe().drafts.held.has(HEAVY.id)).toBe(true)
     await storeProfiles([NARRATIVE, FAST])
     expect(probe().drafts.held.has(HEAVY.id)).toBe(false)
@@ -244,16 +234,16 @@ describe('useProfileDrafts with its sections', () => {
   it('tells a held draft that matches the store from a dirty one', () => {
     mount()
     expect(probe().drafts.isDirty(FAST.id)).toBe(false)
-    edit(FAST, (draft) => ({ ...draft, name: 'Fast tasks ' }))
+    edit(FAST, { name: 'Fast tasks ' })
     expect(probe().drafts.held.has(FAST.id)).toBe(true)
     expect(probe().drafts.isDirty(FAST.id)).toBe(false)
-    edit(FAST, withTemperature(0.4))
+    edit(FAST, { temperature: 0.4 })
     expect(probe().drafts.isDirty(FAST.id)).toBe(true)
   })
 
   it('follows a rename in the store beside its own edit, and names the profile by it', async () => {
     mount()
-    edit(FAST, withTemperature(0.4))
+    edit(FAST, { temperature: 0.4 })
     const renamed = { ...FAST, name: 'Quick' }
     await storeProfiles([NARRATIVE, renamed, HEAVY])
     expect(probe().drafts.draftFor(renamed)).toMatchObject({
@@ -267,12 +257,9 @@ describe('useProfileDrafts with its sections', () => {
     const warm = { ...FAST, temperature: 0.7 }
     await storeProfiles([NARRATIVE, warm, HEAVY])
     mount()
-    edit(warm, withTemperature(0.4))
-    edit(warm, withTemperature(0.7))
-    edit(warm, (draft) => {
-      const { timeout: _, ...settings } = draft.form.settings
-      return { ...draft, form: { ...draft.form, settings } }
-    })
+    edit(warm, { temperature: 0.4 })
+    edit(warm, { temperature: 0.7 })
+    edit(warm, { timeout: undefined })
 
     const cool = { ...warm, temperature: 0.2 }
     await storeProfiles([NARRATIVE, cool, HEAVY])
@@ -281,6 +268,43 @@ describe('useProfileDrafts with its sections', () => {
     expect(settings.temperature).toBe(0.2)
     expect(settings).not.toHaveProperty('timeout')
     expect(probe().session.snapshot.dirtyFields).toEqual(['Fast tasks profile timeout'])
+  })
+
+  // The form hands a whole draft built on the one it drew, so its second still has the first's old
+  // temperature, and its third is the drawn one again.
+  it('takes each change for the field the model form names, before the card redraws', async () => {
+    const warm = { ...FAST, temperature: 0.7 }
+    await storeProfiles([NARRATIVE, warm, HEAVY])
+    mount()
+    const { drafts } = probe()
+    const { form } = drafts.draftFor(warm)
+    const withSettings = (settings: ModelSettingsDraft['settings']) => ({
+      ...form,
+      settings: { ...form.settings, ...settings },
+    })
+    act(() => {
+      drafts.edit(warm, profileFormChange(withSettings({ temperature: 0.4 }), 'temperature'))
+      drafts.edit(warm, profileFormChange(withSettings({ maxOutput: 512 }), 'maxOutput'))
+      drafts.edit(warm, profileFormChange(form, 'temperature'))
+    })
+
+    expect(probe().drafts.draftFor(warm).form.settings).toMatchObject({
+      temperature: 0.7,
+      maxOutput: 512,
+    })
+    expect(probe().session.snapshot.dirtyFields).toEqual(['Fast tasks profile max output'])
+  })
+
+  it('takes the last of two keys in the name before the card redraws', () => {
+    mount()
+    const { drafts } = probe()
+    act(() => {
+      drafts.edit(FAST, { name: 'Fast taskss' })
+      drafts.edit(FAST, { name: 'Fast tasks' })
+    })
+
+    expect(probe().drafts.draftFor(FAST).name).toBe('Fast tasks')
+    expect(probe().session.snapshot.dirtyFields).toEqual([])
   })
 
   it('commits the draft as one profile patch against the stored profile, then resets', async () => {
@@ -294,7 +318,7 @@ describe('useProfileDrafts with its sections', () => {
         }))
       }),
     )
-    edit(FAST, withTemperature(0.4))
+    edit(FAST, { temperature: 0.4 })
 
     let outcome: unknown
     await act(async () => {
@@ -313,7 +337,7 @@ describe('useProfileDrafts with its sections', () => {
 
   it('re-derives a reset draft from the store', () => {
     mount()
-    edit(FAST, withTemperature(0.4))
+    edit(FAST, { temperature: 0.4 })
     act(() => probe().drafts.resetDraft(FAST.id))
     expect(probe().drafts.held.has(FAST.id)).toBe(false)
     expect(probe().drafts.draftFor(FAST)).toEqual(profileCardDraftOf(FAST))

@@ -7,6 +7,7 @@ import type { ProviderModelPickerProps } from '@/components/compounds/provider-m
 import { APP_SETTINGS_DEFAULTS, db, runInTransaction, type ProviderInstance } from '@/lib/db'
 import { hydrateAppSettings, resetAllStores } from '@/lib/stores'
 
+import type { ModelSettingsDraft, ModelSettingsDraftField } from './model-settings-draft'
 import { ModelSettingsForm, type ModelSettingsFormProps } from './model-settings-form'
 
 const writers = vi.hoisted(() => ({
@@ -31,9 +32,23 @@ vi.mock('@/components/compounds/provider-model-picker', () => ({
 
 // None of these loads in the unit project (Flow, JSX in node_modules), and the star needs none.
 vi.mock('@/lib/keyboard', () => ({ webEnterProps: () => undefined }))
-vi.mock('@/components/ui/slider', () => ({ Slider: () => null }))
-vi.mock('@/components/ui/select', () => ({ Select: () => null }))
-vi.mock('./disclosure', () => ({ Disclosure: () => null }))
+const controls = vi.hoisted(() => new Map<string, (next: unknown) => void>())
+type Control = { label: string; onValueChange: (next: unknown) => void }
+const Recorded = vi.hoisted(() => ({ label, onValueChange }: Control) => {
+  controls.set(label, onValueChange)
+  return null
+})
+vi.mock('@/components/ui/slider', () => ({ Slider: Recorded }))
+vi.mock('@/components/ui/select', () => ({ Select: Recorded }))
+vi.mock('@/components/ui/textarea', () => ({
+  Textarea: (props: { accessibilityLabel: string; onChangeText: (next: unknown) => void }) => {
+    controls.set(props.accessibilityLabel, props.onChangeText)
+    return null
+  },
+}))
+vi.mock('./disclosure', () => ({
+  Disclosure: ({ children }: { children: ReactNode }) => children,
+}))
 vi.mock('@/components/ui/text', () => ({
   Text: ({ children }: { children: ReactNode }) => <span>{children}</span>,
 }))
@@ -59,15 +74,17 @@ function pickerProps(): ProviderModelPickerProps {
   return picker.props
 }
 
+const VALUE: ModelSettingsDraft = {
+  model: { providerId: 'prov-a', modelId: 'plain-1' },
+  settings: {},
+  customJsonText: '',
+}
+
 function renderForm(props: Partial<ModelSettingsFormProps> = {}) {
   render(
     <ModelSettingsForm
       owner={{ kind: 'agent-profile' }}
-      value={{
-        model: { providerId: 'prov-a', modelId: 'plain-1' },
-        settings: {},
-        customJsonText: '',
-      }}
+      value={VALUE}
       onChange={() => {}}
       {...props}
     />,
@@ -76,6 +93,7 @@ function renderForm(props: Partial<ModelSettingsFormProps> = {}) {
 
 beforeEach(async () => {
   resetAllStores()
+  controls.clear()
   picker.props = undefined
   for (const writer of Object.values(writers)) {
     writer.mockReset()
@@ -129,5 +147,54 @@ describe('ModelSettingsForm — what the picker receives', () => {
   it('falls back to its own placeholder', () => {
     renderForm()
     expect(pickerProps().placeholder).toBe('No model selected')
+  })
+})
+
+describe('ModelSettingsForm — a change', () => {
+  type Changed = { by: () => void; draft: ModelSettingsDraft }
+  const set = (label: string, next: unknown) => () => {
+    const change = controls.get(label)
+    if (change === undefined) throw new Error(`The form rendered no ${label}`)
+    change(next)
+  }
+  const fast = { providerId: 'prov-a', modelId: 'fav-1' }
+  const withSettings = (settings: ModelSettingsDraft['settings']) => ({ ...VALUE, settings })
+
+  // Keyed by every field, so one the draft gains is a type error until the form names it here.
+  const CHANGES: Record<ModelSettingsDraftField, Changed> = {
+    model: { by: () => pickerProps().onChange(fast), draft: { ...VALUE, model: fast } },
+    temperature: { by: set('Temperature', 0.4), draft: withSettings({ temperature: 0.4 }) },
+    maxOutput: { by: set('Max output', 512), draft: withSettings({ maxOutput: 512 }) },
+    reasoning: { by: set('Reasoning', 'low'), draft: withSettings({ reasoning: 'low' }) },
+    timeout: { by: set('Timeout', 60), draft: withSettings({ timeout: 60 }) },
+    structuredOutput: {
+      by: set('Structured output', 'force-on'),
+      draft: withSettings({ structuredOutput: 'force-on' }),
+    },
+    closeConversation: {
+      by: set('Conversation', 'single'),
+      draft: withSettings({ closeConversation: 'single' }),
+    },
+    closeTools: { by: set('Tools', 'shared'), draft: withSettings({ closeTools: 'shared' }) },
+    customJson: { by: set('Custom JSON', '{}'), draft: { ...VALUE, customJsonText: '{}' } },
+  }
+
+  it.each(Object.entries(CHANGES))('to %s names it', (field, { by, draft }) => {
+    const onChange = vi.fn<ModelSettingsFormProps['onChange']>()
+    renderForm({ onChange })
+
+    by()
+
+    expect(onChange).toHaveBeenCalledExactlyOnceWith(draft, field)
+  })
+
+  it('to a model id added in the picker names the model', () => {
+    const onChange = vi.fn<ModelSettingsFormProps['onChange']>()
+    renderForm({ onChange })
+
+    pickerProps().onAddCustom?.({ providerId: 'prov-a', modelId: 'mine' })
+
+    const model = { providerId: 'prov-a', modelId: 'mine' }
+    expect(onChange).toHaveBeenCalledExactlyOnceWith({ ...VALUE, model }, 'model')
   })
 })

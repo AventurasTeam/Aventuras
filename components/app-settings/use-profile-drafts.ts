@@ -15,10 +15,9 @@ export type HeldProfileDraft = HeldCard<ModelProfile, ProfileDraftFields>
 
 export type ProfileDrafts = Pick<
   CardEdits<ModelProfile, ProfileDraftFields>,
-  'held' | 'resetDraft'
+  'held' | 'edit' | 'resetDraft'
 > & {
   draftFor: (profile: ModelProfile) => ProfileCardDraft
-  setDraft: (profile: ModelProfile, next: ProfileCardDraft) => void
   /** After a delete made on this tab: the draft goes, dirty or not. */
   dropDraft: (profileId: string) => void
   isDirty: (profileId: string) => boolean
@@ -32,11 +31,11 @@ const RULES: CardRules<ModelProfile, ProfileDraftFields> = {
 
 /** The Profiles cards' drafts. */
 export function useProfileDrafts(stored: readonly ModelProfile[]): ProfileDrafts {
-  const { held, draftFor, setDraft, resetDraft } = useCardEdits(stored, RULES)
+  const { held, draftFor, edit, resetDraft } = useCardEdits(stored, RULES)
   return {
     held,
     draftFor: (profile) => profileDraftFromFields(draftFor(profile)),
-    setDraft: (profile, next) => setDraft(profile, profileFieldsOf(next)),
+    edit,
     resetDraft,
     dropDraft: resetDraft,
     isDirty: (profileId) => (held.get(profileId)?.unsaved.length ?? 0) > 0,

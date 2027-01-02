@@ -213,12 +213,7 @@ describe('the batch limit in the Providers save session', () => {
 
   it("lists a card's own fields before its batch limit", () => {
     mount()
-    act(() =>
-      probe().cards.setDraft(stored('prov_local'), {
-        ...probe().cards.draftFor(stored('prov_local')),
-        displayName: 'Local 2',
-      }),
-    )
+    act(() => probe().cards.edit(stored('prov_local'), { displayName: 'Local 2' }))
     setLimit('prov_local', '8192')
     expect(probe().session.snapshot.dirtyFields).toEqual([LOCAL_NAME, LOCAL_LIMIT])
   })
@@ -227,8 +222,7 @@ describe('the batch limit in the Providers save session', () => {
     mount()
     setLimit('prov_local', '8192')
     act(() =>
-      probe().cards.setDraft(stored('prov_remote'), {
-        ...probe().cards.draftFor(stored('prov_remote')),
+      probe().cards.edit(stored('prov_remote'), {
         key: { mode: 'replaced', value: 'sk-remote-0002' },
       }),
     )
@@ -296,6 +290,19 @@ describe('the batch limit in the Providers save session', () => {
     await storeProviders([{ ...LOCAL, embedBatchTokenLimit: 8192 }, REMOTE])
 
     expect(probe().limits.draftFor(stored('prov_local'))).toBe('8192')
+    expect(probe().session.snapshot.dirtyFields).toEqual([])
+  })
+
+  it('takes the last of two keys before the field redraws', async () => {
+    await storeProviders([{ ...LOCAL, embedBatchTokenLimit: 100 }, REMOTE])
+    mount()
+    const { limits } = probe()
+    act(() => {
+      limits.setDraft(stored('prov_local'), '1000')
+      limits.setDraft(stored('prov_local'), '100')
+    })
+
+    expect(probe().limits.draftFor(stored('prov_local'))).toBe('100')
     expect(probe().session.snapshot.dirtyFields).toEqual([])
   })
 

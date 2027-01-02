@@ -27,11 +27,11 @@ const RULES: CardRules<ProviderInstance, BatchLimitFields> = {
 
 /** The Providers cards' batch-limit drafts, held apart from the cards' own: each is a save section. */
 export function useBatchLimitDrafts(stored: readonly ProviderInstance[]): BatchLimitDrafts {
-  const { held, draftFor, setDraft, resetDraft } = useCardEdits(stored, RULES)
+  const { held, draftFor, edit, resetDraft } = useCardEdits(stored, RULES)
   return {
     held,
     draftFor: (provider) => draftFor(provider).limit,
-    setDraft: (provider, limit) => setDraft(provider, { limit }),
+    setDraft: (provider, limit) => edit(provider, { limit }),
     resetDraft,
   }
 }

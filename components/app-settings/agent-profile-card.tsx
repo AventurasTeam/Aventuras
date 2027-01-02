@@ -22,14 +22,17 @@ import { cn } from '@/lib/utils'
 import { profileFaultReason } from './profile-draft-section'
 import {
   profileDraftFault,
+  profileFormChange,
   type ProfileCardDraft,
   type ProfileDraftFault,
+  type ProfileDraftFields,
 } from './profiles-panel-state'
 
 type AgentProfileCardProps = {
   profile: ModelProfile
   draft: ProfileCardDraft
-  onDraftChange: (next: ProfileCardDraft) => void
+  /** The changed field alone. */
+  onDraftChange: (change: Partial<ProfileDraftFields>) => void
   /** The stored profile's first problem; the picker's own tag follows the draft. */
   problem: ProfileProblem | null
   /** `profilesAsDrafted`: the names the draft's name must not clash with. */
@@ -183,7 +186,7 @@ export function AgentProfileCard({
             key={`name-${nameFocus.mountKey}`}
             nativeID={nameFieldId}
             value={draft.name}
-            onChangeText={(name) => onDraftChange({ ...draft, name })}
+            onChangeText={(name) => onDraftChange({ name })}
             autoFocus={nameFocus.pending}
             onFocus={settleNameFocus}
             accessibilityLabel={t('settings:profiles.card.name')}
@@ -193,7 +196,7 @@ export function AgentProfileCard({
         <FormRow label={t('settings:profiles.card.description')}>
           <Input
             value={draft.description}
-            onChangeText={(description) => onDraftChange({ ...draft, description })}
+            onChangeText={(description) => onDraftChange({ description })}
             placeholder={t('settings:profiles.card.descriptionPlaceholder')}
             accessibilityLabel={t('settings:profiles.card.description')}
           />
@@ -201,7 +204,7 @@ export function AgentProfileCard({
         <ModelSettingsForm
           owner={AGENT_OWNER}
           value={draft.form}
-          onChange={(form) => onDraftChange({ ...draft, form })}
+          onChange={(form, field) => onDraftChange(profileFormChange(form, field))}
           onSetWindow={onSetWindow}
           testID={`profile-form-${profile.id}`}
         />

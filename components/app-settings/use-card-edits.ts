@@ -2,12 +2,10 @@ import { useState } from 'react'
 
 import {
   holdNothing,
-  pickKeys,
   settleEdits,
   type Held,
   type HeldEditsRules,
 } from '@/components/settings/use-held-edits'
-import { deepEqual } from '@/lib/deep-equal'
 
 import { useAppSettingsSaveSession } from './save-session'
 
@@ -23,8 +21,11 @@ export type CardEdits<TCard, TDraft extends object> = {
   /** By card id, the cards with an edit held. */
   held: ReadonlyMap<string, HeldCard<TCard, TDraft>>
   draftFor: (card: TCard) => TDraft
-  /** Holds the fields `next` changes over the draft as drawn. */
-  setDraft: (card: TCard, next: TDraft) => void
+  /**
+   * Holds the fields `change` names. The caller names the one it changed, never by comparing with the
+   * draft as drawn: of two keys before a redraw, the second can put back what the first changed.
+   */
+  edit: (card: TCard, change: Partial<TDraft>) => void
   resetDraft: (cardId: string) => void
 }
 
@@ -50,18 +51,12 @@ export function useCardEdits<TCard extends { id: string }, TDraft extends object
   return {
     held,
     draftFor,
-    setDraft: (card, next) => {
-      const drawn = draftFor(card)
-      const changed = (Object.keys(next) as (keyof TDraft)[]).filter(
-        (key) => !deepEqual(next[key], drawn[key]),
-      )
-      if (changed.length === 0) return
+    edit: (card, change) =>
       setHeld((current) => {
         const entry = current.get(card.id) ?? holdNothing<TDraft, TCard>(card)
-        const edits = { ...entry.edits, ...pickKeys(next, changed) }
+        const edits = { ...entry.edits, ...change }
         return new Map(current).set(card.id, { ...entry, edits })
-      })
-    },
+      }),
     resetDraft: (cardId) =>
       setHeld((current) => {
         if (!current.has(cardId)) return current

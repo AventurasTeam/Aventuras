@@ -71,16 +71,18 @@ function walkOnce(seed: number, trace: string[], walk: HeldEditsWalk): void {
 
   const type = () => {
     const field = pick(fields)
+    const drawn = section.draft()[field]
     const value = pick([
       screen[field],
       `${screen[field]} `,
-      `${section.draft()[field]} `,
+      `${drawn} `,
       fresh(field),
       `${fresh(field)} `,
     ])
-    trace.push(`type ${field} "${value}"`)
-    act(() => section.edit(field, value))
-    wishes.set(field, value)
+    const keys = next() < 0.2 ? [value, drawn] : [value]
+    trace.push(`type ${field} ${keys.map((key) => `"${key}"`).join(' and, in one act, ')}`)
+    act(() => keys.forEach((key) => section.edit(field, key)))
+    wishes.set(field, keys[keys.length - 1])
     endFulfilledWishes()
   }
 

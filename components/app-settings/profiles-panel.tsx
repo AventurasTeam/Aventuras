@@ -583,7 +583,7 @@ export function ProfilesPanel({
           />
           <NarrativeProfileCard
             draft={drafts.draftFor(narrative)}
-            onDraftChange={(next) => drafts.setDraft(narrative, next)}
+            onDraftChange={(change) => drafts.edit(narrative, change)}
             problem={profileProblemsOf(narrative, providers)}
             onOpenProviders={openProviders}
             onSetWindow={setWindow}
@@ -616,7 +616,7 @@ export function ProfilesPanel({
                 <AgentProfileCard
                   profile={profile}
                   draft={drafts.draftFor(profile)}
-                  onDraftChange={(next) => drafts.setDraft(profile, next)}
+                  onDraftChange={(change) => drafts.edit(profile, change)}
                   problem={profileProblemsOf(profile, providers)}
                   draftedProfiles={draftedProfiles}
                   menu={menuFor(profile)}

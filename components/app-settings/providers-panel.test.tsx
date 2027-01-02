@@ -163,16 +163,10 @@ vi.mock('./provider-card', async () => {
         </button>
         <button type="button" onClick={props.onRename}>{`rename ${id}`}</button>
         <button type="button" onClick={props.onRemove}>{`delete ${id}`}</button>
-        <button
-          type="button"
-          onClick={() => props.onDraftChange({ ...props.draft, displayName: 'Edited' })}
-        >
+        <button type="button" onClick={() => props.onDraftChange({ displayName: 'Edited' })}>
           {`edit ${id}`}
         </button>
-        <button
-          type="button"
-          onClick={() => props.onDraftChange({ ...props.draft, displayName: '' })}
-        >
+        <button type="button" onClick={() => props.onDraftChange({ displayName: '' })}>
           {`blank ${id}`}
         </button>
         <button
