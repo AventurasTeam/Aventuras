@@ -2215,11 +2215,30 @@ re-seed path.
 app_settings.default_story_settings: Partial<StorySettings>
 ```
 
-Mirrors the operational
-[`stories.settings`](#story-settings-shape) shape — chapter threshold,
-auto-close, protected buffer + partial chapter buffer, story
-language, composer prefs, suggestions toggle, `suggestionCount`. On story creation these copy
-into the new `stories.settings`; the story owns its values thereafter.
+A partial of the operational
+[`stories.settings`](#story-settings-shape) shape: a key it lacks
+follows the code default. A Save on App Settings · Story Defaults can
+set these of its keys, and no others:
+
+- **Memory:** `chapterTokenThreshold`, `chapterAutoClose`,
+  `fullChapterInBuffer`, `partialChapterBuffer`, `protectedBuffer`,
+  `classifierContextEntries`, `classifierCadence`,
+  `classifierMentionedPlaces`, `piggybackMode`, `retrievalBudgets` and
+  `keywordRetrieval`.
+- **Composer:** `composerModesEnabled`, `composerWrapPov`,
+  `suggestionsEnabled` and `suggestionCount`; `storyLanguage` joins them
+  with its control (M8.1).
+
+It writes only the keys the user changed, each value whole, and removes
+one set back to the code default, so that key follows the default again.
+For `composerWrapPov` that default is adventure's `first`, since a
+stored one reaches new adventure stories alone. The embedder default's
+own two keys here, `embeddingBackend` and `effectiveDim`, are written at
+once by its card, by a first local install and by onboarding, and a Save
+never touches them.
+
+On story creation the stored keys copy into the new `stories.settings`;
+the story owns its values thereafter.
 The per-mode `suggestionCategories` palette doesn't fit
 `Partial<StorySettings>` (story-side is a flat array, default-side
 needs adventure / creative branches) so it lives on

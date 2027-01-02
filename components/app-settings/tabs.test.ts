@@ -6,7 +6,6 @@ import {
   APP_SETTINGS_DEFAULT_TAB,
   APP_SETTINGS_GROUPS,
   APP_SETTINGS_RAIL_TAB_IDS,
-  APP_SETTINGS_TAB_IDS,
   APP_SETTINGS_TABS,
   appSettingsTabOrder,
   isAppSettingsRailTabId,
@@ -14,19 +13,19 @@ import {
   type AppSettingsGroupId,
   type AppSettingsRailTabId,
   type AppSettingsSecondaryLineTabId,
-  type AppSettingsTabId,
   type AppSettingsTabLabelKey,
 } from './tabs'
 
 describe('App Settings tab registry', () => {
   // Written out rather than re-derived: this is the rail the user reads and the order the save
   // bar lists dirty fields in, so a regroup has to fail here instead of quietly renumbering both.
-  it('registers the nine rail tabs in R12 order', () => {
+  it('registers the ten rail tabs in R12 order', () => {
     expect(APP_SETTINGS_RAIL_TAB_IDS).toEqual([
       'providers',
       'profiles',
       'embedding-models',
       'memory',
+      'composer',
       'appearance',
       'language',
       'data',
@@ -46,6 +45,7 @@ describe('App Settings tab registry', () => {
       ['profiles', 'generation'],
       ['embedding-models', 'generation'],
       ['memory', 'storyDefaults'],
+      ['composer', 'storyDefaults'],
       ['appearance', 'app'],
       ['language', 'app'],
       ['data', 'app'],
@@ -55,29 +55,25 @@ describe('App Settings tab registry', () => {
   })
 
   it('keeps every id unique', () => {
-    expect(new Set(APP_SETTINGS_TAB_IDS).size).toBe(APP_SETTINGS_TAB_IDS.length)
+    expect(new Set(APP_SETTINGS_RAIL_TAB_IDS).size).toBe(APP_SETTINGS_RAIL_TAB_IDS.length)
   })
 
-  it('drops translation from every list', () => {
-    expect(APP_SETTINGS_TAB_IDS).not.toContain('translation')
-    expect(APP_SETTINGS_RAIL_TAB_IDS).not.toContain('translation')
-    expect(isAppSettingsRailTabId('translation')).toBe(false)
+  it('leaves the parked translation and the unbuilt calendar out', () => {
+    for (const id of ['translation', 'calendar']) {
+      expect(APP_SETTINGS_RAIL_TAB_IDS).not.toContain(id)
+      expect(isAppSettingsRailTabId(id)).toBe(false)
+    }
   })
 
-  it('keeps composer among the ids and out of the rail', () => {
-    expect(APP_SETTINGS_TAB_IDS).toContain('composer')
-    expect(APP_SETTINGS_RAIL_TAB_IDS).not.toContain('composer')
-    expect(isAppSettingsRailTabId('composer')).toBe(false)
-  })
-
-  it('makes Providers and Profiles form tabs and every other tab instant', () => {
+  it('makes Providers, Profiles, Memory and Composer form tabs and every other tab instant', () => {
     expect(APP_SETTINGS_TABS.filter((tab) => tab.kind === 'form').map((tab) => tab.id)).toEqual([
       'providers',
       'profiles',
+      'memory',
+      'composer',
     ])
     expect(APP_SETTINGS_TABS.filter((tab) => tab.kind === 'instant').map((tab) => tab.id)).toEqual([
       'embedding-models',
-      'memory',
       'appearance',
       'language',
       'data',
@@ -97,12 +93,12 @@ describe('App Settings tab registry', () => {
     expect(APP_SETTINGS_DEFAULT_TAB).toBe('providers')
   })
 
-  it('ranks each tab by its rail position, and composer after the rail', () => {
+  it('ranks each tab by its rail position', () => {
     expect(appSettingsTabOrder('providers')).toBe(0)
     expect(appSettingsTabOrder('profiles')).toBe(1)
     expect(appSettingsTabOrder('memory')).toBe(3)
-    expect(appSettingsTabOrder('diagnostics')).toBe(8)
-    expect(appSettingsTabOrder('composer')).toBe(9)
+    expect(appSettingsTabOrder('composer')).toBe(4)
+    expect(appSettingsTabOrder('diagnostics')).toBe(9)
   })
 
   // A tab added without its locale entry would ship the raw key as the rail label.
@@ -138,14 +134,16 @@ describe('App Settings tab registry', () => {
       | 'profiles'
       | 'embedding-models'
       | 'memory'
+      | 'composer'
       | 'appearance'
       | 'language'
       | 'data'
       | 'about'
       | 'diagnostics'
     >()
-    expectTypeOf<AppSettingsTabId>().toEqualTypeOf<AppSettingsRailTabId | 'composer'>()
-    expectTypeOf<AppSettingsFormTabId>().toEqualTypeOf<'providers' | 'profiles'>()
+    expectTypeOf<AppSettingsFormTabId>().toEqualTypeOf<
+      'providers' | 'profiles' | 'memory' | 'composer'
+    >()
     expectTypeOf<AppSettingsSecondaryLineTabId>().toEqualTypeOf<'appearance' | 'language'>()
     expectTypeOf<AppSettingsGroupId>().toEqualTypeOf<'generation' | 'storyDefaults' | 'app'>()
     expectTypeOf<AppSettingsTabLabelKey>().toEqualTypeOf<
@@ -153,6 +151,7 @@ describe('App Settings tab registry', () => {
       | 'settings:tabs.profiles'
       | 'settings:tabs.embeddingModels'
       | 'settings:tabs.memory'
+      | 'settings:tabs.composer'
       | 'settings:tabs.appearance'
       | 'settings:tabs.language'
       | 'settings:tabs.data'

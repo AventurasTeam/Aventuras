@@ -78,13 +78,40 @@ describe('CloseLedgerWriter', () => {
     expect(ledger.noToolCalls).toBe(false)
   })
 
-  it('leaves noToolCalls to the driver: only noteToolCall clears it', () => {
+  it('leaves noToolCalls to the driver: recording a call never clears it', () => {
     const { ledger, writer } = setup()
 
     writer.record(call())
     expect(ledger.noToolCalls).toBe(true)
 
     writer.noteToolCall()
+    expect(ledger.noToolCalls).toBe(false)
+  })
+
+  it('keeps noToolCalls when a step was sent and the model called nothing', () => {
+    const { ledger, writer } = setup()
+
+    writer.noteStep()
+    writer.settleNoToolCalls()
+
+    expect(ledger.noToolCalls).toBe(true)
+  })
+
+  it('clears noToolCalls when it settles with no step sent', () => {
+    const { ledger, writer } = setup()
+
+    writer.settleNoToolCalls()
+
+    expect(ledger).toEqual({ calls: [], stopped: [], noToolCalls: false })
+  })
+
+  it('leaves noToolCalls cleared when a step sent had a call', () => {
+    const { ledger, writer } = setup()
+
+    writer.noteStep()
+    writer.noteToolCall()
+    writer.settleNoToolCalls()
+
     expect(ledger.noToolCalls).toBe(false)
   })
 

@@ -331,6 +331,165 @@ info`; edit the title before the "newer model" prompt comes up; press
   wait and leaves the hold as it was. **Settled by** a hold that a stuck
   call can't keep, or by accepting it.
 
+- **A suggestion category's row doesn't fit a narrow desktop window.** At
+  390 px on web the label field is squeezed to 26 px, and the colour
+  swatches run past the card's right edge, under the delete icon.
+  `SuggestionCategoriesEditor`
+  (`components/compounds/suggestion-categories-editor.tsx`) picks its row
+  by platform (`Platform.OS !== 'web'`), not by width, so a desktop
+  window at phone width, which the app allows down to 360 px, gets the
+  wide row; a phone gets its own. Story Settings · Generation has shown it
+  since it first mounted the editor, and App Settings · Composer mounts it
+  too.
+  Seen in Storybook at Slice 7c.9's planning (2027-01-01). **Settled by**
+  choosing the row by the container's width.
+
+- **A close whose steps were all cut off can still say the model may not
+  support tool calling.** A step whose reply is cut off or filtered twice
+  ends `stopped` with no calls, and `runCloseTask`
+  (`lib/pipeline/definitions/close-agent/run-task.ts`) returns there,
+  before `noteToolCall`, having counted the step as sent. When every step
+  of a close ends so, its Review shows the no-tool note beside
+  `Stopped early`, and can blame a model that did call a tool in the cut
+  reply. Found at Slice 7c.9 (2027-01-02), and run at its final review: a
+  close at a cap of 0 with one lore row and a cut-off step recorded
+  `stopped: [cut-off]` with `noToolCalls: true`. **Settled by** the note
+  needing a reply that came back whole, with
+  [chapter-close.md → Tool calling](../memory/chapter-close.md#tool-calling)
+  saying so.
+
+- **The no-tool note can say a close wrote only the chapter when it wrote
+  more.** `review.noToolCalls` (`locales/en/chapters.json`) reads "this
+  close wrote only the chapter itself". A code step writes outside any
+  task: `normalizeStackablesStep`
+  (`lib/pipeline/definitions/close-agent/close-stackables.ts`) folds
+  characters' stackables before the first task. When it changed a row and
+  the model then answered every step in plain text, the note still shows.
+  Read in the code, not run. Found at Slice 7c.9 (2027-01-02). **Settled
+  by** a note that claims only what the tasks did.
+
+- **Small things beside Slice 7c.9's code.** `suggestionCount` in
+  `lib/db/stories/story-config-schema.ts` has no `.int()`, so 2.5 parses.
+  `fullChapterHint` in `locales/en/story-settings.json` prints its token
+  count with no number format: `24000`, on a tab whose budgets' line reads
+  `5,500 tokens`. The default-embedder card's heading
+  (`components/compounds/embedder-default-card.tsx`) is level 2 and
+  smaller among the Memory tab's level 3 headings, so a screen reader puts
+  App-wide limits under it. A Memory knob takes a whole number the schema
+  refuses, past 9,007,199,254,740,991 (`isCount` in
+  `components/story-settings/memory-knobs.ts`), so Save is offered and then
+  fails with no field named, on Story Settings as well. A comment in
+  `components/story-settings/suggestion-categories-draft.ts` says a story
+  with no categories still emits suggestions; `settingsAllowEmission`
+  refuses it. At phone width the save bar
+  (`components/compounds/save-bar.tsx`) cuts its list of unsaved fields to
+  an ellipsis (seen at 390 px on web). And
+  `lib/stores/__tests__/saved-settings-lint.test.ts`, "flags
+  storiesStore.applySaved outside its save", once ran past its 5 s limit
+  under load and passes alone. Found at Slice 7c.9 (2027-01-02).
+  **Settled by** `.int()`, `{{tokens, number}}`, a level 3 heading,
+  `Number.isSafeInteger`, a true comment, a save bar that keeps the list
+  readable at that width, and a longer limit for the lint test.
+
+- **A space typed after a category's name can undo a saved rename, after a
+  Save whose re-read failed.** In App Settings · Composer rename Action to
+  Hit and Save; the write lands, its re-read fails, and the toast asks for
+  a restart. Instead, type a space after the Action still shown, which
+  counts as no edit, go to Memory, change a knob and Save. That re-read
+  works, and the space now reads as an unsaved edit of a hidden tab: the
+  next Save writes Action over Hit, and a dev build stops with "dirty at
+  once". `useHeldEditsCore` (`components/settings/use-held-edits.ts`)
+  drops an edit that saves the same once the stored value under it moves,
+  but not while a Save is out, and by then it has taken the moved value for
+  the one it knew. The rule came with Story Settings' panels (#1074), which
+  share the hook. Found by a random run at Slice 7c.9's review
+  (2027-01-02). **Settled by** the hook telling an edit made before the
+  Save from a value put back while it is out, which it must keep.
+
+- **Deleting a suggestion category by keyboard drops the focus.** On web,
+  press Enter on a row's trash button and again on `Delete`: the button
+  goes with its row, focus falls to the page, and the next Tab starts from
+  the top of the screen. A screen reader loses its place too. Cancel returns
+  to the trash button as it should. Story Settings · Generation has had it
+  since it first asked; App Settings · Composer has the same confirm. Ran in
+  Storybook at Slice 7c.9's review (2027-01-02).
+  [`overlays.md → Close focus`](../ui/patterns/overlays.md#close-focus)
+  allows nowhere as the last resort, so canon isn't broken. **Settled by**
+  `returnFocusTo` naming the editor's `+ Add category`, which
+  `SuggestionCategoriesEditor` would hand out.
+
+- **On Android the keyboard covers the wizard's last step.** Open step 5 on
+  a phone and tap `Description`: the keyboard covers the field, and dragging
+  the step doesn't bring it up, nor the `Open Memory settings` button of a
+  failed Finish below it, until the keyboard is closed.
+  [`wizard.md → Mobile expression`](../ui/screens/wizard/wizard.md#mobile-expression)
+  says the step reflows above the keyboard. Seen once on a slot's emulator
+  (a dev client built 2026-12-17) at Slice 7c.9's review (2027-01-02); the
+  cause wasn't looked into, and the wizard's layout isn't this slice's.
+  **Settled by** a look on a phone with a current build, then a fix or a
+  corrected canon line.
+
+- **Slice 7c.9 left three pieces written twice.** `planPatch`
+  (`lib/actions/settings/story-defaults.ts`) repeats the patch rules of
+  `checkedPatch` and `withPatch` (`element-patch.ts`, beside it). The two
+  confirms of `components/app-settings/default-categories-section.tsx`
+  are near copies of Authoring aids'
+  (`components/story-settings/authoring-aids-panel.tsx`); for the delete
+  one, `components/compounds/delete-confirm-dialog.tsx` lacks only a
+  `testID`, though Authoring aids' also disables its button during a run,
+  and the reset confirms aren't destructive, so it doesn't fit them. The
+  over-window tag and sentence of
+  `components/app-settings/story-defaults-budgets-summary.tsx` copy
+  `HeadroomWarning` (`components/story-settings/memory-headroom.tsx`).
+  Found at Slice 7c.9 (2027-01-02). **Settled by** one patch check, a
+  confirm both panels share, and an exported `HeadroomWarning`.
+
+- **A lesson says a class on `Animated.View` does nothing; a phone draws
+  one.** [`nativewind-classname-on-animated-view.md`](./lessons-learned/nativewind-classname-on-animated-view.md)
+  has NativeWind drop `className` on any Reanimated view, on web and
+  native. `PhoneList` in
+  `components/compounds/suggestion-categories-editor.tsx` puts its box's
+  border and corners on an `Animated.View`; the slot's emulator draws
+  them, and they go once the classes do (Slice 7c.9, 2027-01-02). Canon
+  repeats the lesson
+  ([`accordion.md → Card vs strip`](../ui/patterns/accordion.md#card-vs-strip--composition)),
+  and so do comments in `components/ui/accordion.tsx`,
+  `components/ui/keyboard-inset-column.native.tsx`,
+  `components/reader/rail/rail-column.tsx`,
+  `components/diagnostics/pulse-dot.native.tsx` and
+  `components/diagnostics/delta-log/focus-tint.native.tsx` with its test.
+  `components/diagnostics/probe/sections/score-table.native.tsx` says the
+  same of React Native's own `Animated`.
+  Why it works there wasn't looked into. **Settled by** finding that out
+  and correcting the lesson and each of those places.
+
+- **The review window's phone story can miss the touch floor by a rounding
+  step.** `Phone390Sheet`
+  (`components/chapters/review-window.stories.tsx`) measures its links'
+  heights before it waits for the Sheet to settle. While the Sheet slides
+  in, a link can sit past 1,024 px at a fractional position, where a
+  32-bit float steps by 1/8192, and its height reads 43.99988, not 44.
+  Failed once in CI at Slice 7c.9's review (2027-01-02); it passed in
+  every local run. **Settled by** measuring after `settledTop`.
+
+- **A settings landing can scroll after the user has moved on.** Two
+  causes, neither seen in use. (1) On native `PaneScroller`'s
+  `scrollIntoView` (`components/shells/settings-shell.tsx`) measures the
+  pane and then the target, each asynchronously, and asks nobody before it
+  scrolls. A touch ends the default embedder's landing, and one in those
+  few milliseconds still gets the jump. On the slot's emulator a drag right
+  after that landing wasn't pulled back. (2) The Providers and Profiles
+  landings (`runLanding` in `components/app-settings/providers-panel.tsx`,
+  `landOnCard` in `profiles-panel.tsx`) listen for no input at all: only a
+  newer link or leaving the tab stops them. They wait for the card first,
+  so a scroll meanwhile is pulled back to the target, on web too. Story
+  Settings · Models' slot link and the Assignments row scroll through the
+  same handle. Found in review at Slice 7c.9 (2027-01-02), by reading.
+  **Settled by** one way for a landing to hear that the user moved on, as
+  `use-embedder-landing.ts` has, and its abort signal handed to
+  `scrollIntoView` and checked in both callbacks, with a native test that
+  delays the measuring.
+
 - **A content edit moves a cut-off turn to "fell back" in the piggyback
   record.** The edit removes `metadata.cutOff`
   (`lib/actions/story-entries/operational.ts`), and the record reads a
@@ -356,18 +515,16 @@ info`; edit the title before the "newer model" prompt comes up; press
   by** the start refusing while the story's settings are flagged
   unreadable, or the session telling a queued leave how its Save ended.
 
-- **Two wireframes lag the Memory tab's spec.**
+- **`story-settings.html` lags the Memory tab's spec.**
   [`story-settings.html`](../ui/screens/story-settings/story-settings.html)
-  and the Story Defaults of
-  [`app-settings.html`](../ui/screens/app-settings/app-settings.html)
-  count the classifier cadence in turns, where the spec and the field
-  count entries. Their Prompt context has one `recent buffer` row and no
+  counts the classifier cadence in turns, where the spec and the field
+  count entries. Its Prompt context has one `recent buffer` row and no
   protected buffer row, which
   [story-settings.md → Prompt context](../ui/screens/story-settings/story-settings.md#prompt-context)
-  specifies beside the partial chapter buffer. `app-settings.html` has
-  no `classifier context` row there either, and Slice 7c.9 builds from
-  it. Found at Slice 7c.3 (2027-01-01). **Settled by** redrawing those
-  rows.
+  specifies beside the partial chapter buffer. Found at Slice 7c.3
+  (2027-01-01). The same rows of
+  [`app-settings.html`](../ui/screens/app-settings/app-settings.html)
+  are redrawn, to copy from. **Settled by** redrawing them.
 
 - **Fourteen hook and component tests wait a fixed 20 or 30 ms for a
   read.** `settle`, `flush` or `idle` is such a timer in

@@ -7,6 +7,7 @@ import {
   SETTINGS_LINK_PARAM_KEYS,
   settingsAddProviderHref,
   settingsCustomIdHref,
+  settingsEmbedderHref,
   settingsProfileHref,
   settingsSlotHref,
   settingsTabHref,
@@ -44,7 +45,11 @@ describe('readSettingsLink', () => {
     })
   })
 
-  it.each(['nope', 'composer', 'translation', 'Providers', ''])(
+  it('lands the composer tab with nothing else', () => {
+    expect(readSettingsLink({ tab: 'composer' })).toEqual({ tab: 'composer', request: null })
+  })
+
+  it.each(['nope', 'calendar', 'translation', 'Providers', ''])(
     'reads the tab %j as no tab, without throwing',
     (tab) => {
       expect(readSettingsLink({ tab })).toEqual({ tab: null, request: null })
@@ -288,7 +293,59 @@ describe('readSettingsLink — Profiles', () => {
   })
 })
 
+describe('readSettingsLink — Memory', () => {
+  it('reads highlight=embedder as the default embedder’s card', () => {
+    expect(readSettingsLink({ tab: 'memory', highlight: 'embedder' })).toEqual({
+      tab: 'memory',
+      request: { kind: 'embedder' },
+    })
+    expect(readSettingsLink({ tab: 'memory', highlight: ['embedder', 'custom-id'] })).toEqual({
+      tab: 'memory',
+      request: { kind: 'embedder' },
+    })
+  })
+
+  it.each(['custom-id', 'Embedder', 'limits', ''])(
+    'lands on Memory with nothing else for highlight=%j',
+    (highlight) => {
+      expect(readSettingsLink({ tab: 'memory', highlight })).toEqual({
+        tab: 'memory',
+        request: null,
+      })
+    },
+  )
+
+  it.each(['providers', 'profiles', 'composer', 'embedding-models'] as const)(
+    'asks for nothing with highlight=embedder on the %s tab',
+    (tab) => {
+      expect(readSettingsLink({ tab, providerId: 'prov_a', highlight: 'embedder' })).toEqual({
+        tab,
+        request: null,
+      })
+    },
+  )
+
+  it('asks for nothing with highlight=embedder and no tab', () => {
+    expect(readSettingsLink({ highlight: 'embedder' })).toEqual({ tab: null, request: null })
+  })
+})
+
 describe('settings link builders', () => {
+  it('builds the embedder link, which reads back as Memory with the card', () => {
+    const href = settingsEmbedderHref()
+    expect(href).toBe('/settings?tab=memory&highlight=embedder')
+    expect(readSettingsLink(paramsOf(href))).toEqual({
+      tab: 'memory',
+      request: { kind: 'embedder' },
+    })
+  })
+
+  it('keeps the plain Memory link for the tab itself', () => {
+    const href = settingsTabHref('memory')
+    expect(href).toBe('/settings?tab=memory')
+    expect(readSettingsLink(paramsOf(href))).toEqual({ tab: 'memory', request: null })
+  })
+
   it('builds the add-provider link, which reads back as Providers with the picker', () => {
     const href = settingsAddProviderHref()
     expect(href).toBe('/settings?tab=providers&add=1')
@@ -407,10 +464,10 @@ const GATE_ROUTES = {
   'model-not-installed': '/settings?tab=embedding-models',
   'model-files-missing': '/settings?tab=embedding-models',
   'provider-missing-endpoint': '/settings?tab=providers',
-  'no-model': '/settings?tab=memory',
-  'missing-local-integration': '/settings?tab=memory',
-  'no-provider': '/settings?tab=memory',
-  'provider-cannot-embed': '/settings?tab=memory',
+  'no-model': '/settings?tab=memory&highlight=embedder',
+  'missing-local-integration': '/settings?tab=memory&highlight=embedder',
+  'no-provider': '/settings?tab=memory&highlight=embedder',
+  'provider-cannot-embed': '/settings?tab=memory&highlight=embedder',
 } as const satisfies Record<EmbedderGateBlockReason, ReturnType<typeof embedderGateSettingsHref>>
 
 describe('embedderGateSettingsHref', () => {

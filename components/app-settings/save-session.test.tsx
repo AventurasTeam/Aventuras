@@ -10,6 +10,7 @@ import {
   AppSettingsStaleStoreError,
   commitAppSettingsOps,
   type AppSettingsOp,
+  type DefaultStorySettingsPatch,
   type ProviderPatch,
 } from '@/lib/actions'
 import {
@@ -18,6 +19,7 @@ import {
   appSettings,
   type DbCtx,
   type ProviderInstance,
+  type StoryMode,
 } from '@/lib/db'
 import { createTestDb } from '@/lib/db/__tests__/test-db'
 import { logger } from '@/lib/diagnostics'
@@ -137,6 +139,17 @@ function toastLines(): [string, string][] {
 
 function patchProvider(providerId: string, patch: ProviderPatch): AppSettingsOp {
   return { kind: 'patch-provider', providerId, patch }
+}
+
+function patchDefaults(patch: DefaultStorySettingsPatch): AppSettingsOp {
+  return { kind: 'patch-default-story-settings', patch }
+}
+
+function storyDefaultsColumn(): string {
+  const row = testDb.sqlite
+    .prepare('SELECT default_story_settings AS held FROM app_settings WHERE id = ?')
+    .get(APP_SETTINGS_SINGLETON_ID) as { held: string }
+  return row.held
 }
 
 // Holds the next commit until released, then runs the real one.
@@ -666,6 +679,63 @@ describe('AppSettingsSaveSession — sections sharing a provider', () => {
   })
 })
 
+// Any form tab serves: the check reads the sections' ops, never their tab.
+describe('AppSettingsSaveSession — two sections on the default story settings', () => {
+  it('refuses, in dev, two that set one key, writing nothing', async () => {
+    const before = storyDefaultsColumn()
+    const first = staticSection(
+      'defaults:first',
+      'profiles',
+      ['cadence'],
+      [patchDefaults({ set: { classifierCadence: 7 } })],
+    )
+    const second = staticSection(
+      'defaults:second',
+      'profiles',
+      ['cadence again'],
+      [patchDefaults({ set: { classifierCadence: 9 } })],
+    )
+    const session = mountSession(staticSections(first, second))
+
+    let outcome: SaveOutcome | undefined
+    await act(async () => {
+      outcome = await session.api().save()
+    })
+
+    expect(outcome?.status).toBe('rejected')
+    const error = outcome?.status === 'rejected' ? outcome.error : undefined
+    expect(error).toBeInstanceOf(Error)
+    expect((error as Error).message).toContain(
+      '"defaults:first" and "defaults:second" both write defaultStorySettings.classifierCadence',
+    )
+    expect(commitSpy).not.toHaveBeenCalled()
+    expect(storyDefaultsColumn()).toBe(before)
+  })
+
+  it('commits two with disjoint keys as two ops in one call', async () => {
+    const cadence = patchDefaults({ set: { classifierCadence: 7 } })
+    const wrapPov = patchDefaults({ set: { composerWrapPov: 'third' } })
+    const session = mountSession(
+      staticSections(
+        staticSection('defaults:first', 'profiles', ['cadence'], [cadence]),
+        staticSection('defaults:second', 'profiles', ['wrap POV'], [wrapPov]),
+      ),
+    )
+
+    let outcome: SaveOutcome | undefined
+    await act(async () => {
+      outcome = await session.api().save()
+    })
+
+    expect(outcome).toEqual({ status: 'committed', stillDirty: false, storeStale: false })
+    expect(commitSpy).toHaveBeenCalledExactlyOnceWith([cadence, wrapPov], ctx)
+    expect(JSON.parse(storyDefaultsColumn())).toMatchObject({
+      classifierCadence: 7,
+      composerWrapPov: 'third',
+    })
+  })
+})
+
 describe('AppSettingsSaveSession — discardProvider', () => {
   it('resets the sections registered with that provider id and no others', () => {
     const a = staticSection('provider:prov_a:card', 'providers', ['Local: API key'], [], {
@@ -761,6 +831,44 @@ describe('mergeAppSettingsOps', () => {
     ).toThrow('both write assignments.classifier')
   })
 
+  it('checks the default story settings, a key one sets and another removes included', () => {
+    const set = patchDefaults({ set: { classifierCadence: 7 } })
+    const remove = patchDefaults({ remove: ['classifierCadence'] })
+
+    expect(() => mergeAppSettingsOps([part('one', set), part('two', remove)], true)).toThrow(
+      'App Settings sections "one" and "two" both write defaultStorySettings.classifierCadence',
+    )
+  })
+
+  it('checks each mode’s default palette and the lore cap, two modes being two keys', () => {
+    const palette = (mode: StoryMode): AppSettingsOp => ({
+      kind: 'set-default-suggestion-categories',
+      mode,
+      categories: [],
+    })
+    const cap = (value: number): AppSettingsOp => ({ kind: 'set-lore-create-cap', value })
+
+    expect(() =>
+      mergeAppSettingsOps(
+        [part('one', palette('adventure')), part('two', palette('adventure'))],
+        true,
+      ),
+    ).toThrow('both write defaultSuggestionCategories.adventure')
+    expect(() => mergeAppSettingsOps([part('one', cap(0)), part('two', cap(5))], true)).toThrow(
+      'both write appSettings.closeLoreCreateCap',
+    )
+    expect(() =>
+      mergeAppSettingsOps(
+        [
+          part('one', palette('adventure')),
+          part('two', palette('creative')),
+          part('three', cap(5)),
+        ],
+        true,
+      ),
+    ).not.toThrow()
+  })
+
   it('lets one key through on different elements, and one section write a key twice', () => {
     expect(() =>
       mergeAppSettingsOps(
@@ -824,10 +932,12 @@ describe('classifyAppSettingsCommitError', () => {
 
 describe('App Settings session hooks', () => {
   it('take form tabs only, so an instant tab can never register a section', () => {
-    expectTypeOf<AppSettingsSectionRegistration['tab']>().toEqualTypeOf<'providers' | 'profiles'>()
+    expectTypeOf<AppSettingsSectionRegistration['tab']>().toEqualTypeOf<
+      'providers' | 'profiles' | 'memory' | 'composer'
+    >()
   })
 
-  it('make every section pass its draft, since every section’s ops diff the live store', () => {
+  it('make every section pass the draft its after-commit check compares', () => {
     expectTypeOf<AppSettingsSectionRegistration['getDraftSnapshot']>().toEqualTypeOf<
       () => unknown
     >()
@@ -1325,6 +1435,14 @@ describe('useAppSettingsTabs — links', () => {
     expect(h.params()).toEqual({})
   })
 
+  it('opens Composer for a cold tab=composer link', () => {
+    const h = mountTabs({ params: { tab: 'composer' } })
+
+    expect(h.rendered[0]).toBe('composer')
+    expect(h.tabs().activeTab).toBe('composer')
+    expect(h.clearParams).toHaveBeenCalledExactlyOnceWith(['tab'])
+  })
+
   it('opens the add picker for a cold add=1 link', () => {
     const h = mountTabs({ params: { tab: 'providers', add: '1' } })
 
@@ -1333,7 +1451,7 @@ describe('useAppSettingsTabs — links', () => {
     expect(h.clearParams).toHaveBeenCalledExactlyOnceWith(['tab', 'add'])
   })
 
-  it.each(['nope', 'composer', 'translation'])(
+  it.each(['nope', 'calendar', 'translation'])(
     'ignores tab=%s without a switch, consuming it',
     (tab) => {
       const h = mountTabs({ params: { tab } })
@@ -1345,12 +1463,12 @@ describe('useAppSettingsTabs — links', () => {
     },
   )
 
-  it('ignores a warm tab=composer link while Providers is dirty, raising no guard', () => {
+  it('ignores a warm tab=calendar link while Providers is dirty, raising no guard', () => {
     const key = draftHandle()
     const h = mountTabs({ children: keySection(PROV_A, key) })
     act(() => key.set(NEW_KEY))
 
-    h.arrive({ tab: 'composer' })
+    h.arrive({ tab: 'calendar' })
 
     expect(h.session().pendingLeave).toBe(false)
     expect(h.tabs().activeTab).toBe('providers')

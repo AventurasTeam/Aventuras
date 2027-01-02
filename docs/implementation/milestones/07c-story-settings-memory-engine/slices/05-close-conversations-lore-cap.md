@@ -1017,9 +1017,9 @@ cap, then the switches.
 - **No real model ran a close under `single` here.** The tests script the
   model; measuring the switches is
   [Tune the close's agent](../../../../followups.md#tuning-and-play-testing).
-- **The Review still blames the model when no task of a close sent a
-  step.** At a cap of 0 with no lore row and nothing else to start from,
-  it says the model may not support tool calling. Left as it is,
-  provisionally (coordinator, 2027-01-01), since nothing can set 0 before
-  [Slice 7c.9](./09-story-defaults.md#open-questions), which settles it
-  before its control ships.
+- **The Review blamed the model when no task of a close sent a step.** At
+  a cap of 0 with no lore row and nothing else to start from, it said the
+  model may not support tool calling. Left as it was here, since nothing
+  could set 0;
+  [Slice 7c.9](./09-story-defaults.md#the-closes-no-tool-note) fixed it
+  with the control.

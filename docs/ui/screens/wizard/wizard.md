@@ -859,8 +859,8 @@ Effective dim
 ● 3072 dim (native) 📦 ~30 MB / 30 ch    ← suggested for desktop
 ○ Custom…
 
-[footer]: Storage estimate assumes a 30-chapter story at the default
-         chapter-token threshold; scales linearly with story length.
+[footer]: Storage estimate assumes a 30-chapter story at 24k tokens per
+         chapter; scales linearly with story length.
 ```
 
 **Pre-selection hierarchy.** At wizard load (while the user has not
@@ -992,7 +992,9 @@ inline error at step 5:
 Action choices:
 
 - **Retry** — re-attempts the atomic commit.
-- **Open Memory settings** — navigates to App Settings · Memory.
+- **Open Memory settings** — navigates to
+  [App Settings · Memory](../app-settings/app-settings.md#memory),
+  landing on its default-embedder card.
   Wizard state stays auto-saved (per
   [Save / cancel / draft semantics](#save--cancel--draft-semantics));
   user returns to step 5 unchanged after fixing the embedder.

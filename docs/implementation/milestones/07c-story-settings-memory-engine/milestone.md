@@ -548,11 +548,12 @@ suggestion categories have no writer, and the lore cap is a constant.
   (`authoring-aids-panel.tsx:147-160,166-197`). 7c.9 lifts the four
   Composer controls into `ComposerControls`
   (`components/story-settings/composer-controls.tsx`), which takes
-  `value`, `onChange`, an optional `mode`, and `disabled` with its
-  reason. `mode` is a story mode or one of the two problems Authoring
-  aids reports today, a missing definition and an unrecognized mode
-  (`authoring-aids-panel.tsx:166-182`). With no mode nothing is gated
-  on it, and the wrap POV control shows first person when no default is
+  `value`, `onChange`, `mode`, and `disabled` with its reason. `mode` is
+  a story mode, one of the two problems Authoring aids reports today, a
+  missing definition and an unrecognized mode
+  (`authoring-aids-panel.tsx:166-182`), or `new-stories` for Story
+  Defaults. There nothing is gated on it, and the wrap POV control shows
+  first person when no default is
   stored. Its copy says the default reaches new adventure stories only:
   a creative story always starts in third person
   (`lib/db/stories/story-settings-defaults.ts:101-104`). 7c.2 passes

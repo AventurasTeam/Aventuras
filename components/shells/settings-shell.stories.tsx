@@ -416,7 +416,7 @@ function AppSettingsHarness({
   )
 }
 
-/** App Settings on desktop: the nine rail tabs, uppercase headers, no current-value line. */
+/** App Settings on desktop: the ten rail tabs, uppercase headers, no current-value line. */
 export const AppSettingsDesktopRail: Story = {
   decorators: withStoryTheme,
   render: () => <AppSettingsHarness initialTab="providers" />,

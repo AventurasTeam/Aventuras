@@ -2,9 +2,7 @@ import { MoreVertical } from 'lucide-react-native'
 import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react'
 import { View } from 'react-native'
 
-import { FormRow } from '@/components/compounds/form-row'
 import { SuggestionCategoriesEditor } from '@/components/compounds/suggestion-categories-editor'
-import { SwitchRow } from '@/components/compounds/switch-row'
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -18,15 +16,12 @@ import { Button } from '@/components/ui/button'
 import { Heading } from '@/components/ui/heading'
 import { IconAction } from '@/components/ui/icon-action'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
-import { Select } from '@/components/ui/select'
-import { Stepper } from '@/components/ui/stepper'
 import { Text } from '@/components/ui/text'
 import {
   DEFAULT_SUGGESTION_CATEGORIES,
   isStoryMode,
-  SUGGESTION_COUNT_MAX,
-  SUGGESTION_COUNT_MIN,
   type StoryDefinition,
+  type StoryMode,
   type StorySettings,
 } from '@/lib/db'
 import { logger } from '@/lib/diagnostics'
@@ -34,6 +29,8 @@ import { t } from '@/lib/i18n'
 import { appSettingsStore } from '@/lib/stores'
 import { curatedAccentSwatches, NEUTRAL_ACCENT } from '@/lib/themes'
 
+import { ComposerControls, type ComposerModeProblem } from './composer-controls'
+import { changedComposerPrefs } from './composer-prefs'
 import { flaggedFieldsFor } from './flagged-fields'
 import { useStorySettingsSection } from './save-session'
 import {
@@ -164,35 +161,24 @@ export function AuthoringAidsPanel({
   // and throw on `.length` inside the confirm handler — where no error boundary
   // catches it and the user just sees the dialog close with nothing changed.
   const rawMode = definition?.mode
-  const mode = isStoryMode(rawMode) ? rawMode : null
-  const modeProblem = definition == null ? 'missing' : mode == null ? 'unrecognized' : null
+  const mode: StoryMode | ComposerModeProblem =
+    definition == null ? 'missing' : isStoryMode(rawMode) ? rawMode : 'unrecognized'
+  const storyMode = isStoryMode(mode) ? mode : null
+  const modeProblem = isStoryMode(mode) ? null : mode
 
   useEffect(() => {
     if (modeProblem !== 'unrecognized') return
     logger.error('action_layer.unrecognized_story_mode', { mode: String(rawMode) })
   }, [modeProblem, rawMode])
 
-  // principles.md → Composer mode: adventure-only. Creative hides the picker
-  // whatever the toggle holds, so outside adventure the toggle would be inert.
-  const modesGateHint =
-    mode === 'adventure'
-      ? undefined
-      : modeProblem != null
-        ? t(`storySettings:generation.composerModesUnavailable.${modeProblem}`)
-        : t('storySettings:generation.composerModesCreative')
-
-  // story-settings.md → Authoring aids: inert only with modes and suggestions both off, or outside
-  // adventure. Disabled, not discarded: an edit made before stays in the session.
-  const wrapPovInert = (!modesEnabled && !enabled) || modesGateHint != null
-
   const confirmReset = () => {
     if (disabled) return
     setResetConfirmOpen(false)
-    if (mode == null) return
+    if (storyMode == null) return
     // Same resolution buildStorySettings uses at creation: an empty app-level
     // palette means "not configured", not "the user wants none".
-    const appPalette = appPalettes[mode]
-    const palette = appPalette.length > 0 ? appPalette : DEFAULT_SUGGESTION_CATEGORIES[mode]
+    const appPalette = appPalettes[storyMode]
+    const palette = appPalette.length > 0 ? appPalette : DEFAULT_SUGGESTION_CATEGORIES[storyMode]
     edit(() => ({ suggestionCategories: toDraft(palette) }))
   }
 
@@ -225,7 +211,7 @@ export function AuthoringAidsPanel({
           <PopoverContent className="w-64 p-1">
             <Button
               variant="ghost"
-              disabled={disabled || mode == null || !enabled}
+              disabled={disabled || storyMode == null || !enabled}
               disabledReason={disabled ? disabledReason : undefined}
               onPress={() => {
                 if (disabled) return
@@ -244,63 +230,17 @@ export function AuthoringAidsPanel({
         </Popover>
       </View>
 
-      <SwitchRow
-        label={t('storySettings:generation.composerModes')}
-        hint={modesGateHint ?? t('storySettings:generation.composerModesHint')}
-        checked={modesEnabled}
-        onCheckedChange={(composerModesEnabled) => edit(() => ({ composerModesEnabled }))}
-        disabled={disabled || modesGateHint != null}
-        disabledReason={disabled ? disabledReason : modesGateHint}
-      />
-
-      <FormRow
-        label={t('storySettings:generation.composerWrapPov')}
-        hint={
-          wrapPovInert
-            ? t('storySettings:generation.composerWrapPovInert')
-            : t('storySettings:generation.composerWrapPovHint')
+      <ComposerControls
+        value={draft}
+        // Against the draft rendered: against the newest, a second change before a redraw would
+        // undo the first.
+        onChange={(next) =>
+          edit(() => pickKeys<AidsDraft>(next, changedComposerPrefs(next, draft)))
         }
-      >
-        <Select
-          mode="segment"
-          label={t('storySettings:generation.composerWrapPov')}
-          options={[
-            { value: 'first', label: t('storySettings:generation.wrapPov.first') },
-            { value: 'third', label: t('storySettings:generation.wrapPov.third') },
-          ]}
-          value={wrapPov}
-          onValueChange={(value) =>
-            edit(() => ({ composerWrapPov: value === 'first' ? 'first' : 'third' }))
-          }
-          disabled={disabled || wrapPovInert}
-          disabledReason={disabled ? disabledReason : undefined}
-        />
-      </FormRow>
-
-      <SwitchRow
-        label={t('storySettings:generation.suggestions')}
-        hint={t('storySettings:generation.suggestionsHint')}
-        checked={enabled}
-        onCheckedChange={(suggestionsEnabled) => edit(() => ({ suggestionsEnabled }))}
+        mode={mode}
         disabled={disabled}
         disabledReason={disabledReason}
       />
-
-      <View className="flex-row items-center justify-between gap-3">
-        <Text>{t('storySettings:generation.suggestionCount')}</Text>
-        <Stepper
-          testID="suggestion-count"
-          value={count}
-          min={SUGGESTION_COUNT_MIN}
-          max={SUGGESTION_COUNT_MAX}
-          onChange={(suggestionCount) => edit(() => ({ suggestionCount }))}
-          label={t('storySettings:generation.suggestionCount')}
-          decrementLabel={t('storySettings:generation.countDecrement')}
-          incrementLabel={t('storySettings:generation.countIncrement')}
-          disabled={disabled || !enabled}
-          disabledReason={disabled ? disabledReason : undefined}
-        />
-      </View>
 
       <View className="gap-2">
         <Text size="sm" variant="muted">

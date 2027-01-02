@@ -1,5 +1,5 @@
 import { useEffect, useRef, type ReactElement } from 'react'
-import { AccessibilityInfo, Platform, View } from 'react-native'
+import { View } from 'react-native'
 
 import { FormRow } from '@/components/compounds/form-row'
 import type { ModelRef } from '@/components/compounds/provider-model-picker'
@@ -12,6 +12,7 @@ import type { ModelProfile, ProviderInstance } from '@/lib/db'
 import { t } from '@/lib/i18n'
 import { appSettingsStore } from '@/lib/stores'
 
+import { focusLanding } from './landing-focus'
 import {
   assignmentFault,
   assignmentOps,
@@ -44,15 +45,6 @@ export function agentLabel(agent: LiveAgentId): string {
   return t(`settings:profiles.assignments.agent.${agent}`)
 }
 
-// A landing is a go-to: web moves keyboard focus (the pane has scrolled), native the reader's.
-function focusTrigger(node: View): void {
-  if (Platform.OS === 'web') {
-    ;(node as unknown as Partial<HTMLElement>).focus?.({ preventScroll: true })
-    return
-  }
-  AccessibilityInfo.sendAccessibilityEvent(node, 'focus')
-}
-
 type AssignmentRowProps = {
   agent: LiveAgentId
   value: string | null
@@ -79,7 +71,7 @@ function AssignmentRow({
     attach({
       scrollIntoViewAndFocus: () => {
         if (rowView.current !== null) paneScroll?.scrollIntoView(rowView.current)
-        if (trigger.current !== null) focusTrigger(trigger.current)
+        if (trigger.current !== null) focusLanding(trigger.current)
       },
     })
     return () => attach(null)

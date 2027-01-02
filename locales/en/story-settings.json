@@ -176,6 +176,7 @@
     },
     "composerWrapPov": "Wrap point of view",
     "composerWrapPovHint": "How Do / Say / Think wrap what you type, and the person suggestions are written in. Independent of the narration voice.",
+    "composerWrapPovNewStories": "How Do / Say / Think wrap what you type, and the person suggestions are written in. Applies to new adventure stories only; a new creative story starts in 3rd person.",
     "composerWrapPovInert": "Applies only in an adventure with Do / Say / Think or suggestions on.",
     "wrapPov": {
       "first": "1st person",
