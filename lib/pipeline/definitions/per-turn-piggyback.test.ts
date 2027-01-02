@@ -4581,7 +4581,7 @@ describe('per-turn-piggyback', () => {
           [
             'conditions: text: ',
             'conditions: text: ',
-            'conditions: Invalid',
+            'conditions: expected object',
             'conditions: id: ',
           ].map((detail) => ({
             field: 'conditions',

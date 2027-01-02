@@ -2409,7 +2409,11 @@ type CallRetryError =
           fromOverride: boolean // the call ran on the story's override (Fatal error categories)
         }
     ))
-  | { tier: 'parse'; detail: string; attempt: number }
+  | {
+      tier: 'parse'
+      detail: string // the parser's message, or each field that missed the schema, by its path
+      attempt: number
+    }
   | ({ tier: 'context-window' } & ContextWindowFailure)
   | ({ tier: 'reply-cut-off' } & ReplyCutOffFailure)
 

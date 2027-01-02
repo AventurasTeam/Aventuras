@@ -38,6 +38,7 @@ export {
   type StreamTextResult,
   type StructuredCallOptions,
 } from './generate'
+export { issuesText } from './reply-fault'
 // getModel and callWithRetry are public for cross-module tests (pipeline fault injection);
 // CallRetryError and the error helpers below serve lib/pipeline's mapping of a failed call.
 export { getModel } from './model'

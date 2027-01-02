@@ -4481,7 +4481,9 @@ locale.
 The per-row `.avts` import schemas (`lib/avts`) route only their own
 issue messages through `t()`; Zod's built-in ones ("Invalid input:
 expected string, received number") reach the import dialog's issue list
-in English. When a second locale ships, switch Zod's locale with the app
+in English, as they do the detail of a reply that missed its schema
+(`issuesText` in `lib/ai/reply-fault.ts`, which also cuts that English
+prefix). When a second locale ships, switch Zod's locale with the app
 language in `lib/i18n` (`z.config(z.locales.<lang>())`) rather than
 schema by schema. Only `locales/en` ships today.
 

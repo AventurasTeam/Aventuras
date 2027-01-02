@@ -63,22 +63,6 @@ slice-planning gate forces its resolution before that slice is planned.
   is older. **Settled by** re-reading whether a run is in flight while the
   dialog is up.
 
-- **A reply that misses its schema gives a reason nobody can read.** Have
-  the model answer a structured call with prose, or without a required
-  field, until the retries run out: the failure's detail is the
-  `ZodError`'s message, pretty-printed JSON that opens with `[`
-  (`callWithRetry` in `lib/ai/transport/call-with-retry.ts`). Two toasts
-  leave their reason out for it, a summary regeneration's and a close
-  re-run's, since `components/chapters/failure-reason.ts` shows no line
-  without a letter or digit; a filtered reply that is whole but misses the
-  schema still ends in `content filter stopped the reply: [`. The whole
-  detail is in the log (`pipeline.phase_failed`) and the Diagnostics Hub,
-  with diagnostics on. The fixture `title: Invalid string` in
-  `lib/pipeline/definitions/chapter-close-metadata-call.test.ts` is a
-  shape the parser never gives. Found at Slice 7c.7's reviews (2027-01-01).
-  **Settled by** wording the issues where the detail is made, such as
-  `summary: expected a string`, for every structured call.
-
 - **A provider's error opens with an SDK class name, and a plain-text body
   is lost.** Let a provider answer 400 with a JSON error: a summary
   regeneration's toast reads `(APICallError: upstream connect error: …)`.

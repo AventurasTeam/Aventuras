@@ -176,23 +176,6 @@ const parseRetries = (o: Outcome) => o.recoverable.filter((e) => e.tier === 'par
 const providerRetries = (o: Outcome) => o.recoverable.filter((e) => e.tier === 'provider').length
 const oneLine = (text: string) => text.replace(/\s+/g, ' ').slice(0, 300)
 
-// A Zod failure's message is its issues as JSON: name each by path, so a rate can say what broke.
-function parseFailureText(detail: string): string {
-  let issues: unknown
-  try {
-    issues = JSON.parse(detail)
-  } catch {
-    return detail
-  }
-  if (!Array.isArray(issues) || issues.length === 0) return detail
-  return issues
-    .map((issue: { path?: unknown[]; message?: string }) => {
-      const path = (issue.path ?? []).join('.')
-      return `${path === '' ? '(root)' : path}: ${issue.message ?? ''}`
-    })
-    .join('; ')
-}
-
 // As the planner anchors them (classifier.md → What the classifier writes → Happenings); the
 // temporal values print so filler like "none" shows.
 function anchorCounts(
@@ -386,7 +369,7 @@ async function attempt(
     console.log(`[probe]   dropped entries that didn't fit: ${outcome.dropped}`)
   const firstParse = outcome.recoverable.find((e): e is ParseRetryError => e.tier === 'parse')
   if (firstParse != null)
-    console.log(`[probe]   first parse failure: ${oneLine(parseFailureText(firstParse.detail))}`)
+    console.log(`[probe]   first parse failure: ${oneLine(firstParse.detail)}`)
   return { outcome, parsed: result.status === 'ok' ? result.value : null, raw: rawText(replies) }
 }
 

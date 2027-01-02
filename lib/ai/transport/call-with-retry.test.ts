@@ -1,7 +1,9 @@
 import { APICallError, InvalidPromptError } from 'ai'
 import { describe, expect, it, vi } from 'vitest'
+import { z } from 'zod'
 
 import { ContextWindowError, type ContextWindowFailure } from '../context-window'
+import { parseStructured } from '../generate'
 import { ReplyCutOffError, type ReplyCutOffFailure } from '../reply-cut-off'
 import { callWithRetry } from './call-with-retry'
 
@@ -126,6 +128,23 @@ describe('callWithRetry', () => {
     expect(res.status).toBe('failed')
     expect(res.recoverable).toHaveLength(1)
     if (res.status === 'failed') expect(res.error.tier).toBe('parse')
+  })
+
+  it('words a reply that misses its schema by field path, retried attempts too', async () => {
+    const schema = z.object({ title: z.string(), summary: z.string(), tags: z.array(z.string()) })
+    const res = await callWithRetry(
+      async () => '{"title":"The Ford","tags":["river",7]}',
+      (raw) => parseStructured(raw, schema),
+      { maxProviderAttempts: 1, maxParseAttempts: 2, signal: new AbortController().signal },
+    )
+    const detail =
+      "the reply doesn't fit its schema: summary: expected string, received undefined; " +
+      'tags.1: expected string, received number'
+    expect(res).toEqual({
+      status: 'failed',
+      error: { tier: 'parse', detail, attempt: 1 },
+      recoverable: [{ tier: 'parse', detail, attempt: 0 }],
+    })
   })
 
   it('waits Retry-After before the next provider attempt', async () => {

@@ -53,6 +53,7 @@ import {
   replyCutOff,
   type ReplyCutOffFailure,
 } from './reply-cut-off'
+import { replyFaultText } from './reply-fault'
 import { resolveModel, type ResolveFailureKind, type ResolveModelConfig } from './resolve-model'
 import { callWithRetry, type CallRetryError } from './transport/call-with-retry'
 import {
@@ -633,8 +634,7 @@ export async function generateStructured<T>(
       try {
         return parseStructured(reply.text, schema, { repair: false, ...parseOptions })
       } catch (error) {
-        const message = messageOf(error)
-        throw new Error(`content filter stopped the reply: ${message}`)
+        throw new Error(`content filter stopped the reply: ${replyFaultText(error)}`)
       }
     }
     if (!isCutOff(reply.finishReason)) return parseStructured(reply.text, schema, parseOptions)
@@ -660,7 +660,7 @@ export async function generateStructured<T>(
       // The message tells a truncation (a syntax error) from a document of the wrong shape.
       logCutOff(failure, {
         outcome: 'refused',
-        parseError: messageOf(error),
+        parseError: replyFaultText(error),
       })
       throw new ReplyCutOffError(failure)
     }

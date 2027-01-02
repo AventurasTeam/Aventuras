@@ -63,7 +63,7 @@ const providerFailure = (detail: string): SummaryRegenResult => ({
   error: { kind: 'provider', reason: 'network', detail },
 })
 
-const SCHEMA_MISS = schemaMissDetail()
+const SCHEMA_MISS = await schemaMissDetail()
 
 type Row = [string, SummaryRegenResult, SummaryRegenNotice['severity'], string]
 
@@ -94,7 +94,7 @@ const ENDS: Row[] = [
     'failed on a reply that missed the schema',
     { outcome: 'failed', error: { kind: 'phase-logic', detail: SCHEMA_MISS } },
     'warning',
-    FAILED,
+    "Couldn't regenerate chapter 2's summary (the reply doesn't fit its schema: summary: expected string, received undefined; theme: expected string, received undefined; keywords: expected array, received undefined).",
   ],
   [
     'failed with punctuation for a first line, above a line of words',
@@ -131,10 +131,6 @@ const REFUSALS: [BlockedBy, string][] = [
 ]
 
 describe('summaryRegenNotice', () => {
-  it('has a schema miss to speak for whose first line is a bare bracket', () => {
-    expect(SCHEMA_MISS.split('\n')[0]).toBe('[')
-  })
-
   it.each(ENDS)('speaks for a run that %s', (_name, result, severity, message) => {
     expect(summaryRegenNotice(result, 2)).toStrictEqual({ severity, message })
   })

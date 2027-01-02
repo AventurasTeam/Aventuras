@@ -1,6 +1,6 @@
 import { z } from 'zod'
 
-import { describeCallRetryError, generateStructured, modelConfigOf } from '@/lib/ai'
+import { describeCallRetryError, generateStructured, issuesText, modelConfigOf } from '@/lib/ai'
 import type {
   GenerateStructuredResult,
   PromptHalves,
@@ -97,15 +97,6 @@ function listEntries(value: unknown): unknown[] | undefined {
 class UnreadableEntry {
   constructor(readonly detail: string) {}
 }
-
-const issuesText = (issues: readonly z.core.$ZodIssue[]): string =>
-  issues
-    .map((issue) =>
-      issue.path.length > 0
-        ? `${issue.path.map(String).join('.')}: ${issue.message}`
-        : issue.message,
-    )
-    .join('; ')
 
 // The model is shown `entry` alone: one that fails it parses as an UnreadableEntry rather than
 // failing the reply. zod calls a catch with no context for its JSON Schema default, so none shows.
