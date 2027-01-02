@@ -31,6 +31,12 @@ const EMBEDDER_BACKEND_KEY = {
   provider: 'settings:embedderDefault.backendProvider',
 } as const
 
+// The Memory tab's first section and its default-embedder card.
+const MEMORY_HEADING_KEY = {
+  chapterClose: 'storySettings:memory.knobs.chapterClose',
+  embedder: 'settings:embedderDefault.heading',
+} as const
+
 // The Profiles controls' copy in one table, so a renamed key changes once; knownCopy fails on any
 // key the locale lacks.
 const PROFILES_COPY = {
@@ -88,6 +94,9 @@ export const appSettings = {
 
   diagnosticsCapture: (page: Page): Locator =>
     page.getByRole('switch', { name: knownCopy('settings:diagnostics.enableLabel'), exact: true }),
+
+  memoryHeading: (page: Page, heading: keyof typeof MEMORY_HEADING_KEY): Locator =>
+    page.getByRole('heading', { name: knownCopy(MEMORY_HEADING_KEY[heading]), exact: true }),
 
   // The default-embedder card's backend toggle: a segment Select renders a radiogroup named by its
   // label, each option a radio named by its text.
