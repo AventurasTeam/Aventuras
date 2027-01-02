@@ -60,7 +60,7 @@ describe('the Composer prefs in Authoring aids', () => {
     }
     render(
       <StorySettingsSaveSessionProvider onCommit={onCommit} confirmFlagged={false}>
-        <AuthoringAidsPanel settings={STORY_SETTINGS_DEFAULTS} definition={null} />
+        <AuthoringAidsPanel settings={STORY_SETTINGS_DEFAULTS} mode="missing" active />
         <Capture />
       </StorySettingsSaveSessionProvider>,
     )

@@ -75,9 +75,6 @@ function savesSame(key: keyof AidsDraft, edits: Partial<AidsDraft>, stored: Aids
 /** Story palettes must keep one category; an empty one stops emission entirely. */
 const MIN_CATEGORIES = 1
 
-/** Why the story has no mode to gate the composer's controls on. */
-export type ComposerModeProblem = 'missing' | 'unrecognized'
-
 type AuthoringAidsPanelProps = {
   settings: StorySettings
   /** The mode as the tab's draft has it, unsaved changes included. */

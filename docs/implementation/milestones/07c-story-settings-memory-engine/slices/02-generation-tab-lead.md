@@ -1217,6 +1217,6 @@ then `Set lead character…` with its picker.
   A branch switch that overlaps the save can leave the new branch without
   the lead the story now needs, as a switch to a leadless sibling does:
   its next turn refuses.
-- [Slice 7c.9](./09-story-defaults.md) moves `ComposerModeProblem` from
-  `authoring-aids-panel.tsx` to `composer-controls.tsx` and keeps the
-  panel's `mode` prop.
+- [Slice 7c.9](./09-story-defaults.md) merged first, so Authoring aids
+  hands its `mode` to `ComposerControls`, where `ComposerModeProblem` is
+  declared (criterion 47).
