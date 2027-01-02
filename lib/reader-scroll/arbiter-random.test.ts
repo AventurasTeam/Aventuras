@@ -30,7 +30,9 @@ function openReader() {
   let rows = 5_000
   let card: number | null = null
   let client = 600
-  let width = 800
+  /** The lines a narrower window has wrapped the rows into, and as many as the reader last moved in. */
+  let wrapped = 0
+  let wrappedAtMove = 0
   let observedClient = client
   let top = 0
   /** The rows the turn has added at the tail, its card aside. */
@@ -55,11 +57,12 @@ function openReader() {
   const countAfresh = () => {
     notCounted = 0
     clientAtMove = client
+    wrappedAtMove = wrapped
   }
   const reading = () => ({
     scrollTop: top,
     distanceFromBottomPx: distance(),
-    width,
+    wrap: `${wrapped}`,
     height: client,
     ownRows: own > 0 || card != null,
   })
@@ -101,6 +104,7 @@ function openReader() {
     a.onBeforeCommit(reading())
     change()
     layout()
+    a.onContentMeasured(height(), `${wrapped}`)
   }
   const streamCommit = (change: () => void) => {
     commit(change)
@@ -139,6 +143,7 @@ function openReader() {
     }
     assertBottom()
     layout()
+    a.onContentMeasured(height(), `${wrapped}`)
     const before = observedClient
     observedClient = client
     if (client >= before) return
@@ -158,7 +163,8 @@ function openReader() {
     /** As of now: a loss of height not laid out yet moves the reader first. */
     get stand() {
       layout()
-      return distance() - notCounted - Math.max(0, clientAtMove - client)
+      const rewrap = Math.max(0, wrapped - wrappedAtMove)
+      return distance() - notCounted - rewrap - Math.max(0, clientAtMove - client)
     },
     get top() {
       return top
@@ -173,15 +179,13 @@ function openReader() {
       if (moveTo(top + deltaPx)) countAfresh()
     },
     /**
-     * A narrower window wraps the rows into more lines. Read first, as a commit does: the arbiter
-     * takes all the text has grown by since its last reading for the re-wrap.
+     * A narrower window, or a wider one: the rows wrap into so many lines more than at first. Never
+     * in the frame of an undo or a resize.
      */
-    narrow: (px: number) => {
+    wrapInto: (px: number) => {
       frame()
-      commit()
-      width -= 100
-      rows += px
-      notCounted += px
+      rows += px - wrapped
+      wrapped = px
     },
     /** Something above the tail opens: a reply's reasoning. */
     open: (px: number) => commit(() => (rows += px)),
@@ -208,7 +212,7 @@ function openReader() {
         card = null
         own = 0
       })
-      countAfresh()
+      notCounted = 0
       // The run's end opens the turn controls again.
       commit()
     },
@@ -240,7 +244,12 @@ describe('a stream starts by where the reader stood', () => {
         if (chance() < 0.15) r.removeTail(pick([120, 900]))
         idle(2)
         if (chance() < 0.15) r.open(pick([60, 300]))
-        if (chance() < 0.15) r.narrow(pick([40, 6_000]))
+        // Opened and closed again, the rail wraps the rows there and back.
+        for (let n = Math.floor(chance() * 3); n > 0; n -= 1) {
+          r.wrapInto(pick([0, 40, 6_000]))
+          idle(2)
+          if (chance() < 0.5) r.open(0)
+        }
         idle(2)
         // The strip closes as a reply lands and opens again with its chips, a commit between.
         if (chance() < 0.3) {

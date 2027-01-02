@@ -23,7 +23,7 @@ const at = (
 ): Reading => ({
   scrollTop,
   distanceFromBottomPx,
-  width: 800,
+  wrap: 'wide',
   height: 600,
   ownRows: false,
   ...over,
@@ -757,9 +757,9 @@ describe('createScrollArbiter', () => {
     it('leaves out what a narrower window re-wrapped below a reader at the bottom', () => {
       const a = createScrollArbiter()
       a.onScroll(at(1_000, 0))
-      a.onBeforeCommit(at(1_000, 6_244, { width: 400 }))
-      a.onBeforeCommit(at(1_000, 6_244, { width: 400 }))
-      a.onBeforeCommit(at(1_000, 6_386, { width: 400, ownRows: true }))
+      a.onBeforeCommit(at(1_000, 6_244, { wrap: 'narrow' }))
+      a.onBeforeCommit(at(1_000, 6_244, { wrap: 'narrow' }))
+      a.onBeforeCommit(at(1_000, 6_386, { wrap: 'narrow', ownRows: true }))
       stream(a)
       expect(a.autoscrollState).toBe('engaged')
     })
@@ -767,17 +767,50 @@ describe('createScrollArbiter', () => {
     it('counts from the bottom again once the reader moves in the narrower window', () => {
       const a = createScrollArbiter()
       a.onScroll(at(1_000, 0))
-      a.onBeforeCommit(at(1_000, 6_244, { width: 400 }))
-      a.onScroll(at(1_100, 6_144, { width: 400 }))
-      a.onBeforeCommit(at(1_100, 6_144, { width: 400 }))
+      a.onBeforeCommit(at(1_000, 6_244, { wrap: 'narrow' }))
+      a.onScroll(at(1_100, 6_144, { wrap: 'narrow' }))
+      a.onBeforeCommit(at(1_100, 6_144, { wrap: 'narrow' }))
       stream(a)
       expect(a.autoscrollState).toBe('disengaged')
+    })
+
+    it('takes back what a narrower window wrapped once it is wide again', () => {
+      const a = createScrollArbiter()
+      a.onScroll(at(1_000, 400))
+      a.onBeforeCommit(at(1_000, 1_800, { wrap: 'narrow' }))
+      a.onBeforeCommit(at(1_000, 400))
+      a.onBeforeCommit(inTurn(1_000, 542))
+      stream(a)
+      expect(a.autoscrollState).toBe('disengaged')
+    })
+
+    it('tells rows that a commit brought from the lines a new wrap brings', () => {
+      const a = createScrollArbiter()
+      a.onScroll(at(1_000, 5_000))
+      a.onBeforeCommit(at(1_000, 5_000))
+      // 9,000 px above, the anchor rule holding the reader's row.
+      a.recordProgrammaticWrite(10_000, 'anchor')
+      a.onContentMeasured(15_600, 'wide')
+      a.onBeforeCommit(at(10_000, 5_800, { wrap: 'narrow' }))
+      stream(a)
+      expect(a.autoscrollState).toBe('disengaged')
+    })
+
+    it('leaves out the strip that opens as a reply ends', () => {
+      const a = createScrollArbiter()
+      stream(a)
+      a.onScroll(inTurn(1_000, 50, { height: 858 }))
+      stream(a, false)
+      a.onBeforeCommit(at(1_000, 308))
+      a.onBeforeCommit(inTurn(1_000, 450))
+      stream(a)
+      expect(a.autoscrollState).toBe('engaged')
     })
 
     it('counts a bottom that a wider window brought near', () => {
       const a = createScrollArbiter()
       a.onScroll(at(1_000, 900))
-      a.onBeforeCommit(at(1_000, 60, { width: 1_200 }))
+      a.onBeforeCommit(at(1_000, 60, { wrap: 'wider' }))
       stream(a)
       expect(a.autoscrollState).toBe('engaged')
     })

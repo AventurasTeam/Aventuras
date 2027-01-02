@@ -4952,6 +4952,66 @@ export const SliceNarrowerWindowKeepsTheReplyEngaged: Story = {
   },
 }
 
+/** The Browse rail opened and closed wraps the rows and unwraps them, a commit at each width. */
+export const SliceNarrowAndWideAgainLeavesAReaderAbove: Story = {
+  render: (args) => <SliceHostHarness {...args} />,
+  play: async () => {
+    const scroller = scrollerOf('s71')
+    await settleLanding(scroller)
+    await scrollToDistance(scroller, 400)
+    const box = sizedBoxOf(scroller)
+    const width = box.offsetWidth
+    box.style.width = `${Math.round(width / 2)}px`
+    await waitFor(() => expect(distanceFromBottom(scroller)).toBeGreaterThan(700))
+    press('read session')
+    await frames(3)
+    box.style.width = `${width}px`
+    await waitFor(() => expect(distanceFromBottom(scroller)).toBeCloseTo(400, 0))
+    await frames(3)
+    const rowTop = () => entryRow('s117').getBoundingClientRect().top
+    const before = rowTop()
+
+    press('Append a turn')
+    await waitFor(() => expect(isShown('s121')).toBe(true))
+    press('Next chunk')
+    await screen.findByText(REPLY_TEXT)
+    press('Next chunk')
+    await frames(3)
+    await waitRest()
+
+    expect(rowTop()).toBeCloseTo(before, 0)
+  },
+}
+
+/** A larger text, set on another screen, wraps the rows anew below a reader at the bottom. */
+export const SliceLargerTextKeepsTheReplyEngaged: Story = {
+  render: (args) => <SliceHostHarness {...args} />,
+  play: async () => {
+    const root = document.documentElement.style
+    const scroller = scrollerOf('s71')
+    await settleLanding(scroller)
+    const box = sizedBoxOf(scroller)
+    try {
+      box.style.display = 'none'
+      root.setProperty('--reader-font-scale', '1.4')
+      box.style.display = ''
+      await waitFor(() => expect(distanceFromBottom(scroller)).toBeGreaterThan(100))
+      await frames(3)
+      await waitRest()
+
+      press('Append a turn')
+      await waitFor(() => expect(isShown('s121')).toBe(true))
+      press('Next chunk')
+      await screen.findByText(REPLY_TEXT)
+      press('Next chunk')
+
+      await waitFor(() => expect(distanceFromBottom(scroller)).toBeLessThanOrEqual(1), SLICE_WAIT)
+    } finally {
+      root.removeProperty('--reader-font-scale')
+    }
+  },
+}
+
 /** A viewport shrinking right after a trim's compensation still re-pins a reader at the bottom. */
 export const SliceTrimThenShrinkStaysAtTheBottom: Story = {
   args: { onTrim: fn(async () => {}) },

@@ -1634,7 +1634,7 @@ tolerance):
 What comes between a reader and the bottom without either having moved
 doesn't count: the turn's own rows (the user's action, the streaming
 card), a smaller view (the keyboard, the suggestion strip), the lines a
-narrower window wraps the rows into. What opens below them does, as a
+narrower window or a larger text wraps the rows into. What opens below them does, as a
 reply's reasoning, and a bottom that came near for a moment and went
 away again is as far as it was.
 
