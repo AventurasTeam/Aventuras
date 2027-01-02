@@ -1,5 +1,6 @@
 import {
   asSchema,
+  InvalidToolInputError,
   tool,
   type AssistantModelMessage,
   type FinishReason,
@@ -28,6 +29,7 @@ import {
   type StructuredCallOptions,
 } from './generate'
 import { ReplyCutOffError, replyCutOff, type ReplyCutOffFailure } from './reply-cut-off'
+import { issuesText } from './reply-fault'
 import type { ResolveFailureKind, ResolveModelConfig } from './resolve-model'
 import {
   callWithRetry,
@@ -118,6 +120,16 @@ async function sdkTools(
   return { tools }
 }
 
+// The SDK's text for an input it refused opens on a class name and ends in the issues' JSON. Under
+// it a JSONParseError or a TypeValidationError wraps the fault itself.
+function invalidCallText(error: unknown): string {
+  if (!InvalidToolInputError.isInstance(error)) return messageOf(error)
+  const { cause } = error
+  const fault = cause instanceof Error ? (cause.cause ?? cause) : cause
+  const text = fault instanceof z.core.$ZodError ? issuesText(fault.issues) : messageOf(fault)
+  return `Invalid input for tool ${error.toolName}: ${text}`
+}
+
 function stepOf(reply: StepReply, finishReason: ToolStep['finishReason']): ToolStep {
   return {
     calls: reply.toolCalls
@@ -128,7 +140,7 @@ function stepOf(reply: StepReply, finishReason: ToolStep['finishReason']): ToolS
       .map(({ toolCallId, toolName, error }) => ({
         toolCallId,
         toolName,
-        detail: messageOf(error),
+        detail: invalidCallText(error),
       })),
     responseMessages: reply.finalStep.response.messages,
     text: reply.text,

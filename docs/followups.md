@@ -649,9 +649,9 @@ token breakdown (landed) and the [memory probe](./memory/probe.md)
     it is when it is small, and bound it only past a size: collapse
     identical issues into one line with their path range (for example
     `turns[6]` to `turns[1329]`: expected string, received boolean) and
-    truncate the echoed value. `tool-step.ts` carries the same unbounded
-    message in `invalidCalls[].detail`, logged as
-    `memory.close_tool_call_invalid`.
+    truncate the echoed value. `tool-step.ts` words the same issues in
+    `invalidCalls[].detail`, logged as `memory.close_tool_call_invalid`:
+    without the value, but still one per bad entry, with no bound.
   - **Repair string-encoded lists before validation.** The dev model
     sends lists as JSON strings (a traits list arriving as one quoted
     string of an array) and has looped on it: the first probe's run 7

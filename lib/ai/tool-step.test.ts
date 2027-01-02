@@ -578,7 +578,7 @@ describe('generateToolStep: the calls', () => {
         toolCallId: 'call_2',
         toolName: 'lookup',
         detail: expect.stringMatching(
-          /^Invalid input for tool lookup: AI_JSONParseError: JSON parsing failed/,
+          /^Invalid input for tool lookup: Unterminated string in JSON/,
         ),
       },
       {
@@ -613,9 +613,7 @@ describe('generateToolStep: the calls', () => {
       {
         toolCallId: 'toolu_1',
         toolName: 'lookup',
-        detail: expect.stringMatching(
-          /^Invalid input for tool lookup: AI_TypeValidationError: Type validation failed/,
-        ),
+        detail: 'Invalid input for tool lookup: query: expected string, received undefined',
       },
     ])
   })

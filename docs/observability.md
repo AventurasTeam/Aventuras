@@ -447,7 +447,8 @@ convention, and the expectation that subsystems route through
   `close_tool_action_noop` (one action's noop, with its reason and
   mark), `close_tool_call_invalid` (a malformed call or an unknown
   tool, which the SDK answered itself, with the task, part, tool and
-  the SDK's detail), `close_tool_outside_task` (debug: under `shared`
+  what was wrong, a missed schema by field path),
+  `close_tool_outside_task` (debug: under `shared`
   tools or `single` conversation, a call to a tool offered in the
   per-part list that is outside the active task's tools, with `task`,
   `part` and `tool`), `close_conversation_reset` (debug: under `single`
