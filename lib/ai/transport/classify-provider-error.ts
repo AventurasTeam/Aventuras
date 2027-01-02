@@ -4,8 +4,11 @@ import {
   InvalidMessageRoleError,
   InvalidPromptError,
   MessageConversionError,
+  RetryError,
+  TypeValidationError,
   UnsupportedFunctionalityError,
 } from 'ai'
+import { z } from 'zod'
 
 import { redactSecretsInText } from '@/lib/diagnostics'
 import { escapeRegExp } from '@/lib/regexp'
@@ -14,6 +17,7 @@ import { stringifyThrown } from '@/lib/thrown'
 import type { ResolveTarget } from '../agents'
 import type { ContextWindowFailure } from '../context-window'
 import type { ReplyCutOffFailure } from '../reply-cut-off'
+import { issuesText } from '../reply-fault'
 
 export type ProviderReason = 'auth' | 'network' | 'timeout' | 'unknown'
 
@@ -63,6 +67,33 @@ function isRawFetchFailure(error: unknown): boolean {
   return error instanceof Error && error.message.startsWith(EXPO_FETCH_FAILED_PREFIX)
 }
 
+// provider-utils' lead for a failed fetch that carried a cause.
+const SDK_CONNECT_FAILED_PREFIX = 'Cannot connect to API: '
+const NOT_REACHED = "the provider couldn't be reached"
+
+// An abort on native rejects as any failed request does, and a wait that ran out after the
+// connection had a provider behind it: neither is one that couldn't be reached.
+function endedUnderWay(transport: string): boolean {
+  if (/was aborted|been cancell?ed/i.test(transport)) return true
+  return /time(?:d ?)?out/i.test(transport) && !/connect/i.test(transport)
+}
+
+/** A request that got no answer at all, the transport's own text behind it; an answer has a status. */
+function noAnswerText(error: unknown): string | undefined {
+  if (!(error instanceof Error)) return undefined
+  const { message } = error
+  const unanswered = APICallError.isInstance(error)
+    ? error.statusCode === undefined && message.startsWith(SDK_CONNECT_FAILED_PREFIX)
+    : isRawFetchFailure(error)
+  if (!unanswered) return undefined
+  const prefix = [SDK_CONNECT_FAILED_PREFIX, EXPO_FETCH_FAILED_PREFIX].find((lead) =>
+    message.startsWith(lead),
+  )
+  const transport = message.slice(prefix?.length ?? 0)
+  if (endedUnderWay(transport)) return undefined
+  return transport === '' ? NOT_REACHED : `${NOT_REACHED}: ${transport}`
+}
+
 // Raised while the SDK builds the request, before anything is sent: every attempt fails alike.
 const REQUEST_BUILD_ERRORS = [
   InvalidPromptError,
@@ -74,15 +105,17 @@ const REQUEST_BUILD_ERRORS = [
 
 // A class name tells a reader nothing, so it stands only where there is no message.
 function linkText(error: unknown): string {
+  if (error instanceof z.core.$ZodError) return issuesText(error.issues)
   if (!(error instanceof Error)) return messageOf(error) ?? stringifyThrown(error)
   if (isRejection(error)) return rejectionText(error)
+  if (TypeValidationError.isInstance(error)) return unknownReplyText(error.value)
   return nonBlank(error.message) ?? error.name.replace(/^AI_/, '')
 }
 
 /**
  * An error as people read it: a rejection in its provider's own words, anything else as its `cause`
- * chain, root-most link last. Known secrets are redacted: the text is logged and saved in the
- * story, and a provider can quote the key it refused.
+ * chain, root-most link last, led by words that say so when no answer came. Known secrets are
+ * redacted: the text is logged and saved in the story, and a provider can quote the key it refused.
  *
  * The AI SDK wraps anything its response handler throws in an `APICallError`
  * whose own message names only the envelope ("Failed to process successful
@@ -90,14 +123,25 @@ function linkText(error: unknown): string {
  * link down. A bare `.message` therefore reports nothing actionable.
  */
 export function describeProviderError(error: unknown): string {
-  const links: string[] = []
-  let current: unknown = error
+  // embedMany retries on its own and wraps its last failure, in a text that opens on a class name.
+  const thrown = RetryError.isInstance(error) ? error.lastError : error
+  const noAnswer = noAnswerText(thrown)
+  const links: string[] = noAnswer === undefined ? [] : [noAnswer]
+  let current: unknown = noAnswer === undefined ? thrown : causeOf(thrown)
   for (let depth = 0; depth < MAX_CAUSE_DEPTH && current != null; depth++) {
     const text = linkText(current)
     if (!links.some((link) => link.includes(text))) links.push(text)
-    current = current instanceof Error ? current.cause : undefined
+    current = causeOf(current)
   }
   return redactSecretsInText(links.join(' ← '))
+}
+
+function causeOf(error: unknown): unknown {
+  if (!(error instanceof Error)) return undefined
+  // Under a value with a message of its own, the issues only say that an error is no reply.
+  if (TypeValidationError.isInstance(error) && messageOf(error.value) !== undefined)
+    return undefined
+  return error.cause
 }
 
 function parseRetryAfter(headers: Record<string, string> | undefined): number | undefined {
@@ -262,6 +306,11 @@ function quotedBody(body: string): string | undefined {
   return chars.length > MAX_QUOTED_BODY_CHARS
     ? `${chars.slice(0, MAX_QUOTED_BODY_CHARS).join('')}…`
     : chars.join('')
+}
+
+/** A reply in a shape the SDK's schema doesn't know, whose own text holds it and the issues as JSON. */
+function unknownReplyText(value: unknown): string {
+  return messageOf(value) ?? quotedBody(JSON.stringify(value) ?? '') ?? 'Type validation failed'
 }
 
 // OpenRouter's message for a provider's rejection is only "Provider returned error"; the

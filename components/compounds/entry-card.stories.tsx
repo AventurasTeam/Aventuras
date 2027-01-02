@@ -1345,7 +1345,7 @@ export const SystemCloseFailed: StoryT = {
     kind: 'system',
     tier: 'desktop',
     content: t('reader:systemEntry.failure.close'),
-    detail: 'network: lore-mgmt: connect ECONNREFUSED',
+    detail: "network: the provider couldn't be reached: Failed to fetch",
     onRetry: fn(),
     onDismiss: fn(),
   },

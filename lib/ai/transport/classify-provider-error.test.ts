@@ -4,10 +4,13 @@ import {
   InvalidMessageRoleError,
   InvalidPromptError,
   MessageConversionError,
+  RetryError,
+  TypeValidationError,
   UnsupportedFunctionalityError,
 } from 'ai'
 import { FetchError } from 'expo/src/winter/fetch/FetchErrors'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { z } from 'zod'
 
 import { __resetHttpCallKnownSecrets, registerProviderSecrets } from '@/lib/diagnostics'
 
@@ -160,7 +163,7 @@ describe('classifyProviderError', () => {
       error: {
         tier: 'provider',
         reason: 'network',
-        detail: 'fetch failed: Unable to resolve host "10.0.2.2"',
+        detail: 'the provider couldn\'t be reached: Unable to resolve host "10.0.2.2"',
       },
       retryable: true,
     })
@@ -352,7 +355,7 @@ describe('describeProviderError', () => {
   })
 
   it('names an error by its class only when it has no message', () => {
-    expect(describeProviderError(new TypeError('Failed to fetch'))).toBe('Failed to fetch')
+    expect(describeProviderError(new TypeError('x is undefined'))).toBe('x is undefined')
     const nameless = new Error(' ')
     nameless.name = 'AI_EmptyResponseBodyError'
     expect(describeProviderError(nameless)).toBe('EmptyResponseBodyError')
@@ -398,6 +401,137 @@ describe('describeProviderError', () => {
     const circular: Record<string, unknown> = {}
     circular.self = circular
     expect(describeProviderError(circular)).toBe('[uncoercible value]')
+  })
+
+  // What the SDK throws for a reply in a shape its schema doesn't know.
+  function unknownShape(value: unknown): TypeValidationError {
+    const { error } = z.object({ choices: z.array(z.string()) }).safeParse(value)
+    return new TypeValidationError({ value, cause: error })
+  }
+
+  it("gives a provider's own message from a reply in a shape the SDK doesn't know", () => {
+    expect(describeProviderError(unknownShape({ error: 'slot unavailable' }))).toBe(
+      'slot unavailable',
+    )
+    expect(
+      describeProviderError(wrapped(unknownShape({ error: { message: 'model not loaded' } }))),
+    ).toBe('Failed to process successful response ← model not loaded')
+  })
+
+  it('quotes such a reply that holds no message, with the fields it missed', () => {
+    const missed = 'choices: expected array, received undefined'
+    expect(describeProviderError(unknownShape({ hello: 'world' }))).toBe(
+      `{"hello":"world"} ← ${missed}`,
+    )
+    expect(describeProviderError(unknownShape({}))).toBe(`Type validation failed ← ${missed}`)
+  })
+
+  // provider-utils' handleFetchError, for a fetch that failed with a cause.
+  function notConnected(transport: string): APICallError {
+    return new APICallError({
+      message: `Cannot connect to API: ${transport}`,
+      cause: new Error(transport),
+      url: 'https://api.test/v1',
+      requestBodyValues: {},
+      isRetryable: true,
+    })
+  }
+
+  it.each<[name: string, error: unknown, transport: string]>([
+    ["Chromium's", new TypeError('Failed to fetch'), 'Failed to fetch'],
+    [
+      "expo/fetch's",
+      FetchError.createFromError(new Error('Failed to connect to /10.0.2.2:4321')),
+      'Failed to connect to /10.0.2.2:4321',
+    ],
+    [
+      "the SDK's",
+      notConnected('connect ECONNREFUSED 10.0.0.9:80'),
+      'connect ECONNREFUSED 10.0.0.9:80',
+    ],
+    [
+      'a connect timeout',
+      notConnected('connect ETIMEDOUT 10.0.0.9:80'),
+      'connect ETIMEDOUT 10.0.0.9:80',
+    ],
+    [
+      "an embed call's, retried",
+      new RetryError({
+        message: 'Failed after 2 attempts. Last error: AI_APICallError: Cannot connect to API',
+        reason: 'maxRetriesExceeded',
+        errors: [notConnected('read ECONNRESET'), notConnected('connect ECONNREFUSED 10.0.0.9:80')],
+      }),
+      'connect ECONNREFUSED 10.0.0.9:80',
+    ],
+  ])('says that no answer came, the same for each transport: %s', (_name, error, transport) => {
+    expect(describeProviderError(error)).toBe(`the provider couldn't be reached: ${transport}`)
+  })
+
+  it('says so alone when the transport gave no text', () => {
+    expect(describeProviderError(new FetchError(''))).toBe("the provider couldn't be reached")
+  })
+
+  it.each<[name: string, error: unknown, detail: string]>([
+    [
+      'an abort before the request',
+      new FetchError('The operation was aborted.'),
+      'fetch failed: The operation was aborted.',
+    ],
+    [
+      'an abort under way',
+      FetchError.createFromError(new Error('Fetch request has been canceled')),
+      'fetch failed: Fetch request has been canceled',
+    ],
+    [
+      'a wait for the answer that ran out',
+      notConnected('Headers Timeout Error'),
+      'Cannot connect to API: Headers Timeout Error',
+    ],
+    [
+      "the call's own timeout",
+      new ProviderTimeoutError('narrative', 50),
+      'narrative: timeout after 50ms',
+    ],
+    [
+      'a 503 in the same words',
+      rejection(503, errorBody('Failed to fetch'), ''),
+      'Failed to fetch',
+    ],
+    [
+      'a 503 from a proxy that lost its server',
+      rejection(
+        503,
+        errorBody('Cannot connect to API: upstream is down'),
+        'Cannot connect to API: upstream is down',
+      ),
+      'Cannot connect to API: upstream is down',
+    ],
+    [
+      'a 503 whose body broke off',
+      new APICallError({
+        message: 'Failed to process error response',
+        cause: new TypeError('Failed to fetch'),
+        url: 'https://api.test/v1',
+        requestBodyValues: {},
+        statusCode: 503,
+      }),
+      'Failed to process error response ← Failed to fetch',
+    ],
+  ])('never says so of %s', (_name, error, detail) => {
+    expect(describeProviderError(error)).toBe(detail)
+  })
+
+  it("gives the last attempt's words for an embed call the SDK retried", () => {
+    const busy = rejection(503, 'overloaded, retry in 20 s', '')
+    expect(
+      describeProviderError(
+        new RetryError({
+          message: 'Failed after 3 attempts. Last error: AI_APICallError',
+          reason: 'maxRetriesExceeded',
+          errors: [busy, busy],
+        }),
+      ),
+    ).toBe('overloaded, retry in 20 s')
   })
 
   const PAGE = '<html>\n<head><title>502 Bad Gateway</title></head></html>'
@@ -487,6 +621,10 @@ describe('a provider error that quotes a registered key', () => {
     expect(describeProviderError(rejection(401, openRouterBody(body)))).toBe(
       `[OpenAI] ${'x'.repeat(490)} *** yyyyy…`,
     )
+    const value = { note: `${'x'.repeat(481)} ${KEY} ${'y'.repeat(100)}` }
+    expect(
+      describeProviderError(new TypeValidationError({ value, cause: new Error('no choices') })),
+    ).toBe(`{"note":"${'x'.repeat(481)} *** yyyyy… ← no choices`)
   })
 
   it('hides a key whose slashes the body escapes', () => {

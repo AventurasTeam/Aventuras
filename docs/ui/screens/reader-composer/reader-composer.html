@@ -2247,7 +2247,7 @@
     memory: {
       kind: '⚠ System · memory update error',
       content: "<b>Memory update failed, so your turn didn't start.</b> Retry it, or send again.",
-      detail: 'network: Failed to fetch',
+      detail: "network: the provider couldn't be reached: Failed to fetch",
       actions: '<span class="err-btn primary">Retry</span><span class="err-btn" id="err-dismiss">Dismiss</span>',
     },
     // A Send refused held, or a held Retry. No pass can run, so there is no Retry. With text or
@@ -2268,7 +2268,7 @@
     close: {
       kind: '⚠ System · chapter close error',
       content: "<b>Chapter close failed, so your turn didn't start.</b> Retry it, or send again.",
-      detail: 'network: Failed to fetch',
+      detail: "network: the provider couldn't be reached: Failed to fetch",
       actions: '<span class="err-btn primary">Retry</span><span class="err-btn" id="err-dismiss">Dismiss</span>',
     },
     // A close Retry whose own close committed, whose text the composer couldn't take back: a notice holding it.

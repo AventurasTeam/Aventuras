@@ -472,6 +472,19 @@ describe('createProviderModel · a stream with no finish signal', () => {
     expect(finishReason).toBe('error')
   })
 
+  // The adapter's schema takes an error object alone, so these fail its validation.
+  it.each([
+    [{ error: 'slot unavailable' }, 'slot unavailable'],
+    [{ hello: 'world' }, '{"hello":"world"} ← Invalid input'],
+  ])('describes the unknown event %j with no issue JSON', async (event, detail) => {
+    const model = modelAnswering(wireProvider('openai-compatible'), 'my-model', () =>
+      eventStream([event]),
+    )
+
+    const { errors } = await streamed(model)
+    expect(errors.map(describeProviderError)).toEqual([detail])
+  })
+
   // The anthropic adapter reports the same stream as interrupted on its own.
   it('reads an anthropic stream cut before its stop as interrupted', async () => {
     const events = [
