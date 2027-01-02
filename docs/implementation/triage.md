@@ -61,18 +61,6 @@ slice-planning gate forces its resolution before that slice is planned.
   Seen at Slice 7c.7's smoke (2027-01-01). **Settled by** drawing it the
   other way round.
 
-- **Two confirms can open on the Chapter Timeline at once.** On the latest
-  chapter's card press `Delete…` and, before its confirm shows,
-  `Regenerate summary` or `Re-run close…`; or `Re-run close…` and then
-  `Regenerate summary`. `Delete…` and `Re-run close…` read a preview before
-  they open, and nothing drops that read. It takes two presses inside one
-  database read, and nothing is written without a confirm. Once the delete
-  is confirmed, the regenerate confirm stays open for the deleted chapter,
-  and `Regenerate` there starts a run that fails (`chapter … not found`)
-  and writes nothing. Both reproduced at Slice 7c.7's reviews
-  (2027-01-01); the pair without the regeneration is older. **Settled by**
-  one owner of the card's confirm.
-
 - **On a phone, focus is lost after a dirty card's confirm is cancelled.**
   At phone width edit a closed chapter's title, then press `⋯`,
   `Regenerate summary`, `Save` and `Cancel`: focus is on the page, not on

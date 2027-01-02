@@ -217,6 +217,7 @@ describe('chapterOverlaysStore', () => {
       closeModal: null,
       closeResult: null,
       rerunConfirm: null,
+      cardConfirm: null,
     })
     expect(chapterOverlaysStore.currentSurface()).toBeNull()
   })
@@ -406,6 +407,72 @@ describe('chapterOverlaysStore — the re-run confirm', () => {
     const before = chapterOverlaysStore.getState()
     chapterOverlaysStore.closeRerunConfirm({ reopen: true })
     expect(chapterOverlaysStore.getState()).toBe(before)
+  })
+})
+
+// chapter-timeline.md → Per-card actions: one is up at a time; a held re-run request refuses the rest.
+describe('chapterOverlaysStore — one at a time', () => {
+  beforeEach(() => {
+    resetAllStores()
+  })
+  const CHAPTER = { branchId: 'br_hero', chapterId: 'chap_hero_2' }
+  const OPEN = {
+    review: () => chapterOverlaysStore.openReviewWindow(CHAPTER),
+    closeModal: () => chapterOverlaysStore.openCloseModal({ branchId: 'br_hero' }),
+    rerunConfirm: () => chapterOverlaysStore.openRerunConfirm(CHAPTER),
+    cardConfirm: () => chapterOverlaysStore.openCardConfirm(),
+  }
+  type Surface = keyof typeof OPEN
+  const held = () => {
+    const state = chapterOverlaysStore.getState()
+    return (Object.keys(OPEN) as Surface[]).filter((key) => state[key] != null)
+  }
+
+  it.each(['review', 'closeModal', 'rerunConfirm', 'cardConfirm'] as const)(
+    'opening %s takes the place of whichever is up',
+    (opening) => {
+      for (const up of ['review', 'closeModal', 'cardConfirm'] as const) {
+        chapterOverlaysStore.__reset()
+        OPEN[up]()
+        OPEN[opening]()
+        expect(held()).toEqual([opening])
+      }
+    },
+  )
+
+  it('opens nothing else while a re-run request is held', () => {
+    OPEN.rerunConfirm()
+    const before = chapterOverlaysStore.getState()
+
+    expect(OPEN.cardConfirm()).toBeNull()
+    OPEN.closeModal()
+    expect(OPEN.review()).toBe(false)
+
+    expect(chapterOverlaysStore.getState()).toBe(before)
+  })
+
+  // The guard's Save can resolve long after the press, and a re-run take the screen meanwhile.
+  it('holds no close request for a guard that proceeds once a re-run request is held', () => {
+    const guard = vi.fn<Guard>()
+    const unregister = chapterOverlaysStore.registerSurface(surface(guard))
+    OPEN.closeModal()
+    unregister()
+    OPEN.rerunConfirm()
+
+    const [[proceed]] = guard.mock.calls
+    proceed()
+
+    expect(held()).toEqual(['rerunConfirm'])
+  })
+
+  it("closes a card's confirm for the press that holds it alone", () => {
+    const first = chapterOverlaysStore.openCardConfirm()!
+    const second = chapterOverlaysStore.openCardConfirm()!
+
+    expect(chapterOverlaysStore.closeCardConfirm(first)).toBe(false)
+    expect(chapterOverlaysStore.getState().cardConfirm).toBe(second)
+    expect(chapterOverlaysStore.closeCardConfirm(second)).toBe(true)
+    expect(chapterOverlaysStore.getState().cardConfirm).toBeNull()
   })
 })
 

@@ -218,6 +218,18 @@ describe('useChapterDeleteConfirm: opening and staying true', () => {
     expect(result.current.target).toBeNull()
   })
 
+  // The route opens it through its save guard, whose Save resolves after the press.
+  it('opens nothing once the screen has lost focus, and nothing when it returns', async () => {
+    const { result, rerender } = setup()
+    rerender({ active: false })
+
+    await openOn(result)
+    expect(result.current.target).toBeNull()
+
+    rerender({ active: true })
+    expect(result.current.target).toBeNull()
+  })
+
   it('opens nothing for an opening read that resolves after the screen lost focus', async () => {
     const { result, rerender, loadPreview } = setup()
     const opening = Promise.withResolvers<ChapterDeletePreview>()
@@ -789,6 +801,98 @@ describe('useChapterDeleteConfirm: the removal', () => {
       'app.chapter_delete_threw',
       expect.objectContaining({ chapterId: 'chap_2', error: 'bracket failed' }),
     )
+  })
+})
+
+// The overlays store holds the confirm's press: one it kept past the confirm would stand for none.
+describe('useChapterDeleteConfirm: what the overlays store holds', () => {
+  const held = () => chapterOverlaysStore.getState().cardConfirm
+
+  it('holds the press from before its read, through an in-flight refusal', async () => {
+    const { result, loadPreview, remove } = setup()
+    const opening = Promise.withResolvers<ChapterDeletePreview>()
+    loadPreview.mockReturnValueOnce(opening.promise)
+    remove.mockResolvedValueOnce(refusal('in-flight'))
+    act(() => void result.current.open('chap_2'))
+    const press = held()
+    expect(press).not.toBeNull()
+
+    await act(async () => {
+      opening.resolve(PREVIEW)
+    })
+    await act(async () => {
+      await result.current.confirm('whole')
+    })
+
+    expect(held()).toBe(press)
+  })
+
+  type Setup = ReturnType<typeof setup>
+  const confirmAfter = async ({ result }: Setup) => {
+    await openOn(result)
+    await act(async () => {
+      await result.current.confirm('whole')
+    })
+  }
+  const ENDS: [name: string, run: (s: Setup) => Promise<void>][] = [
+    [
+      'a refused opening read',
+      async (s) => {
+        s.loadPreview.mockResolvedValueOnce(refusal('not-latest'))
+        await openOn(s.result)
+      },
+    ],
+    [
+      'an opening read that throws',
+      async (s) => {
+        s.loadPreview.mockRejectedValueOnce(new Error('database is locked'))
+        await openOn(s.result)
+      },
+    ],
+    [
+      'a dismiss',
+      async (s) => {
+        await openOn(s.result)
+        act(() => s.result.current.dismiss())
+      },
+    ],
+    ['a removal', confirmAfter],
+    [
+      'a refused removal',
+      async (s) => {
+        s.remove.mockResolvedValueOnce(refusal('not-latest'))
+        await confirmAfter(s)
+      },
+    ],
+    [
+      'a removal that throws',
+      async (s) => {
+        s.remove.mockRejectedValueOnce(new Error('bracket failed'))
+        await confirmAfter(s)
+      },
+    ],
+    [
+      'an unmount during the opening read',
+      async (s) => {
+        s.loadPreview.mockReturnValueOnce(new Promise(() => {}))
+        act(() => void s.result.current.open('chap_2'))
+        s.unmount()
+      },
+    ],
+    [
+      'an unmount during a removal',
+      async (s) => {
+        await openOn(s.result)
+        s.remove.mockReturnValueOnce(new Promise(() => {}))
+        act(() => void s.result.current.confirm('whole'))
+        s.unmount()
+      },
+    ],
+  ]
+  it.each(ENDS)('holds nothing after %s', async (_name, run) => {
+    await run(setup())
+
+    expect(held()).toBeNull()
   })
 })
 

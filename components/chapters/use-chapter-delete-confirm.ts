@@ -18,6 +18,8 @@ import { chapterOverlaysStore, generationStore } from '@/lib/stores'
 import { attempt, messageOf } from '@/lib/thrown'
 import { toast } from '@/lib/toast'
 
+import { useCardConfirm } from './use-card-confirm'
+
 export type ChapterDeleteConfirmTarget = {
   chapterId: string
   preview: ChapterDeletePreview
@@ -75,12 +77,13 @@ export function useChapterDeleteConfirm({
   dismiss: () => void
   confirm: (mode: ChapterDeleteMode) => Promise<void>
 } {
-  const [target, setTarget] = useState<ChapterDeleteConfirmTarget | null>(null)
   const [pending, setPending] = useState(false)
   // Read synchronously, so a second press returns before it reaches removeChapter's own refusal.
   const pendingRef = useRef(false)
-  const openRequest = useRef(0)
-  const reviewOpen = chapterOverlaysStore.useOverlays((s) => s.review != null)
+  const { target, press, show, close } = useCardConfirm<ChapterDeleteConfirmTarget>({
+    active,
+    pending,
+  })
   const latest = useRef({ loadPreview, remove, resync })
   useEffect(() => {
     latest.current = { loadPreview, remove, resync }
@@ -92,12 +95,13 @@ export function useChapterDeleteConfirm({
     async (opening: string) => {
       // A committed delete's resync leaves its stale card live, and a read of it refuses.
       if (pendingRef.current) return
-      openRequest.current += 1
-      const request = openRequest.current
+      const claim = press()
+      if (claim == null) return
       const counted = generationStore.getSettleCount()
       const read = await attempt(() => latest.current.loadPreview(opening))
-      if (request !== openRequest.current) return
+      if (chapterOverlaysStore.getState().cardConfirm !== claim) return
       if (!read.ok) {
+        close()
         logger.error('app.chapter_delete_preview_threw', {
           branchId,
           chapterId: opening,
@@ -108,13 +112,17 @@ export function useChapterDeleteConfirm({
       }
       const result = read.value
       if ('status' in result) {
+        close()
         logReadRefusal(branchId, opening, result.code)
         toast.error(t(chapterDeleteRefusalCopy(result.code)))
         return
       }
-      setTarget({ chapterId: opening, preview: result, countedAtSettle: counted })
+      show({
+        claim,
+        target: { chapterId: opening, preview: result, countedAtSettle: counted },
+      })
     },
-    [branchId],
+    [branchId, press, show, close],
   )
 
   useSettleReread({
@@ -138,11 +146,15 @@ export function useChapterDeleteConfirm({
         const result = read.value
         if ('status' in result) {
           logReadRefusal(branchId, chapterId, result.code)
-          setTarget(null)
+          close()
           toast.error(t(chapterDeleteRefusalCopy(result.code)))
           return
         }
-        setTarget((prev) => (prev?.chapterId === chapterId ? { ...prev, preview: result } : prev))
+        show((prev) =>
+          prev?.target.chapterId === chapterId
+            ? { ...prev, target: { ...prev.target, preview: result } }
+            : prev,
+        )
       })
     },
   })
@@ -156,10 +168,10 @@ export function useChapterDeleteConfirm({
       if (removal.ok) {
         const result = removal.value
         // An in-flight refusal leaves the confirm open; the gate now holds its actions.
-        if (result.status !== 'rejected' || !keepsConfirmOpen(result.code)) setTarget(null)
+        if (result.status !== 'rejected' || !keepsConfirmOpen(result.code)) close()
         if (result.status === 'rejected') toast.error(t(chapterDeleteRefusalCopy(result.code)))
       } else {
-        setTarget(null)
+        close()
         if (removal.error instanceof DeltaReplayError && removal.error.committed) {
           // The delete landed and only its store sync failed: a re-hydrate drops the stale card.
           logger.warn('app.chapter_delete_sync_failed', {
@@ -189,31 +201,12 @@ export function useChapterDeleteConfirm({
       pendingRef.current = false
       setPending(false)
     },
-    [branchId, chapterId],
+    [branchId, chapterId, close],
   )
 
   const dismiss = useCallback(() => {
-    if (pendingRef.current) return
-    openRequest.current += 1
-    setTarget(null)
-  }, [])
-
-  // A Stack keeps the Timeline mounted under a pushed screen: its reads would toast over that
-  // screen, and the confirm would reopen on return with a preview nothing kept current. The
-  // review window takes the screen the same way, and on phone its Sheet would cover the confirm.
-  // Re-checked as a removal ends: an in-flight refusal keeps a target no dismissal could drop
-  // meanwhile.
-  useEffect(() => {
-    if (!pending && (!active || reviewOpen)) dismiss()
-  }, [active, reviewOpen, pending, dismiss])
-  // An unmount renders no `active` false first, so it drops a pending read here; a removal's
-  // continuation outlives the screen by design.
-  useEffect(
-    () => () => {
-      openRequest.current += 1
-    },
-    [],
-  )
+    if (!pendingRef.current) close()
+  }, [close])
 
   return { target, pending, open, dismiss, confirm }
 }
