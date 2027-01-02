@@ -3,9 +3,11 @@
 The shared substrate for searchable overlays: a trigger that opens a
 per-tier overlay — anchored Popover on desktop/tablet, bottom Sheet
 on phone — hosting a search field and a virtualized,
-optionally-sectioned result list with keyboard navigation. Three
-patterns reduce to a search-and-pick-from-an-overlay interaction;
-this primitive is the part they share.
+optionally-sectioned result list with keyboard navigation. A host
+with no trigger to anchor on takes the
+[centered form](#per-tier-dispatch), a Dialog in the Popover's place.
+Three patterns reduce to a search-and-pick-from-an-overlay
+interaction; this primitive is the part they share.
 
 Sister patterns: [`forms.md`](./forms.md) (the Input primitive the
 search field is built on; `Select`, a pick-a-value sibling that is
@@ -103,6 +105,7 @@ type TriggerProps = {
 type SearchableOverlayListProps<T> = {
   // — mode (required) —
   searchPlacement: 'as-trigger' | 'in-overlay'
+  centered?: boolean // 'in-overlay', no trigger: a Dialog off phone (see Per-tier dispatch)
 
   // — open lifecycle —
   open?: boolean // controlled; omit → uncontrolled
@@ -217,13 +220,17 @@ three.
   render `role="dialog"` containing the search input
   (`role="combobox"`) pinned at the top, a `role="listbox"` results
   region, and the optional sticky footer.
+- With `centered`, desktop/tablet → a [`Dialog`](./overlays.md#dialog--height-and-scroll)
+  in the middle of the window, with no trigger, `ariaLabel` drawn as
+  its title and the Dialog's own corner `×`; phone keeps the Sheet. The
+  search input, the results region and the footer are the same.
 - The search input holds DOM focus; `↓`/`↑` move
   `aria-activedescendant`. **The Sheet traps focus**, as every Sheet
   does, so on phone Tab cycles the search field, any control a
-  consumer puts in a section header, and the footer fields. **The
-  desktop and tablet popover doesn't**: it is the non-modal
-  rn-primitives Popover, whose web root takes no `modal` option (the
-  content-rich opt-in in
+  consumer puts in a section header, and the footer fields. So does the
+  centered Dialog, its `×` included. **The desktop and tablet popover
+  doesn't**: it is the non-modal rn-primitives Popover, whose web root
+  takes no `modal` option (the content-rich opt-in in
   [`overlays.md → Popover — ARIA contract`](./overlays.md#popover--aria-contract)
   isn't reachable through it), so Tab past the footer leaves the
   overlay, as in Shape 1.
@@ -248,6 +255,18 @@ programmatically (`Cmd-K`), the substrate implements the
 describes, so its controlled `open` works on the desktop Popover
 branch.
 
+**The centered form.** A Popover needs a trigger on screen, and a host
+mounted at the app's root has none: the Actions menu's lead picker
+opens over whichever screen is up. With `centered` the off-phone branch
+renders the same content in a `Dialog` with `scrollable={false}`, since
+the list is the Dialog's own scroll region. On web it stands at most as
+tall as the Popover (480 px) and never past the Dialog's own cap; on
+native that cap stands alone, since it makes room for the soft
+keyboard. The Dialog registers itself as a blocking overlay, so
+`suppressOverlayRegistration` doesn't reach it. It is driven through the
+controlled `open`, and a list that is open while the window narrows to
+phone closes, as the anchored one does.
+
 ### The two shapes differ in only three switches
 
 Both shapes share the rest: the search input is `role="combobox"`,
@@ -255,11 +274,11 @@ keeps DOM focus, and `↓`/`↑` drive `aria-activedescendant` over the
 `role="option"` rows. The entire delta, switched deterministically
 off `searchPlacement` and the tier:
 
-| Delta              | Shape 1                             | Shape 2                                               |
-| ------------------ | ----------------------------------- | ----------------------------------------------------- |
-| Outer overlay role | presentational (popover = position) | `role="dialog"`                                       |
-| Focus trap         | none (Tab exits, closes)            | Sheet only (Tab cycles search ↔ footer); popover none |
-| Trigger identity   | the combobox input itself           | a separate element                                    |
+| Delta              | Shape 1                             | Shape 2                                                              |
+| ------------------ | ----------------------------------- | -------------------------------------------------------------------- |
+| Outer overlay role | presentational (popover = position) | `role="dialog"`                                                      |
+| Focus trap         | none (Tab exits, closes)            | Sheet and centered Dialog (Tab cycles search ↔ footer); popover none |
+| Trigger identity   | the combobox input itself           | a separate element, or none when centered                            |
 
 Web `role=` and native best-effort role mapping follow the approach
 [`actions-menu.md → Keyboard & ARIA`](./actions-menu.md#keyboard--aria)
@@ -391,7 +410,8 @@ shrink to leave it room, so the check lands past the row's edge.
 **Single-element output.** The substrate always emits exactly one
 React element to its parent — `Shape1Inline`'s outer wrapper, the
 phone-tier wrap inside `Shape2Dialog`, and `Shape2Dialog`'s
-desktop `PopoverPrimitive.Root` each satisfy this. Consumers can
+desktop `PopoverPrimitive.Root`, or the centered form's Dialog root,
+each satisfy this. Consumers can
 drop the menu into any flex container without an intermediary
 wrapping View. The phone wrap is the load-bearing one:
 `@rn-primitives/dialog`'s Root renders a default `View` on native,
@@ -475,7 +495,8 @@ Per the [`components.md` axes-driven rule](../components.md#storybook-story-conv
 - **Modes** — `as-trigger` (combobox, Shape 1) · `in-overlay`
   (Shape 2).
 - **States** — closed · open · no-results (`renderEmpty`) ·
-  with-sticky-footer · disabled (`as-trigger`) ·
+  with-sticky-footer · centered (the Dialog off phone, the Sheet on
+  phone) · disabled (`as-trigger`) ·
   long-list-virtualized (200+ rows, sticky headers) · initial-scroll
   (a long list opening on a mid-list row, desktop and phone; an
   absent row id opening at the top) · scroll-request (a far section's

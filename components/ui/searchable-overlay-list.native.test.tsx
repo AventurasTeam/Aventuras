@@ -52,6 +52,11 @@ vi.mock('react-native-reanimated', () => ({ useAnimatedReaction: () => {} }))
 vi.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: null }))
 vi.mock('react-native-screens', () => ({ FullWindowOverlay: null }))
 vi.mock('@/components/ui/icon', () => ({ Icon: () => null }))
+vi.mock('@/components/ui/dialog', () => ({
+  Dialog: () => null,
+  DialogContent: () => null,
+  DialogTitle: () => null,
+}))
 vi.mock('@/components/ui/sheet', () => ({ Sheet: () => null, SheetContent: () => null }))
 
 beforeEach(() => {

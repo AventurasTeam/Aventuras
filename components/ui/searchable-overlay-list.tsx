@@ -47,6 +47,8 @@ import { useAnimatedReaction } from 'react-native-reanimated'
 import { FullWindowOverlay as RNFullWindowOverlay } from 'react-native-screens'
 import { scheduleOnRN } from 'react-native-worklets'
 
+import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
+import { useDialogMaxHeight } from '@/components/ui/dialog-max-height'
 import { FocusOrigin } from '@/components/ui/focus-return'
 import { Icon } from '@/components/ui/icon'
 import { isComposing } from '@/components/ui/ime'
@@ -105,6 +107,11 @@ type TriggerProps = {
 
 type SearchableOverlayListProps<T> = {
   searchPlacement: 'as-trigger' | 'in-overlay'
+  /**
+   * Off phone, opens as a Dialog titled `ariaLabel` rather than a popover on its trigger: for a
+   * host with no trigger to anchor on. Takes `in-overlay` and a controlled `open`.
+   */
+  centered?: boolean
 
   open?: boolean
   onOpenChange?: (open: boolean) => void
@@ -1421,6 +1428,40 @@ function SearchInput({
   )
 }
 
+type CenteredDialogProps = {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  /** Names the dialog: `DialogContent` takes its name from a title, never from `aria-label`. */
+  title: string | undefined
+  onEscapeKeyDown: (event: Event) => void
+  children: ReactNode
+}
+
+function CenteredDialog({
+  open,
+  onOpenChange,
+  title,
+  onEscapeKeyDown,
+  children,
+}: CenteredDialogProps) {
+  const cap = useDialogMaxHeight()
+  // Native's cap is a share of the frame the soft keyboard leaves, which no fixed height may pass.
+  const maxHeight = typeof cap === 'number' ? Math.min(cap, OVERLAY_MAX_HEIGHT_PX) : cap
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent
+        scrollable={false}
+        onEscapeKeyDown={onEscapeKeyDown}
+        className="gap-0"
+        style={{ maxHeight }}
+      >
+        <DialogTitle className="mb-4 pr-8">{title}</DialogTitle>
+        {children}
+      </DialogContent>
+    </Dialog>
+  )
+}
+
 // Shape 2 — dialog wrapping a combobox + listbox. Phone uses Sheet, non-phone uses
 // rn-primitives Popover with a portaled dialog. Both render role="dialog" with a
 // pinned search input, a results region, and an optional sticky footer.
@@ -1445,6 +1486,7 @@ function Shape2Dialog<T>(props: SearchableOverlayListProps<T>) {
     ariaLabelledBy,
     'aria-invalid': ariaInvalid,
     searchPlacement,
+    centered = false,
   } = props
 
   const [internalOpen, setInternalOpen] = useState(false)
@@ -1480,9 +1522,11 @@ function Shape2Dialog<T>(props: SearchableOverlayListProps<T>) {
     if (isPhone && open) setOpen(false)
   }, [isPhone, open, setOpen])
 
-  // The phone Sheet registers itself. The web popover isn't modal, but it holds a choice its
-  // surface hasn't taken yet, so the surface's hotkeys wait it out.
-  useRegisteredOverlay(Platform.OS === 'web' && !isPhone && open && !suppressOverlayRegistration)
+  // The phone Sheet and the centered Dialog register themselves. The web popover isn't modal, but
+  // it holds a choice its surface hasn't taken yet, so the surface's hotkeys wait it out.
+  useRegisteredOverlay(
+    Platform.OS === 'web' && !isPhone && !centered && open && !suppressOverlayRegistration,
+  )
   // Registered or not, an open list holds the mouse's Back.
   useInertMouseBack(Platform.OS === 'web' && open)
 
@@ -1621,6 +1665,13 @@ function Shape2Dialog<T>(props: SearchableOverlayListProps<T>) {
     open,
   ])
 
+  // Radix hears Escape ahead of the search field, whose own Escape clears its query first.
+  const onEscapeKeyDown = (event: Event) => {
+    const clearsFirst =
+      escClearsQueryFirst && list.query.length > 0 && (event.target as Element).id === searchId
+    if (clearsFirst) event.preventDefault()
+  }
+
   const body = (
     <>
       <SearchInput
@@ -1705,6 +1756,19 @@ function Shape2Dialog<T>(props: SearchableOverlayListProps<T>) {
     )
   }
 
+  if (centered) {
+    return (
+      <CenteredDialog
+        open={open}
+        onOpenChange={setOpen}
+        title={ariaLabel}
+        onEscapeKeyDown={onEscapeKeyDown}
+      >
+        {body}
+      </CenteredDialog>
+    )
+  }
+
   // Desktop / tablet — rn-primitives Popover with the controlled-open bridge.
   // Width: `matchTriggerWidth` swaps `w-80` for a trigger-width lower bound
   // (floor raisable via `overlayMinWidth`); otherwise the popover is a fixed
@@ -1719,12 +1783,7 @@ function Shape2Dialog<T>(props: SearchableOverlayListProps<T>) {
       role="dialog"
       aria-label={ariaLabel}
       aria-labelledby={ariaLabelledBy}
-      onEscapeKeyDown={(e) => {
-        // Radix hears Escape ahead of the search field, whose own Escape clears its query first.
-        const clearsFirst =
-          escClearsQueryFirst && list.query.length > 0 && (e.target as Element).id === searchId
-        if (clearsFirst) e.preventDefault()
-      }}
+      onEscapeKeyDown={onEscapeKeyDown}
       onCloseAutoFocus={(e) => {
         // Don't reclaim focus another surface already took.
         const active = document.activeElement
