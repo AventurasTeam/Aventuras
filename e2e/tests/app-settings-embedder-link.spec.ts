@@ -6,9 +6,8 @@ import { readStoredSettings } from '../harness/stored-settings'
 import { home } from '../locators/home'
 import { appSettings } from '../locators/settings'
 
-// Home's `Memory not configured` banner through the real router: the pushed App Settings opens on
-// the default embedder's card, far down the Memory tab. The landing's other cases are unit tests and
-// stories (docs/testing.md → Coverage).
+// Through the real router, Home's `Memory not configured` banner lands on the default embedder's
+// card, far down the Memory tab. Other cases: unit tests and stories (docs/testing.md → Coverage).
 
 test.describe('App Settings · the embedder link', () => {
   let app: LaunchedApp

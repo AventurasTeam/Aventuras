@@ -52,8 +52,7 @@ export function StoryDefaultsComposerPanel(): ReactElement {
         <Heading level={3}>{t('settings:storyDefaults.composer.heading')}</Heading>
         <ComposerControls
           value={draft}
-          // What differs from the draft drawn here, or a second change before a redraw would put
-          // the first one back.
+          // Diff against the drawn draft, or a second change before a redraw undoes the first.
           onChange={(next) => edit(() => pickKeys(next, changedComposerPrefs(next, draft)))}
         />
       </View>

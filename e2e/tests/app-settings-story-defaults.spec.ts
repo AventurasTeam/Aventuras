@@ -15,10 +15,8 @@ import { appSettings } from '../locators/settings'
 import { storySettings } from '../locators/story-settings'
 import { wizard } from '../locators/wizard'
 
-// App Settings · Story Defaults at the seam only a running app reaches: both form tabs save into
-// app_settings, and the wizard's next story starts from what they saved while an existing one keeps
-// its own. The operations, the drafts and the controls are unit tests and stories
-// (docs/testing.md → Coverage).
+// Only what needs a running app: both tabs save into app_settings, a new story starts from that and
+// an existing one keeps its own. The rest is unit tests and stories (docs/testing.md → Coverage).
 
 const HERO_STORY = 'story_hero'
 const RENAMED = 'E2E Renamed Action'
@@ -54,10 +52,8 @@ async function defaultEmbedder(
   return { modelId: embeddingModelId, providerId: embeddingProviderId }
 }
 
-/**
- * Behind the store's back, as an embedder card's write it hasn't read. The seed holds neither key,
- * and a Save that dropped them would then go unseen.
- */
+// Behind the store's back, like an embedder card write it hasn't read. The seed holds neither key,
+// so without these a Save that dropped them would go unseen.
 async function writeEmbedderKeys(page: Page): Promise<void> {
   await queryApp(
     page,

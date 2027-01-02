@@ -199,7 +199,6 @@ function linkWhileOpenLands(tier: Tier): Story {
 export const LinkWhileOpenLands = linkWhileOpenLands('desktop')
 export const LinkWhileOpenLandsPhone = linkWhileOpenLands('phone')
 
-/** A link for the tab itself. */
 export const PlainMemoryLinkStaysAtTheTop: Story = {
   play: async () => {
     await waitForTier('desktop', WAIT)

@@ -31,7 +31,6 @@ const EMBEDDER_BACKEND_KEY = {
   provider: 'settings:embedderDefault.backendProvider',
 } as const
 
-// The Memory tab's first section and its default-embedder card.
 const MEMORY_HEADING_KEY = {
   chapterClose: 'storySettings:memory.knobs.chapterClose',
   embedder: 'settings:embedderDefault.heading',

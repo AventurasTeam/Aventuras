@@ -46,9 +46,8 @@ export const STORY_SETTINGS_DEFAULTS: StorySettings = {
   composerModesEnabled: true,
   /** Mode-agnostic stand-in; the per-mode default is {@link defaultComposerWrapPov}. */
   composerWrapPov: 'third',
-  // On beside an empty palette deliberately: buildStorySettings supplies each mode's palette, and
-  // Story Defaults can store the toggle off. settingsAllowEmission reads both halves, so a test of
-  // emission sets suggestionCategories too: spread alone, this is a story that emits nothing.
+  // Empty palette on purpose: buildStorySettings fills it, and Story Defaults can store this off.
+  // settingsAllowEmission needs both, so a test of emission must set suggestionCategories too.
   suggestionsEnabled: true,
   suggestionCount: 3,
   suggestionCategories: [],
