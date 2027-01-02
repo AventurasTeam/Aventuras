@@ -10,6 +10,7 @@ import { appSettingsStore } from '@/lib/stores'
 
 import { putAppSettings, StoryDefaultsHarness } from './story-defaults-harness'
 import { StoryDefaultsMemoryPanel } from './story-defaults-memory-panel'
+import type { SettingsLinkRequest } from './use-app-settings-tabs'
 
 // CI runs plays several times slower than local; every wait uses this.
 const WAIT = { timeout: 5000 }
@@ -61,11 +62,13 @@ const seedCap = (closeLoreCreateCap: number) => () =>
 /** What saves committed, oldest first; emptied before each story. */
 const committed: (readonly AppSettingsOp[])[] = []
 
+const NO_LINK_REQUEST: SettingsLinkRequest = { seq: 0, link: { tab: null, request: null } }
+
 const meta: Meta<typeof StoryDefaultsMemoryPanel> = {
   title: 'Compounds/AppSettings/StoryDefaultsMemoryPanel',
   component: StoryDefaultsMemoryPanel,
   parameters: { layout: 'fullscreen' },
-  args: { requestTab: fn() },
+  args: { linkRequest: NO_LINK_REQUEST, active: true, requestTab: fn() },
   render: (args) => (
     <StoryDefaultsHarness onCommit={(ops) => committed.push(ops)}>
       <StoryDefaultsMemoryPanel {...args} />

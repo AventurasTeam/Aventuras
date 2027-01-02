@@ -201,7 +201,7 @@ describe('resolveAppBanner — no-embedder', () => {
     })
     expect(resolveAppBanner(app, bannerEmbedderGate(app, PENDING))).toEqual({
       kind: 'no-embedder',
-      href: '/settings?tab=memory',
+      href: '/settings?tab=memory&highlight=embedder',
     })
   })
 
@@ -371,27 +371,27 @@ describe('resolveAppBanner — CTAs', () => {
     {
       label: 'a local default with nothing picked',
       gate: { usable: false, backend: 'local', reason: 'no-model' },
-      href: '/settings?tab=memory',
+      href: '/settings?tab=memory&highlight=embedder',
     },
     {
       label: 'a provider default with no model named',
       gate: { usable: false, backend: 'provider', reason: 'no-model' },
-      href: '/settings?tab=memory',
+      href: '/settings?tab=memory&highlight=embedder',
     },
     {
       label: 'a curated model with no integration row',
       gate: { usable: false, backend: 'local', reason: 'missing-local-integration' },
-      href: '/settings?tab=memory',
+      href: '/settings?tab=memory&highlight=embedder',
     },
     {
       label: 'a deleted provider',
       gate: { usable: false, backend: 'provider', reason: 'no-provider' },
-      href: '/settings?tab=memory',
+      href: '/settings?tab=memory&highlight=embedder',
     },
     {
       label: 'a provider type that cannot embed',
       gate: { usable: false, backend: 'provider', reason: 'provider-cannot-embed' },
-      href: '/settings?tab=memory',
+      href: '/settings?tab=memory&highlight=embedder',
     },
   ]
 

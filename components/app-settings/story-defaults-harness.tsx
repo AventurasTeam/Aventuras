@@ -42,6 +42,10 @@ function landed(current: AppSettingsSnapshot, op: AppSettingsOp): AppSettingsSna
   }
 }
 
+/** A session's commit over the store alone: it lands before it resolves. */
+export const commitToStore = (ops: readonly AppSettingsOp[]): Promise<void> =>
+  putAppSettings((current) => ops.reduce(landed, current))
+
 /** Stories only. `onCommit` sees each call's ops before they land in the store. */
 export function StoryDefaultsHarness({
   onCommit,
@@ -52,7 +56,7 @@ export function StoryDefaultsHarness({
 }): ReactElement {
   const commit = async (ops: AppSettingsOp[]) => {
     onCommit?.(ops)
-    await putAppSettings((current) => ops.reduce(landed, current))
+    await commitToStore(ops)
   }
   return (
     <AppSettingsSaveSessionProvider onCommit={commit}>

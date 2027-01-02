@@ -29,8 +29,17 @@ vi.mock('./story-defaults-composer-panel', () => ({
   StoryDefaultsComposerPanel: () => <p data-testid="panel">story defaults composer</p>,
 }))
 vi.mock('./story-defaults-memory-panel', () => ({
-  StoryDefaultsMemoryPanel: ({ requestTab }: StoryDefaultsMemoryPanelProps) => (
-    <button type="button" data-testid="panel" onClick={() => requestTab('embedding-models')}>
+  StoryDefaultsMemoryPanel: ({
+    linkRequest,
+    active,
+    requestTab,
+  }: StoryDefaultsMemoryPanelProps) => (
+    <button
+      type="button"
+      data-testid="panel"
+      data-landing={`${linkRequest.seq} ${active ? 'shown' : 'hidden'}`}
+      onClick={() => requestTab('embedding-models')}
+    >
       story defaults memory
     </button>
   ),
@@ -116,6 +125,19 @@ describe('APP_SETTINGS_PANELS', () => {
       const linkRequest = { seq: 7, link: { tab: 'profiles', request: null } } as const
       render(renderAppSettingsPanel('profiles', data({ activeTab, linkRequest })))
       expect(screen.getByTestId('panel').textContent).toBe(`profiles 7 ${shown}`)
+    },
+  )
+
+  it.each([
+    ['memory', 'shown'],
+    ['providers', 'hidden'],
+    [null, 'hidden'],
+  ] as [AppSettingsRailTabId | null, string][])(
+    'passes the link request to the Memory panel, read as active tab %s: %s',
+    (activeTab, shown) => {
+      const linkRequest = { seq: 7, link: { tab: 'memory', request: null } } as const
+      render(renderAppSettingsPanel('memory', data({ activeTab, linkRequest })))
+      expect(screen.getByTestId('panel').dataset.landing).toBe(`7 ${shown}`)
     },
   )
 

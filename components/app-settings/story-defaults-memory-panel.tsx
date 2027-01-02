@@ -1,5 +1,5 @@
 import { useMemo, type ReactElement } from 'react'
-import { View } from 'react-native'
+import { Platform, View } from 'react-native'
 
 import { EmbedderDefaultCard } from '@/components/compounds/embedder-default-card'
 import { pickKeys } from '@/components/settings/use-held-edits'
@@ -18,21 +18,30 @@ import {
 import { Text } from '@/components/ui/text'
 import { t } from '@/lib/i18n'
 import { appSettingsStore } from '@/lib/stores'
+import { cn } from '@/lib/utils'
 
 import { LoreCreateCapRow } from './lore-create-cap-row'
 import { useAppSettingsSection } from './save-session'
 import { StoryDefaultsBudgetsSummary } from './story-defaults-budgets-summary'
 import { memoryDefaultsOf, memoryDefaultsOps } from './story-defaults-draft'
 import type { AppSettingsRailTabId } from './tabs'
+import type { SettingsLinkRequest } from './use-app-settings-tabs'
+import { useEmbedderLanding } from './use-embedder-landing'
 import { useHeldEdits } from './use-held-edits'
 
 export type StoryDefaultsMemoryPanelProps = {
+  /** Each new `seq` whose link asks for the embedder lands on its card once. */
+  linkRequest: SettingsLinkRequest
+  /** Whether Memory is the shown tab: a landing waits for it; leaving ends one under way. */
+  active: boolean
   /** The guarded tab switch: the card's `Manage` is a tab change like the rail's. */
   requestTab: (id: AppSettingsRailTabId) => void
 }
 
 /** Story Defaults · Memory: a story's five knob sections, the default embedder, the limits. */
 export function StoryDefaultsMemoryPanel({
+  linkRequest,
+  active,
   requestTab,
 }: StoryDefaultsMemoryPanelProps): ReactElement {
   const defaults = appSettingsStore.useAppSettings((s) => s.defaultStorySettings)
@@ -44,6 +53,8 @@ export function StoryDefaultsMemoryPanel({
   const { draft } = knobs
   const { loreCreateCap } = limits.draft
   const problem = validateMemoryKnobs(draft)
+  // Taken apart: the compiler reads a property of an object that holds a ref as a ref read.
+  const { headRef, asked, onLayoutAbove, letGo } = useEmbedderLanding({ linkRequest, active })
 
   useAppSettingsSection({
     id: 'story-defaults-memory',
@@ -77,19 +88,39 @@ export function StoryDefaultsMemoryPanel({
     disabled: false,
   }
   return (
-    <View testID="story-defaults-memory" className="gap-6">
-      <Text size="sm" variant="muted">
-        {t('settings:storyDefaults.intro')}
-      </Text>
-      <ChapterCloseSection {...sectionProps} />
-      <PromptContextSection {...sectionProps} />
-      <ClassifierCadenceSection {...sectionProps} />
-      <RetrievalBudgetsSection
-        {...sectionProps}
-        summarySlot={<StoryDefaultsBudgetsSummary draft={draft} />}
-      />
-      <KeywordRetrievalSection {...sectionProps} />
-      <EmbedderDefaultCard onManage={() => requestTab('embedding-models')} />
+    <View testID="story-defaults-memory" className="gap-6" onTouchStart={letGo}>
+      <View className="gap-6" onLayout={onLayoutAbove}>
+        <Text size="sm" variant="muted">
+          {t('settings:storyDefaults.intro')}
+        </Text>
+        <ChapterCloseSection {...sectionProps} />
+        <PromptContextSection {...sectionProps} />
+        <ClassifierCadenceSection {...sectionProps} />
+        <RetrievalBudgetsSection
+          {...sectionProps}
+          summarySlot={<StoryDefaultsBudgetsSummary draft={draft} />}
+        />
+        <KeywordRetrievalSection {...sectionProps} />
+      </View>
+      <View>
+        {/* Behind the card's heading, around it: TalkBack passes over a node with no height. */}
+        <View
+          ref={headRef}
+          role="group"
+          aria-label={t('settings:embedderDefault.heading')}
+          tabIndex={-1}
+          // Only after a link, or the reader would stop here and at the heading on every pass.
+          accessible={Platform.OS !== 'web' && asked}
+          collapsable={false}
+          className={cn(
+            'absolute -inset-x-1.5 -top-1 h-7 rounded-sm',
+            Platform.select({
+              web: 'outline-none focus-visible:ring-2 focus-visible:ring-focus-ring',
+            }),
+          )}
+        />
+        <EmbedderDefaultCard onManage={() => requestTab('embedding-models')} />
+      </View>
       <View className="border-t border-border pt-6">
         <LoreCreateCapRow
           value={loreCreateCap}

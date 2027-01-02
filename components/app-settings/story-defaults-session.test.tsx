@@ -201,10 +201,7 @@ function holdNextCommit(): () => void {
 }
 
 /** `panel` on its tab, under the route's own session and tab hook. */
-function mountTab(
-  tab: AppSettingsRailTabId,
-  panel: (requestTab: AppSettingsTabs['requestTab']) => ReactNode,
-) {
+function mountTab(tab: AppSettingsRailTabId, panel: (tabs: AppSettingsTabs) => ReactNode) {
   const held: { session: AppSettingsSaveSessionApi | null; tabs: AppSettingsTabs | null } = {
     session: null,
     tabs: null,
@@ -222,7 +219,7 @@ function mountTab(
     })
     held.session = session
     held.tabs = tabs
-    return panel(tabs.requestTab)
+    return panel(tabs)
   }
   render(
     <AppSettingsSaveSession ctx={seeded.ctx}>
@@ -243,7 +240,13 @@ function mountTab(
 
 function mountMemory() {
   return {
-    ...mountTab('memory', (requestTab) => <StoryDefaultsMemoryPanel requestTab={requestTab} />),
+    ...mountTab('memory', ({ requestTab, activeTab, linkRequest }) => (
+      <StoryDefaultsMemoryPanel
+        linkRequest={linkRequest}
+        active={activeTab === 'memory'}
+        requestTab={requestTab}
+      />
+    )),
     edit: (over: Partial<SectionProps['draft']>) =>
       act(() => section().onChange({ ...section().draft, ...over })),
   }

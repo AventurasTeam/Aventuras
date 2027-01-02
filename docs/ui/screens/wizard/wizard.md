@@ -992,7 +992,9 @@ inline error at step 5:
 Action choices:
 
 - **Retry** — re-attempts the atomic commit.
-- **Open Memory settings** — navigates to App Settings · Memory.
+- **Open Memory settings** — navigates to
+  [App Settings · Memory](../app-settings/app-settings.md#memory),
+  landing on its default-embedder card.
   Wizard state stays auto-saved (per
   [Save / cancel / draft semantics](#save--cancel--draft-semantics));
   user returns to step 5 unchanged after fixing the embedder.
