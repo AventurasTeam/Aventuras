@@ -208,7 +208,8 @@ test.describe('story settings — the lead field and the saves around it', () =>
     ).toBeVisible()
     await expect(storySettings.leadRequiredReason(page)).toBeVisible()
     await expect(storySettings.save(page)).toBeDisabled()
-    await expect(toast.withText(page, knownCopy('storySettings:save.failed'))).toHaveCount(0)
+    // Counted once, not awaited: an error toast leaves on its own, inside a retried assertion.
+    expect(await toast.withText(page, knownCopy('storySettings:save.failed')).count()).toBe(0)
     expect(await definitionOf(page, HERO_STORY)).toEqual(before)
 
     await storySettings.discard(page).click()
