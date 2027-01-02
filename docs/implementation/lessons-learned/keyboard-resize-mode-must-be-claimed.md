@@ -100,17 +100,14 @@ resizing window.
 gorhom's source that fits the observations; treat the configuration as the
 finding and the explanation as the current best account.
 
-React Native's own `KeyboardAvoidingView` is the other consumer to check, and it
-is the one place the two halves above look like they disagree. They do not:
-"the window does not shrink" is about the **OS window**, while the claimed mode
-has the library consume the IME inset for **app content**. So once the mode is
-claimed there is already one correction in place, and `behavior="height"` adds a
-second — which is why the wizard, and only the wizard, misbehaved while every
-other surface was fine. That tell — one screen wrong, everything else right —
-points at that screen's own extra compensation, not at the window mode.
-
-Unclaimed, the same prop resolves to no change at all (see
-[Why](#why)); the prop is not wrong in itself, only wrong on top of the claim.
+The same holds for a screen's own content. The claim alone moves nothing out of
+the keyboard's way: a scroll view at the bottom of a screen keeps its full height
+and runs on under the keyboard, and a focused field stays covered. Each screen
+makes the room itself, with `KeyboardInsetColumn`. The wizard once relied on the
+claim, with a `KeyboardAvoidingView` that did nothing on Android; on the emulator
+its last step's `Description` stood under the keyboard, and dragging the step
+didn't bring it up. `behavior="height"` is no way out either: it was tried there
+first and went wrong under the claim.
 
 ## A sheet opened while the keyboard is already up never learns about it
 

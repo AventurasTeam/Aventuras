@@ -163,7 +163,8 @@ the like), which claim it too and drop it as they unmount
 
 **`KeyboardInsetColumn`** (`components/ui/`) wraps a screen whose
 control sits at its bottom edge: the reader's composer, the save bar of
-Settings, World, Plot and the chapter timeline, and onboarding's footer.
+Settings, World, Plot and the chapter timeline, and the footers of
+onboarding and the wizard.
 It also wraps the Diagnostics Hub's tab body, whose last rows the
 keyboard of its search field would cover. On native it pads its bottom
 by the keyboard's height, read from the provider's shared values
@@ -179,10 +180,6 @@ second time on Android, and the library's own with
 `automaticOffset` measures once and races an entering container's
 animation
 ([lessons-learned](../../../implementation/lessons-learned/kav-automatic-offset-animation-race.md)).
-The wizard's step body (`components/wizard/wizard-shell.tsx`) is
-the one exception: a React Native `KeyboardAvoidingView` with
-`padding` on iOS, which doesn't resize the window, and no behavior
-on Android.
 
 **Save bar.** The save bar stays visible above the keyboard, per
 [`./touch.md → Save bar on phone`](./touch.md#save-bar-on-phone):
