@@ -57,6 +57,7 @@
     "protagonist": "Protagonist",
     "set": "{{name}} is now the lead.",
     "inFlight": "Couldn't change the lead while generation is in flight.",
+    "pickerTitle": "Set lead character",
     "noneActive": "No character is active on this branch.",
     "notActive": "Only an active character can be the lead.",
     "failed": "Couldn't change the lead.",
