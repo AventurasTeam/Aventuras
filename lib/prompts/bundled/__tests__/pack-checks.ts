@@ -1,10 +1,12 @@
 import {
   ForTag,
+  TablerowTag,
   Tag,
   Tokenizer,
   TypeGuards,
   Value,
   type Filter,
+  type Hash,
   type Liquid,
   type TagToken,
   type Template,
@@ -142,7 +144,15 @@ function isOneValue({ initial }: Value): boolean {
   return values === 1
 }
 
-const LOOP_WORDS: ReadonlySet<string> = new Set(['limit', 'offset', 'reversed'])
+const FOR_WORDS: ReadonlySet<string> = new Set(['limit', 'offset', 'reversed'])
+const TABLEROW_WORDS: ReadonlySet<string> = new Set(['cols', 'limit', 'offset'])
+
+/** Whether a loop holds a word it doesn't read, or one without the value it needs. */
+function holdsStrayLoopWord({ hash }: Hash, read: ReadonlySet<string>): boolean {
+  return Object.entries(hash).some(
+    ([word, value]) => !read.has(word) || (word !== 'reversed' && value === undefined),
+  )
+}
 
 /** The value as its source writes it. */
 function valueText({ initial }: Value): string {
@@ -165,11 +175,8 @@ function strayWords(node: Template): string[] {
 
 /** Whether a loop or an include takes a stray word for a flag of its own. */
 function takesWordForFlag(node: Template): boolean {
-  if (node instanceof ForTag) {
-    return Object.entries(node.hash.hash).some(
-      ([word, value]) => !LOOP_WORDS.has(word) || (word !== 'reversed' && value === undefined),
-    )
-  }
+  if (node instanceof ForTag) return holdsStrayLoopWord(node.hash, FOR_WORDS)
+  if (node instanceof TablerowTag) return holdsStrayLoopWord(node.args, TABLEROW_WORDS)
   const partial = node.partialScope?.()
   return partial !== undefined && Array.from(partial.scope).length !== givenArguments(node).length
 }
@@ -213,12 +220,18 @@ function skippedText({ name, tokenizer }: TagToken): string {
 
 const QUOTED = /'(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*"/gs
 // A name may hold any character from U+0080 up.
-const ONE_VALUE_BRACKET = /\[\s*(?:''|[\w.?\u0080-\uffff-]+)\s*\]/g
+const NAME = String.raw`[\w.?\u0080-\uffff-]+`
+/** Stands for a bracket found to hold one value, so what follows one can't join what precedes it. */
+const READ = '\u007f'
+const ONE_VALUE_BRACKET = new RegExp(
+  String.raw`\[\s*(?:''|${NAME})(?:${READ}(?:\.${NAME})?)*\s*\]`,
+  'g',
+)
 
 /** Whether a bracket holds more than one value: LiquidJS reads the first and skips to its end. */
 function holdsBracketRest(text: string): boolean {
   let rest = text.replace(QUOTED, "''")
-  for (let inner = ''; inner !== rest; rest = rest.replace(ONE_VALUE_BRACKET, '')) inner = rest
+  for (let inner = ''; inner !== rest; rest = rest.replace(ONE_VALUE_BRACKET, READ)) inner = rest
   return rest.includes('[')
 }
 
