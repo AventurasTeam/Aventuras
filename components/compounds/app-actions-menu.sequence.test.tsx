@@ -37,6 +37,12 @@ vi.mock('@react-navigation/native', async () => {
   }
 })
 
+// Stubbed: the query wants a client and the app database, and no entry pressed here reads it.
+vi.mock('@/hooks/use-branch-lead', () => ({
+  useBranchLead: () => ({ status: 'pending', lead: null, characters: [], retry: () => {} }),
+  useRefetchBranchLeadOnFocus: () => {},
+}))
+
 const captured = vi.hoisted(() => ({ props: null as AppActionsMenuPureProps | null }))
 vi.mock('@/components/compounds/app-actions-menu-pure', () => ({
   AppActionsMenuPure: (props: AppActionsMenuPureProps) => {

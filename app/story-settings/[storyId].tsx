@@ -407,13 +407,10 @@ function StorySettingsSurface({
               ? { storyId, branchId: currentBranchId, surface: 'story-settings' }
               : undefined
           }
+          gateReason={disabledReason}
           closeChapter={
             openBranchId != null
-              ? {
-                  branchId: openBranchId,
-                  canClose: chapterProgress.canClose,
-                  gateReason: disabledReason,
-                }
+              ? { branchId: openBranchId, canClose: chapterProgress.canClose }
               : undefined
           }
           beforeNavigate={session.requestLeave}

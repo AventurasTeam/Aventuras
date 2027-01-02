@@ -3,7 +3,13 @@ import { cleanup, render } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { IN_STORY_ROUTES } from '@/hooks/story-stack'
-import { APP_SETTINGS_DEFAULTS, STORY_SETTINGS_DEFAULTS, storyDefinitionSchema } from '@/lib/db'
+import type { BranchLeadRead } from '@/hooks/use-branch-lead'
+import {
+  APP_SETTINGS_DEFAULTS,
+  STORY_SETTINGS_DEFAULTS,
+  storyDefinitionSchema,
+  type Entity,
+} from '@/lib/db'
 import {
   appSettingsStore,
   branchesStore,
@@ -11,6 +17,7 @@ import {
   currentStoryStore,
   generationStore,
   hydrateAppSettings,
+  leadPickerStore,
   type BranchRow,
   type RunState,
 } from '@/lib/stores'
@@ -48,6 +55,22 @@ vi.mock('@/hooks/use-route-name', () => ({
   useRouteParams: () => routeParams.current,
 }))
 
+// Stubbed: the query wants a client and the app database. Each case sets what a branch reads as.
+const branchLead = vi.hoisted(() => ({
+  reads: new Map<string | null, Partial<BranchLeadRead>>(),
+  refetchOnFocus: vi.fn<(branchId: string | null) => void>(),
+}))
+vi.mock('@/hooks/use-branch-lead', () => ({
+  useBranchLead: (branchId: string | null): BranchLeadRead => ({
+    status: 'pending',
+    lead: null,
+    characters: [],
+    retry: () => {},
+    ...branchLead.reads.get(branchId),
+  }),
+  useRefetchBranchLeadOnFocus: branchLead.refetchOnFocus,
+}))
+
 // The stack the menu's screen sits in; the real module loads react-native's Flow source too.
 type StackRoute = { key: string; name: string; params?: object }
 const stack = vi.hoisted(() => ({ routes: [] as StackRoute[] }))
@@ -70,6 +93,8 @@ beforeEach(() => {
   router.push.mockReset()
   surfaceNavigate.mockReset()
   currentStoryStore.__reset()
+  branchLead.reads.clear()
+  branchLead.refetchOnFocus.mockReset()
 })
 afterEach(cleanup)
 
@@ -326,13 +351,97 @@ describe('AppActionsMenu STORY TOOLS', () => {
 
   beforeEach(() => {
     chapterOverlaysStore.__reset()
+    leadPickerStore.__reset()
+  })
+
+  const KAEL = { id: 'char_kael', kind: 'character', name: 'Kael' } as Entity
+  const withKael: Partial<BranchLeadRead> = { status: 'ready', characters: [KAEL] }
+  const entryIds = () => rendered()?.storyTools?.entries.map((e) => e.id)
+  const renderForStory = () =>
+    render(<AppActionsMenu story={STORY} beforeLeaveStory={leaveAtOnce} />)
+
+  it('offers the lead entry with no closeChapter, once the branch is read and has a character', () => {
+    renderForStory()
+    expect(rendered()).not.toBeNull()
+    expect(rendered()?.storyTools).toBeUndefined()
+
+    cleanup()
+    branchLead.reads.set('br_1', { status: 'ready', characters: [] })
+    renderForStory()
+    expect(rendered()?.storyTools).toBeUndefined()
+
+    cleanup()
+    branchLead.reads.set('br_1', withKael)
+    renderForStory()
+    expect(entryIds()).toEqual(['set-lead'])
+  })
+
+  it("reads the story's branch, not the one canClose was read for", () => {
+    branchLead.reads.set('br_open', withKael)
+    render(
+      <AppActionsMenu
+        story={STORY}
+        closeChapter={{ branchId: 'br_open', canClose: true }}
+        beforeLeaveStory={leaveAtOnce}
+      />,
+    )
+    expect(entryIds()).toEqual(['close-chapter'])
+  })
+
+  it('disables the lead entry with the gate reason', () => {
+    branchLead.reads.set('br_1', withKael)
+    render(
+      <AppActionsMenu
+        story={STORY}
+        gateReason="Updating memory. Cancel to edit."
+        beforeLeaveStory={leaveAtOnce}
+      />,
+    )
+    expect(rendered()?.storyTools?.entries).toEqual([
+      expect.objectContaining({
+        id: 'set-lead',
+        disabled: true,
+        disabledReason: 'Updating memory. Cancel to edit.',
+      }),
+    ])
+  })
+
+  // An unsaved mode can be what the lead is for, so nothing may ask to discard it first.
+  it('opens the picker past beforeNavigate and the surface guard', () => {
+    branchLead.reads.set('br_1', withKael)
+    const beforeNavigate = vi.fn<(proceed: () => void) => void>()
+    const guard = vi.fn<(proceed: () => void) => void>()
+    chapterOverlaysStore.registerSurface({ guard, navigate: vi.fn<(path: string) => void>() })
+    render(
+      <AppActionsMenu
+        story={STORY}
+        beforeNavigate={beforeNavigate}
+        beforeLeaveStory={leaveAtOnce}
+      />,
+    )
+    expect(leadPickerStore.getState().request).toBeNull()
+    rendered()
+      ?.storyTools?.entries.find((e) => e.id === 'set-lead')
+      ?.onActivate()
+
+    expect(leadPickerStore.getState().request).toEqual({ branchId: 'br_1' })
+    expect(beforeNavigate).not.toHaveBeenCalled()
+    expect(guard).not.toHaveBeenCalled()
+  })
+
+  it("re-reads the story's branch on focus, and no branch off-story", () => {
+    renderForStory()
+    expect(branchLead.refetchOnFocus).toHaveBeenLastCalledWith('br_1')
+    cleanup()
+    render(<AppActionsMenu beforeLeaveStory={null} />)
+    expect(branchLead.refetchOnFocus).toHaveBeenLastCalledWith(null)
   })
 
   it('opens the close modal on the branch canClose was read for, not the story prop', () => {
     render(
       <AppActionsMenu
         story={STORY}
-        closeChapter={{ branchId: 'br_open', canClose: true, gateReason: undefined }}
+        closeChapter={{ branchId: 'br_open', canClose: true }}
         beforeLeaveStory={leaveAtOnce}
       />,
     )
@@ -349,7 +458,8 @@ describe('AppActionsMenu STORY TOOLS', () => {
     render(
       <AppActionsMenu
         story={STORY}
-        closeChapter={{ branchId: 'br_1', canClose: true, gateReason: reason }}
+        gateReason={reason}
+        closeChapter={{ branchId: 'br_1', canClose: true }}
         beforeLeaveStory={leaveAtOnce}
       />,
     )
@@ -361,7 +471,7 @@ describe('AppActionsMenu STORY TOOLS', () => {
   it('omits STORY TOOLS off-story, without closeChapter, and with nothing to close', () => {
     render(
       <AppActionsMenu
-        closeChapter={{ branchId: 'br_1', canClose: true, gateReason: undefined }}
+        closeChapter={{ branchId: 'br_1', canClose: true }}
         beforeLeaveStory={null}
       />,
     )
@@ -379,7 +489,7 @@ describe('AppActionsMenu STORY TOOLS', () => {
     render(
       <AppActionsMenu
         story={STORY}
-        closeChapter={{ branchId: 'br_1', canClose: false, gateReason: undefined }}
+        closeChapter={{ branchId: 'br_1', canClose: false }}
         beforeLeaveStory={leaveAtOnce}
       />,
     )

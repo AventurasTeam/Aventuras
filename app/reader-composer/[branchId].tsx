@@ -2174,7 +2174,8 @@ function ReaderComposerBody({
         <AppActionsMenu
           contextual={contextualActions}
           story={storyId != null ? { storyId, branchId, surface: 'reader' } : undefined}
-          closeChapter={{ branchId, canClose: chapterProgress.canClose, gateReason }}
+          gateReason={gateReason}
+          closeChapter={{ branchId, canClose: chapterProgress.canClose }}
           beforeNavigate={guardEdit}
           beforeLeaveStory={guardLeave}
           blocked={rollback != null || timeEdit != null || undoConfirmOpen || readerHeld}

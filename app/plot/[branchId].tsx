@@ -441,7 +441,8 @@ export default function PlotRoute() {
           // The `[+]` isn't mounted before the panes are; an open armed then fires later.
           contextual={panesReady ? contextual : undefined}
           story={storyId != null ? { storyId, branchId, surface: 'plot' } : undefined}
-          closeChapter={{ branchId, canClose: chapterProgress.canClose, gateReason }}
+          gateReason={gateReason}
+          closeChapter={{ branchId, canClose: chapterProgress.canClose }}
           beforeNavigate={guard}
           beforeLeaveStory={guardLeave}
         />
