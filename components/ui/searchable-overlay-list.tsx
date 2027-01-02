@@ -1494,9 +1494,8 @@ function CenteredDialog({
   )
 }
 
-// Shape 2 — dialog wrapping a combobox + listbox. Phone uses Sheet; off phone an rn-primitives
-// Popover with a portaled dialog, or a Dialog when centered. Each renders role="dialog" with a
-// pinned search input, a results region, and an optional sticky footer.
+// Shape 2 — role="dialog" around a combobox + listbox: a Sheet on phone, else an rn-primitives
+// Popover with a portaled dialog, or a Dialog when centered.
 function Shape2Dialog<T>(props: SearchableOverlayListProps<T>) {
   const tier = useTier()
   const isPhone = tier === 'phone'
