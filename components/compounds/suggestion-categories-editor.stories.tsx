@@ -226,8 +226,14 @@ const resizeTo = (width: number) => {
   screen.getByTestId(RESIZED).style.width = `${width}px`
 }
 const labelInput = () => screen.getByTestId(`suggestion-category-label-${SEED[0]!.id}`)
-const swatches = () =>
-  screen.getAllByRole('button').filter((button) => button.hasAttribute('aria-pressed'))
+/** The row's whole picker: the theme's color, the curated ones and the custom one. */
+const swatches = () => {
+  const found = screen
+    .getAllByRole('button')
+    .filter((button) => button.hasAttribute('aria-pressed'))
+  expect(found).toHaveLength(SWATCHES.length + 2)
+  return found
+}
 /** The swatches' caption, which the stacked row alone has. */
 const caption = () => screen.queryByText(t('suggestionCategories.color'))
 
