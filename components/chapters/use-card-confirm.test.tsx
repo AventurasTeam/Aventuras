@@ -174,4 +174,22 @@ describe('the Chapter Timeline shows one overlay at a time', () => {
     act(() => top.press('regenerate'))
     expect(top.result.current.up).toEqual(['regenerate'])
   })
+
+  // A guard's Save on a card can press after the screen has lost focus.
+  it.each<Press>(['delete', 'regenerate'])(
+    'a %s pressed on a Timeline without focus leaves the focused screen its overlay',
+    async (which) => {
+      const beneath = timeline()
+      beneath.rerender({ active: false })
+      const top = timeline()
+      act(() => top.press('review'))
+
+      act(() => beneath.press(which))
+      await beneath.land()
+
+      expect(top.result.current.up).toEqual(['review'])
+      expect(beneath.commits.flat()).not.toContain(which)
+      expect(toast.error).not.toHaveBeenCalled()
+    },
+  )
 })
