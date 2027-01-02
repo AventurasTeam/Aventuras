@@ -312,18 +312,6 @@ info`; edit the title before the "newer model" prompt comes up; press
   Slice 7c.3 (2027-01-01). **Settled by** judging a stream by where the
   reader stood before the turn's own rows, or canon accepting the miss.
 
-- **Two tests can't see what they name.**
-  `lib/pipeline/definitions/generation-context.test.ts`, "reads no
-  entities from a roster another branch publishes during the buffer
-  reads", also passes when the builder reads the roster before the entry
-  reads: `openStory()` loads an empty `b1` roster, so both orders give
-  `[]`. `lib/ai/prompt-sections.test.ts`, "counts every history piece
-  directly without a price, and when it sits in the system half", also
-  passes with that condition removed from `pricesHistory`, since its
-  fixture's user half holds no history. Both by mutation, at Slice 7c.8's
-  task reviews (2027-01-01). **Settled by** a `b1` roster with a row in
-  it, and a user half with history.
-
 - **The structural floor is composed twice.** `readStructuralFloor`
   (`lib/retrieval/floor-read.ts`) repeats about ten lines of
   `runRetrieval`'s (`lib/retrieval/run.ts`), and `floor-read.test.ts`

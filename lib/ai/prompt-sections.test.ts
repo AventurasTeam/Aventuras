@@ -132,10 +132,10 @@ describe('countSections', () => {
     const inSystem = input({
       halves: {
         system: half([{ id: 'history', text: HISTORY }]),
-        user: half([{ id: 'scene', text: SCENE }]),
+        user: half([{ id: 'history', text: HISTORY }]),
       },
     })
-    expect(countSections(inSystem, LOG).named.history).toBe(countTokens(HISTORY))
+    expect(countSections(inSystem, LOG).named.history).toBe(2 * countTokens(HISTORY))
   })
 
   it('adds a repeated id up', () => {
