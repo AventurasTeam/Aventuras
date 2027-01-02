@@ -173,16 +173,6 @@ const meta = {
           styles: { width: '320px', height: '700px' },
           type: 'mobile',
         },
-        phone360: {
-          name: 'Phone 360',
-          styles: { width: '360px', height: '800px' },
-          type: 'mobile',
-        },
-        tablet640: {
-          name: 'Tablet 640',
-          styles: { width: '640px', height: '900px' },
-          type: 'tablet',
-        },
         phoneShort: {
           name: 'Phone 390, short',
           styles: { width: '390px', height: '700px' },
@@ -831,6 +821,8 @@ export const Tablet640: Story = {
   globals: { viewport: { value: 'tablet640' } },
   args: PHONE_ARGS,
   play: async () => {
+    // One line at desktop width too, so the rows alone don't say the window is this narrow.
+    expect(window.innerWidth).toBe(640)
     await expectRowsLegible(PHONE_ARGS, 'one-line', 60)
   },
 }

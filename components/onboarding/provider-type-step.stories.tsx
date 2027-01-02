@@ -75,16 +75,6 @@ const meta: Meta<typeof Step2Harness> = {
   component: Step2Harness,
   parameters: {
     layout: 'fullscreen',
-    // No built-in key is 360 px wide, and an unknown key silently falls back to desktop.
-    viewport: {
-      options: {
-        phone360: {
-          name: 'Phone 360',
-          styles: { width: '360px', height: '800px' },
-          type: 'mobile',
-        },
-      },
-    },
   },
   args: { onNext: fn(), onOtherProviders: fn() },
   decorators: [

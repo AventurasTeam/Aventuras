@@ -342,18 +342,7 @@ const atFontScale = (fontScale: number) => async () => {
 /** The narrowest tablet, its frame as wide as the settings pane leaves the record there. */
 const NARROW_TABLET = {
   globals: { viewport: { value: 'tablet640' } },
-  parameters: {
-    layout: 'fullscreen',
-    viewport: {
-      options: {
-        tablet640: {
-          name: 'Tablet 640',
-          styles: { width: '640px', height: '900px' },
-          type: 'tablet',
-        },
-      },
-    },
-  },
+  parameters: { layout: 'fullscreen' },
 } satisfies Partial<Story>
 
 const NARROW_PANE_ARGS = { record: LONG_ID_RECORD, frameStyle: { width: 389 } }

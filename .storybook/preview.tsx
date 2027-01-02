@@ -85,8 +85,9 @@ const preview: Preview = {
   beforeEach: syncDimensionsToViewport,
   parameters: {
     controls: { matchers: { color: /(background|color)$/i, date: /Date$/i } },
-    // No built-in key is 360 or 390 px wide, and an unknown key silently falls back to desktop. The
-    // built-ins are spread back in: options set here replace the toolbar's defaults, not add to them.
+    // No built-in key is 360, 390 or 640 px wide, and an unknown key silently falls back to desktop.
+    // The built-ins are spread back in: options set here replace the toolbar's defaults, not add to
+    // them.
     viewport: {
       options: {
         ...MINIMAL_VIEWPORTS,
@@ -105,6 +106,11 @@ const preview: Preview = {
           name: 'Phone 390',
           styles: { width: '390px', height: '844px' },
           type: 'mobile',
+        },
+        tablet640: {
+          name: 'Tablet 640',
+          styles: { width: '640px', height: '900px' },
+          type: 'tablet',
         },
       },
     },

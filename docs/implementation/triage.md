@@ -261,16 +261,12 @@ info`; edit the title before the "newer model" prompt comes up; press
   [`app-settings.html`](../ui/screens/app-settings/app-settings.html)
   are redrawn, to copy from. **Settled by** redrawing them.
 
-- **Four small pieces are written by hand in several places.** A guarded
-  JSON read (`CASE WHEN json_valid(…) THEN json_extract(…) END`) in
+- **A guarded JSON read is written by hand in three places.**
+  `CASE WHEN json_valid(…) THEN json_extract(…) END` stands in
   `lib/piggyback/record.ts`, `lib/db/story-entries/lead-stamps.ts` and
   `lib/embedder-swap/app-deps.ts`, where `lib/db/readable-json.ts` could
-  hold it; an E2E read of a story's stored settings in about a dozen
-  specs; the `tablet640` viewport in `close-chapter-modal.stories.tsx`
-  and `piggyback-record.stories.tsx`, where `.storybook/preview.tsx` has
-  `phone360`; and the setup of the four branch-read hook tests in
-  `components/story-settings/`. None misbehaves. Found at Slice 7c.3's
-  review (2027-01-01). **Settled by** one helper for each.
+  hold it. None misbehaves. Found at Slice 7c.3's review (2027-01-01).
+  **Settled by** one helper for the three.
 
 - **A new prompt variable or close template trips hand-kept test lists
   that don't say what to do.** Adding a close task's template fails
