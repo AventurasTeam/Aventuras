@@ -61,9 +61,11 @@ slice-planning gate forces its resolution before that slice is planned.
   the actions (2027-01-01). The lead is a second way in: the Actions menu
   sets one on a story whose branch is still loading, and a write landing
   between the read and the fill leaves the old lead in the entities store
-  until the next load. Turns read the database, so only what the screens
-  show is wrong. Ran at Slice 7c.2's review (2027-01-02). **Settled by**
-  filling the stores from a read that no write has landed since.
+  until the next load. Every turn until then is stamped with the new lead
+  and written for the old one: the stamp and the lead check read the
+  database, the prompt and the retrieval the store. Ran at Slice 7c.2's
+  reviews (2027-01-02), by calling the actions. **Settled by** filling the
+  stores from a read that no write has landed since.
 
 - **On another story's Story Settings the banner names the open story's
   chapter.** With story A open, regenerate its chapter 1's summary, then go
@@ -676,10 +678,11 @@ info`; edit the title before the "newer model" prompt comes up; press
   picker's own. A tab change that presses nothing outside it, as a link
   arriving does, leaves it over the next tab, where `Apply` edits the
   hidden one. It holds for a suggestion category on Generation and the
-  accent on About; App Settings' Appearance uses the same picker. Since
+  accent on About; App Settings' Appearance and, for a category, its
+  Composer tab use the same picker. Since
   Slice 7c.2 the Generation tab closes everything else it opened. Read
   from the code at that slice's planning (2027-01-01), not run. **Settled
-  by** a prop that closes the picker, passed by all three hosts. Not by
+  by** a prop that closes the picker, passed by all four hosts. Not by
   `disabled`: a run holds an open popover without closing it, which
   `authoring-aids-panel.stories.tsx` pins.
 
@@ -721,27 +724,19 @@ info`; edit the title before the "newer model" prompt comes up; press
   the code, not heard. Found at Slice 7c.2's reviews (2027-01-02).
   **Settled by** the name taking the placeholder while there is no value.
 
-- **A suggestion category's colour swatches overflow its row in a narrow
-  web window.** At 390 px in the web Storybook they run under the row's
-  delete icon and squash the label input. The web row sets the label and
-  the `ColorPicker` side by side at any width
-  (`components/compounds/suggestion-categories-editor.tsx:258-261`,
-  `stacked={false}` at `:334`); only the native row stacks them. Not
-  checked on Android. Found at Slice 7c.2's reviews (2027-01-02).
-  **Settled by** the web row stacking them when narrow.
-
 - **Authoring aids' two confirms don't pass `busy`.** A run that starts
   while the category delete or the reset confirm is up disables its
-  action (`components/story-settings/authoring-aids-panel.tsx:351`,
-  `:378`), and neither `AlertDialogContent` (`:335`, `:362`) passes
+  action (`components/story-settings/authoring-aids-panel.tsx:285`,
+  `:312`), and neither `AlertDialogContent` (`:269`, `:296`) passes
   `busy`, against
   [`alert-dialog.md → Busy`](../ui/patterns/alert-dialog.md#busy). That
-  page's "Used by" also leaves out these two, the wizard's replace confirm
+  page's "Used by" leaves out the wizard's replace confirm
   (`components/wizard/step-world.tsx:252-277`) and the
   definitional-change dialog
   (`components/story-settings/definitional-change-dialog.tsx`), among
   others. Read in the code, not run. Found at Slice 7c.2's reviews
-  (2027-01-02). **Settled by** `busy={disabled}` on the two, and the list
+  (2027-01-02). **Settled by** `busy={disabled}` on the two, unless Slice
+  7c.9's entry above makes one shared confirm of them first, and the list
   brought up to date.
 
 - **The embedder's nine settings keys stand in two lists.**
@@ -784,17 +779,6 @@ info`; edit the title before the "newer model" prompt comes up; press
   7c.2's reviews (2027-01-02). **Settled by** one confirm beside
   `PresetBrowser` in `components/compounds/`, used by both.
 
-- **Canon says a tablet's list windows its rows, and it doesn't.**
-  [`searchable-overlay-list.md → Implementation notes`](../ui/patterns/searchable-overlay-list.md#implementation-notes)
-  has every list in an overlay virtualized on native, the tablet's
-  included. Off phone `InlineNativeList`
-  (`components/ui/searchable-overlay-list.tsx:411-413`) is a plain
-  `ScrollView` with no sticky headers, and its comment says so. Slice
-  7c.2's centered lead picker lands there too: 64 characters scrolled well
-  on a tablet-sized emulator, and more weren't tried. Found at its review
-  (2027-01-02). **Settled by** a windowed list for the lists that hang in
-  a portal, or by canon naming the exception.
-
 - **The searchable list's "Used by" leaves out five consumers.**
   [`searchable-overlay-list.md`](../ui/patterns/searchable-overlay-list.md)
   names four, and these use it too: `calendar-picker.tsx`,
@@ -803,3 +787,57 @@ info`; edit the title before the "newer model" prompt comes up; press
   closing sentence on the calendar picker says it isn't a consumer. Found
   at Slice 7c.2's review (2027-01-02). **Settled by** the five bullets and
   that sentence put right.
+
+- **After a mode switch, older turns are read by the new mode.** Both
+  classifiers and the chapter close read every turn of the user's by the
+  story's mode
+  ([`classifier.md → What the classifier reads`](../memory/classifier.md#what-the-classifier-reads)),
+  and since Slice 7c.2 a story's mode can change. A turn sent in
+  adventure and not yet classified at the switch goes to the next pass
+  with creative's rule, under which one that reads as prose is classified
+  like the narration, so a failed attempt can be recorded as a fact; a
+  close reads the whole chapter that way. Nothing on a turn says which
+  mode it was sent in, where the lead has a stamp. The prompts were seen
+  at that slice's review (2027-01-02), with no model run on them.
+  **Settled by** a mode stamp beside the lead's, read by all three, or by
+  canon accepting it. It changes what a pass and a close send.
+
+- **A hidden composer mode comes back armed.** Pick `Say` in adventure,
+  save creative on Story Settings · Generation, type a direction in the
+  reader, switch back to adventure: the picker shows `Say` again and Send
+  wraps the direction as speech. `Composer`
+  (`components/reader/composer.tsx`) resets the mode only while the lead
+  is missing, for this same reason. Turning Composer modes off and on did
+  it before the mode could change. Run on the component at Slice 7c.2's
+  review (2027-01-02). **Settled by** the same reset while the story hides
+  the picker, and not on `modesEnabled` alone: that is false too while the
+  reader loads a branch, where the picked mode should stay.
+
+- **A save trims the text under the caret.** On Story Settings ·
+  Generation, `Fog. `, Ctrl+S, `Then` gives `Fog.Then`; a space typed
+  while the save is out goes when it lands, and a caret in the middle of
+  text that ends in a line break jumps to its end. About fills its fields
+  from the trimmed row in the same way, and a story pins it on each tab.
+  Run on Generation at Slice 7c.2's review (2027-01-02). **Settled by** a
+  reset after a save that keeps an edit `savesSame` already reads as
+  clean, in `useHeldEditsCore` (`components/settings/use-held-edits.ts`),
+  which other tabs share, and the same for About: tried on Generation,
+  every case passed but the story that pins the trimmed field.
+
+- **A definition saved over settings that aren't JSON can miss its
+  flag.** When the save's re-read of the stories fails,
+  `readStoredConfig` (`lib/actions/stories/update-story-settings.ts`)
+  reads `settings` through the column's own mapper, which throws on such
+  text, so the save reports a stale store and sets no `settings-corrupt`.
+  The definition still reaches the story. It takes settings damaged under
+  an open screen and a failed read at once. Run at Slice 7c.2's review
+  (2027-01-02); the read is older. **Settled by** `readableJson` with a
+  `'{}'` fallback, as the stories store reads the column.
+
+- **The composer still sends the user to World for a lead.** On a branch
+  that needs one it says "Set one in World."
+  ([`principles.md → Composer mode`](../ui/principles.md#composer-mode--send-time-transform-narration-aware)),
+  and since Slice 7c.2 `Set lead character…` is in that screen's own
+  Actions menu, and nearer. Found at that slice's review (2027-01-02).
+  **Settled by** the line naming the menu while the branch has a
+  character, and World when it has none.

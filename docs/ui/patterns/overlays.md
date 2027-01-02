@@ -41,10 +41,10 @@ Used by:
   contain a `TierTupleInput` matching the active calendar's tier
   shape.
 - [`SearchableOverlayList`](./searchable-overlay-list.md): composes
-  both — anchored Popover on desktop/tablet, bottom Sheet on phone —
-  as the per-tier dispatch for its three consumers (Autocomplete,
-  provider-model-picker, Actions menu), which reach the overlays
-  through it rather than directly.
+  them as the per-tier dispatch for its consumers (Autocomplete, the
+  pickers, the Actions menu), which reach the overlays through it rather
+  than directly: a bottom Sheet on phone, and on desktop/tablet an
+  anchored Popover, or a centered Dialog for a list with no trigger.
 - [Reader · Peek drawer](../screens/reader-composer/reader-composer.md#peek-drawer--peek-implies-rail-open):
   a right Sheet on desktop and tablet whose open and close focus
   override the defaults below; on phone the peek is a level of the
@@ -423,7 +423,8 @@ usual.
 region. It does not opt out of the cap, which always applies. Use
 it when the dialog already owns a bounded scroll region with chrome
 around it — the import dialog's payload details, the embedder
-download's log pane, the wizard's AI-assist list. Two nested
+download's log pane, the wizard's AI-assist list, the searchable list's
+centered form. Two nested
 scrollables fight for the gesture on Android, and the host's own
 region is the one that should win.
 

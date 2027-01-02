@@ -395,10 +395,13 @@ behind a wrapper that holds its contribution and its merge
 - **`hooks/use-branch-lead.ts`** exports:
   - `useBranchLead(branchId: string | null): BranchLeadRead`, where
     `BranchLeadRead` is
-    `{ status: 'pending' | 'ready' | 'failed'; lead: Entity | null; characters: readonly Entity[]; retry: () => void }`.
+    `{ branchId: string | null; retry: () => void }` with either
+    `{ status: 'ready'; lead: Entity | null; characters: readonly Entity[] }`
+    or `{ status: 'pending' | 'failed'; lead: undefined; characters: readonly [] }`.
     `characters` is every `character` row of the branch, any status;
-    `lead` is the one flagged among them, null with none or two. A null
-    branch reads nothing and stays pending.
+    `lead` is the one flagged among them, null with none or two, and
+    undefined while nobody has read it. A null branch reads nothing and
+    stays pending.
   - The query key is
     `['branch-lead', branchId, settleCount, loadedSignature]`.
     `settleCount` is the generation store's
@@ -496,7 +499,8 @@ behind a wrapper that holds its contribution and its merge
   definition is missing or can't be read in place of the axes' mode and
   narration and the content fields; the lead field and Authoring aids
   still render. On a draft story the definition fields render disabled
-  with the About tab's draft hint.
+  under a line of the tab's own, since About's speaks of the library
+  status.
 - **The run gate.** Every field, the lead field included, disables
   with the gate's reason while a run is in flight (C1).
 
@@ -626,7 +630,8 @@ them):
   present. Capability outranks the gate.
 - **The connected menu.** `AppActionsMenu`'s `closeChapter` prop
   (`app-actions-menu.tsx:29`) becomes `{ branchId: string; canClose: boolean }`,
-  and a new `gateReason?: string` prop carries the run gate's reason.
+  and a new `gateReason: string | undefined` prop, required beside
+  `story`, carries the run gate's reason.
   With `story`, the menu builds the group (`:96-102`) whether or not
   `closeChapter` is given, reads `hasCharacter` from
   `useBranchLead(story.branchId)` (true when `characters` is non-empty
@@ -1145,14 +1150,14 @@ R2's, R3's and R6.7's own text landed with the canon pass (C9,
 ## Open questions
 
 Planning settled the ones this doc opened with (2027-01-01); the answers
-are in Scope and criteria 57 to 61. One is left, for the slice that lands
-second.
+are in Scope and criteria 57 to 61. The one left for the slice that
+landed second is settled too:
 
 - **The headroom line over a lead write** (raised on Slice 7c.8's PR).
   The line prices a happening by whose knowledge it is, and a lead write
-  moves none of its triggers. If 7c.8 has landed, this slice hands the
+  moved none of its triggers. 7c.8 landed first, so this slice hands the
   line the lead's id from the lead query as one more trigger, and the
-  `ok` member's `definition` by identity. If not, 7c.8 does it.
+  `ok` member's `definition` by identity.
 
 ## Implementation notes
 

@@ -2301,8 +2301,9 @@ app_settings.default_suggestion_categories: {
 Per-mode dict; sibling field on `app_settings` rather than nested
 inside `default_story_settings` because the per-mode shape doesn't
 fit `Partial<StorySettings>` (`stories.settings.suggestionCategories`
-is a flat array — the story's mode is fixed at creation and only
-the mode-matched default applies). Same placement rationale as
+is a flat array — a story has one mode at a time and takes only that
+mode's default, at creation or through `Reset to mode defaults`; a mode
+switch re-seeds nothing). Same placement rationale as
 `default_calendar_id`. Bundled curated initial values ship in code
 (genre/tone-preset-style JSON catalog); user-editable in App Settings
 → Story Defaults → Suggestion categories. Editor lives in

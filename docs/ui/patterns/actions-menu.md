@@ -154,8 +154,8 @@ off-story, by design.
 
 `Close chapter` and `Flip era` are story-wide mutations (Chapter
 Timeline closes chapters too; era-flip is a universal route), so
-they are core `STORY TOOLS` available on every in-story surface —
-not reader-contextual.
+they are core `STORY TOOLS` available on every in-story surface of the
+open story — not reader-contextual.
 
 ### Contextual zone
 
